@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Área do Alex — Radiooliveira2015</title>
+<meta name="robots" content="noindex,nofollow">
+<style>
+:root{--roxo:#2a0a4a;--roxo2:#3d1266;--roxo3:#551a8b;--dourado:#f5b921;--dourado2:#ffd75e;--texto:#f7f2ff;--suave:#cbb8ea;--cartao:rgba(255,255,255,.06);--borda:rgba(245,185,33,.35)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#1c0533,#2a0a4a 30%,#1c0533);color:var(--texto);min-height:100vh}
+.wrap{max-width:820px;margin:0 auto;padding:20px 14px 60px}
+h1{font-size:1.6rem;text-align:center;background:linear-gradient(180deg,var(--dourado2),var(--dourado));-webkit-background-clip:text;background-clip:text;color:transparent;text-transform:uppercase}
+.sub{text-align:center;color:var(--suave);margin:6px 0 20px}
+.cartao{background:var(--cartao);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:18px;margin-bottom:16px}
+.cartao h2{color:var(--dourado2);font-size:1.05rem;text-transform:uppercase;letter-spacing:1px;margin-bottom:12px}
+label{display:block;color:var(--suave);font-size:.88rem;margin:10px 0 4px}
+input,textarea{width:100%;padding:13px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.3);color:#fff;font-size:1rem;font-family:inherit}
+input.pin{font-size:1.6rem;text-align:center;letter-spacing:10px}
+.btn{background:linear-gradient(180deg,var(--dourado2),var(--dourado));color:#3a2400;border:none;padding:14px;border-radius:12px;font-weight:800;font-size:1rem;cursor:pointer;width:100%;margin-top:14px}
+.btn.secundario{background:transparent;border:1px solid var(--borda);color:var(--dourado2)}
+.btn.perigo{background:transparent;border:1px solid #ff6b61;color:#ff9a92;width:auto;padding:8px 14px;margin:0;font-size:.88rem}
+.btn.mini{width:auto;padding:8px 14px;margin:0;font-size:.88rem}
+.msg{min-height:1.3em;color:#8ef0a8;font-weight:600;margin-top:10px;text-align:center}
+.msg.erro{color:#ff9a92}
+.item{display:flex;justify-content:space-between;gap:10px;align-items:center;background:rgba(0,0,0,.25);border-radius:12px;padding:12px;margin-bottom:9px}
+.item .info{overflow:hidden}
+.item small{color:var(--suave);display:block}
+.item .acoes{display:flex;gap:8px;flex:none}
+.tocado{opacity:.55;text-decoration:line-through}
+a{color:var(--dourado2)}
+.centro{text-align:center}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Área do Alex</h1>
+  <p class="sub">Radiooliveira2015 — só você entra aqui 🔒</p>
+
+  <!-- criar senha (primeira vez) -->
+  <div class="cartao" id="telaCriar" hidden>
+    <h2>Criar sua senha</h2>
+    <p>Escolha uma senha de <b>6 números</b>. Ela é só sua: guarde bem e não passe para ninguém.</p>
+    <label>Nova senha (6 números)</label>
+    <input class="pin" id="pinNovo" inputmode="numeric" maxlength="6" placeholder="••••••">
+    <label>Repita a senha</label>
+    <input class="pin" id="pinNovo2" inputmode="numeric" maxlength="6" placeholder="••••••">
+    <label>Código de segurança (peça ao Muse no chat)</label>
+    <input type="text" id="codigoCriar" placeholder="código que o Muse te passou">
+    <button class="btn" id="btnCriar">Criar senha e entrar</button>
+    <div class="msg" id="msgCriar"></div>
+  </div>
+
+  <!-- entrar -->
+  <div class="cartao" id="telaEntrar" hidden>
+    <h2>Entrar</h2>
+    <label>Sua senha de 6 números</label>
+    <input class="pin" id="pinEntrar" inputmode="numeric" maxlength="6" placeholder="••••••">
+    <button class="btn" id="btnEntrar">Entrar</button>
+    <button class="btn secundario" id="btnEsqueci">Esqueci minha senha</button>
+    <div class="msg" id="msgEntrar"></div>
+  </div>
+
+  <!-- recuperar -->
+  <div class="cartao" id="telaRecuperar" hidden>
+    <h2>Recuperar senha</h2>
+    <p>Confirme seu e-mail de recuperação cadastrado e o código de segurança para criar uma senha nova.</p>
+    <p style="color:var(--suave);margin-top:8px;font-size:.9rem">Este site não envia e-mail. Se você esqueceu a senha, peça o código de segurança ao Muse no chat: só digitar o e-mail não troca a senha, para ninguém entrar na sua área.</p>
+    <label>Confirme seu e-mail de recuperação</label>
+    <input type="text" id="emailRecuperar" placeholder="seu@email.com" autocomplete="email">
+    <label>Código de segurança (peça ao Muse no chat)</label>
+    <input type="text" id="codigoRecuperar" placeholder="código que o Muse te passou">
+    <label>Nova senha (6 números)</label>
+    <input class="pin" id="pinRecuperar" inputmode="numeric" maxlength="6" placeholder="••••••">
+    <button class="btn" id="btnRecuperar">Criar senha nova e entrar</button>
+    <button class="btn secundario" id="btnVoltarEntrar">Voltar</button>
+    <div class="msg" id="msgRecuperar"></div>
+  </div>
+
+  <!-- painel -->
+  <div id="painel" hidden>
+    <div class="cartao">
+      <h2>📻 Sua rádio agora</h2>
+      <p id="resumo">…</p>
+      <button class="btn secundario" id="btnSair">Sair da área</button>
+    </div>
+
+    <div class="cartao">
+      <h2>✏️ Textos do site</h2>
+      <label>Aviso do topo</label><input id="cfgAviso" maxlength="200">
+      <label>Slogan</label><input id="cfgSlogan" maxlength="200">
+      <label>Locutor no ar</label><input id="cfgLocutor" maxlength="200">
+      <label>Estilo do programa</label><input id="cfgEstilo" maxlength="200">
+      <label>Horário</label><input id="cfgHorario" maxlength="200">
+      <label>Ouvinte do mês</label><input id="cfgOuvinte" maxlength="200">
+      <label>Pergunta da enquete</label><input id="cfgEnquete" maxlength="200">
+      <label>Opções da enquete (separadas por vírgula)</label><input id="cfgOpcoes" maxlength="200">
+      <button class="btn" id="btnSalvarTextos">Salvar textos</button>
+      <div class="msg" id="msgTextos"></div>
+    </div>
+
+    <div class="cartao">
+      <h2>🎬 Vídeos do YouTube</h2>
+      <label>Cole o link do vídeo</label>
+      <input id="videoLink" placeholder="https://www.youtube.com/watch?v=...">
+      <button class="btn" id="btnVideo">Adicionar vídeo</button>
+      <div class="msg" id="msgVideo"></div>
+      <div id="listaVideos" style="margin-top:12px"></div>
+    </div>
+
+    <div class="cartao">
+      <h2>📰 Notícias</h2>
+      <label>Título</label><input id="noticiaTitulo" maxlength="160">
+      <label>Texto</label><textarea id="noticiaTexto" rows="4" maxlength="1000"></textarea>
+      <button class="btn" id="btnNoticia">Publicar notícia</button>
+      <div class="msg" id="msgNoticia"></div>
+      <div id="listaNoticias" style="margin-top:12px"></div>
+    </div>
+
+    <div class="cartao">
+      <h2>🎵 Pedidos de música</h2>
+      <div id="listaPedidos"></div>
+    </div>
+
+    <div class="cartao">
+      <h2>💬 Recados</h2>
+      <div id="listaRecados"></div>
+    </div>
+
+    <div class="cartao">
+      <h2>📊 Enquete</h2>
+      <div id="resumoEnquete"></div>
+      <button class="btn secundario" id="btnZerarEnquete">Zerar votos da enquete</button>
+      <div class="msg" id="msgEnquete"></div>
+    </div>
+
+    <div class="cartao">
+      <h2>🔐 Segurança</h2>
+      <label>Senha atual</label>
+      <input class="pin" id="pinAtual" inputmode="numeric" maxlength="6" placeholder="••••••">
+      <label>Nova senha (6 números)</label>
+      <input class="pin" id="pinTrocar" inputmode="numeric" maxlength="6" placeholder="••••••">
+      <button class="btn" id="btnTrocarSenha">Trocar senha</button>
+      <label style="margin-top:20px">E-mail de recuperação</label>
+      <input id="emailTrocar" autocomplete="email">
+      <button class="btn secundario" id="btnTrocarEmail">Trocar e-mail de recuperação</button>
+      <div class="msg" id="msgSeguranca"></div>
+    </div>
+  </div>
+
+  <p class="centro"><a href="/">← Voltar para o site da rádio</a></p>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let token=sessionStorage.getItem('areaToken')||'';
+
+async function api(caminho,corpo){
+  const r=await fetch(caminho,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(corpo||{})});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401&&token&&caminho!=='/api/area/entrar'){token='';sessionStorage.removeItem('areaToken');mostra('entrar');}
+  return{status:r.status,j};
+}
+function mostra(tela){
+  $('telaCriar').hidden=tela!=='criar';
+  $('telaEntrar').hidden=tela!=='entrar';
+  $('telaRecuperar').hidden=tela!=='recuperar';
+  $('painel').hidden=tela!=='painel';
+}
+function erro(id,txt){const m=$(id);m.className='msg erro';m.textContent=txt;}
+function ok(id,txt){const m=$(id);m.className='msg';m.textContent=txt;}
+
+async function inicio(){
+  const j=await(await fetch('/api/area/estado')).json();
+  if(token){const{status}=await api('/api/area/dados');if(status===200){mostra('painel');carregaPainel();return;}}
+  mostra(j.temSenha?'entrar':'criar');
+}
+function entrou(t){token=t;sessionStorage.setItem('areaToken',t);mostra('painel');carregaPainel();}
+
+$('btnCriar').onclick=async()=>{
+  if($('pinNovo').value!==$('pinNovo2').value)return erro('msgCriar','As senhas não são iguais.');
+  const{status,j}=await api('/api/area/criar-senha',{pin:$('pinNovo').value,codigo:$('codigoCriar').value});
+  if(status===200)entrou(j.token);else erro('msgCriar',j.erro||'Erro.');
+};
+$('btnEntrar').onclick=async()=>{
+  const{status,j}=await api('/api/area/entrar',{pin:$('pinEntrar').value});
+  if(status===200)entrou(j.token);else erro('msgEntrar',j.erro||'Erro.');
+};
+$('pinEntrar').addEventListener('keydown',e=>{if(e.key==='Enter')$('btnEntrar').click();});
+$('btnEsqueci').onclick=()=>mostra('recuperar');
+$('btnVoltarEntrar').onclick=()=>mostra('entrar');
+$('btnRecuperar').onclick=async()=>{
+  const{status,j}=await api('/api/area/recuperar',{email:$('emailRecuperar').value,codigo:$('codigoRecuperar').value,novoPin:$('pinRecuperar').value});
+  if(status===200)entrou(j.token);else erro('msgRecuperar',j.erro||'Erro.');
+};
+$('btnSair').onclick=async()=>{await api('/api/area/sair');token='';sessionStorage.removeItem('areaToken');mostra('entrar');};
+
+let dados=null;
+async function carregaPainel(){
+  const{status,j}=await api('/api/area/dados');
+  if(status!==200)return;
+  dados=j;
+  $('resumo').innerHTML='Visitas: <b>'+j.visitas.toLocaleString('pt-BR')+'</b> · Online agora: <b>'+j.online+'</b> · Pedidos: <b>'+j.pedidos.length+'</b> · Recados: <b>'+j.recados.length+'</b>';
+  $('cfgAviso').value=j.config.aviso;$('cfgSlogan').value=j.config.slogan;
+  $('cfgLocutor').value=j.config.locutor;$('cfgEstilo').value=j.config.locutorEstilo;
+  $('cfgHorario').value=j.config.locutorHorario;$('cfgOuvinte').value=j.config.ouvinteMes;
+  $('cfgEnquete').value=j.config.enquetePergunta;$('cfgOpcoes').value=(j.config.enqueteOpcoes||[]).join(', ');
+  $('emailTrocar').value=j.emailRecuperacao;
+  pintaVideos(j.videos);pintaNoticias(j.noticias);pintaPedidos(j.pedidos);pintaRecados(j.recados);pintaEnquete(j.enquete);
+}
+function pintaVideos(videos){
+  $('listaVideos').innerHTML=videos.map(v=>`<div class="item"><div class="info"><b>${esc(v.titulo)}</b><small>youtube.com/watch?v=${esc(v.id)}</small></div><div class="acoes"><button class="btn perigo" data-video="${esc(v.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum vídeo.</p>';
+  document.querySelectorAll('[data-video]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/video-apagar',{id:b.dataset.video});pintaVideos(j.videos);});
+}
+function pintaNoticias(noticias){
+  $('listaNoticias').innerHTML=noticias.map(n=>`<div class="item"><div class="info"><b>${esc(n.titulo)}</b><small>${new Date(n.quando).toLocaleDateString('pt-BR')}</small></div><div class="acoes"><button class="btn perigo" data-noticia="${esc(n.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhuma notícia publicada.</p>';
+  document.querySelectorAll('[data-noticia]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/noticia-apagar',{id:b.dataset.noticia});pintaNoticias(j.noticias);});
+}
+function pintaPedidos(pedidos){
+  $('listaPedidos').innerHTML=pedidos.map(p=>`<div class="item"><div class="info ${p.tocado?'tocado':''}"><b>${esc(p.pedido)}</b><small>pedido por ${esc(p.nome)} · ${new Date(p.quando).toLocaleString('pt-BR')}</small></div><div class="acoes"><button class="btn mini" data-tocado="${esc(p.id)}">${p.tocado?'Desmarcar':'Já tocou ✓'}</button><button class="btn perigo" data-pedido="${esc(p.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum pedido ainda.</p>';
+  document.querySelectorAll('[data-tocado]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/pedido-tocado',{id:b.dataset.tocado});pintaPedidos(j.pedidos);});
+  document.querySelectorAll('[data-pedido]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/pedido-apagar',{id:b.dataset.pedido});pintaPedidos(j.pedidos);});
+}
+function pintaRecados(recados){
+  $('listaRecados').innerHTML=recados.map(r=>`<div class="item"><div class="info"><b>${esc(r.nome)}</b>: ${esc(r.texto)}<small>${new Date(r.quando).toLocaleString('pt-BR')}</small></div><div class="acoes"><button class="btn perigo" data-recado="${esc(r.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum recado ainda.</p>';
+  document.querySelectorAll('[data-recado]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/recado-apagar',{id:b.dataset.recado});pintaRecados(j.recados);});
+}
+function pintaEnquete(enq){
+  $('resumoEnquete').innerHTML='<p style="margin-bottom:8px"><b>'+esc(enq.pergunta)+'</b></p>'+enq.opcoes.map(o=>`<div class="item"><div class="info">${esc(o.nome)}</div><b>${o.votos} voto(s)</b></div>`).join('');
+}
+
+$('btnSalvarTextos').onclick=async()=>{
+  const{status,j}=await api('/api/area/config',{
+    aviso:$('cfgAviso').value,slogan:$('cfgSlogan').value,locutor:$('cfgLocutor').value,
+    locutorEstilo:$('cfgEstilo').value,locutorHorario:$('cfgHorario').value,ouvinteMes:$('cfgOuvinte').value,
+    enquetePergunta:$('cfgEnquete').value,enqueteOpcoes:$('cfgOpcoes').value.split(',').map(s=>s.trim()).filter(Boolean)});
+  if(status===200){ok('msgTextos','Textos salvos! Já estão no site.');carregaPainel();}else erro('msgTextos',j.erro||'Erro.');
+};
+$('btnVideo').onclick=async()=>{
+  const{status,j}=await api('/api/area/video',{link:$('videoLink').value});
+  if(status===200){ok('msgVideo','Vídeo adicionado ao site!');$('videoLink').value='';pintaVideos(j.videos);}else erro('msgVideo',j.erro||'Erro.');
+};
+$('btnNoticia').onclick=async()=>{
+  const{status,j}=await api('/api/area/noticia',{titulo:$('noticiaTitulo').value,texto:$('noticiaTexto').value});
+  if(status===200){ok('msgNoticia','Notícia publicada!');$('noticiaTitulo').value='';$('noticiaTexto').value='';pintaNoticias(j.noticias);}else erro('msgNoticia',j.erro||'Erro.');
+};
+$('btnZerarEnquete').onclick=async()=>{
+  const{j}=await api('/api/area/enquete-zerar');pintaEnquete(j.enquete);ok('msgEnquete','Enquete zerada.');
+};
+$('btnTrocarSenha').onclick=async()=>{
+  const{status,j}=await api('/api/area/trocar-senha',{atual:$('pinAtual').value,novoPin:$('pinTrocar').value});
+  if(status===200){ok('msgSeguranca','Senha trocada!');$('pinAtual').value='';$('pinTrocar').value='';}else erro('msgSeguranca',j.erro||'Erro.');
+};
+$('btnTrocarEmail').onclick=async()=>{
+  const{status,j}=await api('/api/area/trocar-email',{email:$('emailTrocar').value});
+  if(status===200)ok('msgSeguranca','E-mail de recuperação trocado!');else erro('msgSeguranca',j.erro||'Erro.');
+};
+
+inicio();
+</script>
+</body>
+</html>

@@ -1,0 +1,396 @@
+// Radiooliveira2015 — site standalone (zero dependências, só Node.js)
+// Porta: variável PORT. Dados: variável DATA_DIR (padrão ./data), arquivo db.json.
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PORT = parseInt(process.env.PORT || '3000', 10);
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const DB_FILE = path.join(DATA_DIR, 'db.json');
+const VISITAS_BASE = 16525980;
+const STREAM_URL = 'https://stm9.xcast.com.br:9880/stream';
+const AGORA_URL = 'https://player.xcast.com.br/agora.php?porta=9880';
+
+const TOP10 = [
+  ['Jó Do Pó ao Ouro', 'Trap Gospel'],
+  ['Fé de Jó', 'Trap Gospel'],
+  ['José do Egito – Do Poço ao Palácio', 'Trap Gospel'],
+  ['Eu não morri no poço', 'Trap Gospel'],
+  ['Vinde a Mim', 'Mister Robson'],
+  ['Fé e Superação', 'Trap Gospel'],
+  ['Jó Fé Sob Cinzas', 'Trap Gospel'],
+  ['Sadraque, Mesaque e Abednego', 'Trap Gospel'],
+  ['Tá Doendo, Mas Vai Passar', 'Trap Gospel'],
+  ['Seja Forte e Corajoso', 'Trap Gospel'],
+];
+
+function padrao() {
+  return {
+    config: {
+      aviso: 'AO VIVO — Radiooliveira2015, a melhor web rádio do Brasil!',
+      slogan: 'A melhor web rádio do Brasil',
+      locutor: 'Radio&oliveira2015',
+      locutorEstilo: 'Sertanejo',
+      locutorHorario: '06:00 – 22:00',
+      ouvinteMes: 'Lex&cine',
+      enquetePergunta: 'Qual estilo você mais gosta de ouvir na rádio?',
+      enqueteOpcoes: ['Sertanejo', 'Gospel', 'Modão', 'Romântica'],
+    },
+    videos: [
+      { id: 'PbVTI39g5LQ', titulo: 'Hoje Eu Quero Te Amar' },
+      { id: 'nIq0rHe7414', titulo: 'Zé Henrique & Gabriel, Gusttavo Lima - A Gente Separou e Não Sabe' },
+      { id: 'eAIivxKZYZw', titulo: 'Grupo Menos É Mais, Simone Mendes - P do Pecado (Ao Vivo)' },
+      { id: 'FCMyTR1SJM8', titulo: 'Zé Felipe, Ana Castela - Sua Boca Mente (Clipe Oficial)' },
+    ],
+    noticias: [],
+    pedidos: [],
+    recados: [],
+    votos: {},
+    visitas: VISITAS_BASE,
+    admin: { pinHash: null, salt: null, emailRecuperacao: 'radiooliveira2014@gmail.com', falhas: 0, travadoAte: 0 },
+  };
+}
+
+let db = padrao();
+try {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (fs.existsSync(DB_FILE)) {
+    const lido = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+    db = Object.assign(padrao(), lido);
+    db.config = Object.assign(padrao().config, lido.config || {});
+    db.admin = Object.assign(padrao().admin, lido.admin || {});
+    if (!db.visitas || db.visitas < VISITAS_BASE) db.visitas = VISITAS_BASE;
+  }
+} catch (e) { console.error('Erro ao ler banco:', e.message); }
+
+let salvarTimer = null;
+function salvar() {
+  clearTimeout(salvarTimer);
+  salvarTimer = setTimeout(() => {
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      const tmp = DB_FILE + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(db, null, 1));
+      fs.renameSync(tmp, DB_FILE);
+    } catch (e) { console.error('Erro ao salvar banco:', e.message); }
+  }, 150);
+}
+
+// presença (online) e sessões da área: só em memória
+const presenca = new Map(); // sid -> última vez visto (ms)
+const contados = new Map(); // sid -> quando contou visita
+const sessoes = new Map(); // token -> expira (ms)
+
+function onlineAgora() {
+  const limite = Date.now() - 45000;
+  let n = 0;
+  for (const [sid, t] of presenca) { if (t >= limite) n++; else presenca.delete(sid); }
+  return Math.max(n, 1);
+}
+
+function hashPin(pin, salt) {
+  return crypto.scryptSync(String(pin), salt, 64).toString('hex');
+}
+function pinValido(pin) { return /^\d{6}$/.test(String(pin || '')); }
+function conferePin(pin) {
+  if (!db.admin.pinHash || !db.admin.salt) return false;
+  const h = Buffer.from(hashPin(pin, db.admin.salt), 'hex');
+  const guardado = Buffer.from(db.admin.pinHash, 'hex');
+  return h.length === guardado.length && crypto.timingSafeEqual(h, guardado);
+}
+function definePin(pin) {
+  db.admin.salt = crypto.randomBytes(16).toString('hex');
+  db.admin.pinHash = hashPin(pin, db.admin.salt);
+  db.admin.falhas = 0; db.admin.travadoAte = 0;
+  salvar();
+}
+function novaSessao() {
+  const token = crypto.randomBytes(32).toString('hex');
+  sessoes.set(token, Date.now() + 12 * 3600 * 1000);
+  return token;
+}
+function sessaoOk(req) {
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const exp = sessoes.get(token);
+  if (!exp || exp < Date.now()) { sessoes.delete(token); return false; }
+  return true;
+}
+
+function texto(v, max) { return String(v == null ? '' : v).trim().slice(0, max); }
+function idNovo() { return Date.now().toString(36) + crypto.randomBytes(4).toString('hex'); }
+
+function responde(res, status, obj) {
+  const corpo = JSON.stringify(obj);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(corpo);
+}
+function leCorpo(req) {
+  return new Promise((resolve) => {
+    let dados = '';
+    req.on('data', (c) => { dados += c; if (dados.length > 65536) req.destroy(); });
+    req.on('end', () => { try { resolve(JSON.parse(dados || '{}')); } catch { resolve({}); } });
+    req.on('error', () => resolve({}));
+  });
+}
+
+// "tocando agora" da XCast, com cache de 10s
+let agoraCache = { quando: 0, dados: null };
+function buscaAgora() {
+  if (Date.now() - agoraCache.quando < 10000 && agoraCache.dados) return Promise.resolve(agoraCache.dados);
+  return new Promise((resolve) => {
+    const req = httpsGet(AGORA_URL, (txt) => {
+      let dados = { ok: false, musica: 'Programação ao vivo', artista: '', titulo: 'Programação ao vivo' };
+      try {
+        const j = JSON.parse(txt);
+        if (j && j.ok && j.musica) dados = { ok: true, musica: j.musica, artista: j.artista || '', titulo: j.titulo || j.musica };
+      } catch {}
+      agoraCache = { quando: Date.now(), dados };
+      resolve(dados);
+    });
+    req.on('error', () => resolve(agoraCache.dados || { ok: false, musica: 'Programação ao vivo', artista: '', titulo: 'Programação ao vivo' }));
+  });
+}
+const https = require('https');
+function httpsGet(url, cb) {
+  const req = https.get(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Radiooliveira2015-site)' }, timeout: 8000 }, (r) => {
+    let txt = '';
+    r.on('data', (c) => { txt += c; });
+    r.on('end', () => cb(txt));
+  });
+  req.on('timeout', () => req.destroy(new Error('timeout')));
+  return req;
+}
+
+const MIMES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json' };
+
+function serveEstatico(req, res, urlPath) {
+  let rel = decodeURIComponent(urlPath);
+  if (rel === '/' || rel === '') rel = '/index.html';
+  if (rel === '/area' || rel === '/area/') rel = '/area.html';
+  const arquivo = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (!arquivo.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end('Proibido'); }
+  fs.readFile(arquivo, (err, dados) => {
+    if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Página não encontrada'); }
+    const ext = path.extname(arquivo).toLowerCase();
+    res.writeHead(200, {
+      'Content-Type': MIMES[ext] || 'application/octet-stream',
+      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=86400',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(dados);
+  });
+}
+
+function estadoPublico() {
+  const opcoes = db.config.enqueteOpcoes || [];
+  return {
+    config: db.config,
+    stream: STREAM_URL,
+    top10: TOP10.map(([titulo, artista]) => ({ titulo, artista })),
+    videos: db.videos,
+    noticias: db.noticias.slice(0, 12),
+    recados: db.recados.slice(0, 30).map(({ id, nome, texto: t, quando }) => ({ id, nome, texto: t, quando })),
+    enquete: { pergunta: db.config.enquetePergunta, opcoes: opcoes.map((o) => ({ nome: o, votos: db.votos[o] || 0 })) },
+    visitas: db.visitas,
+    online: onlineAgora(),
+  };
+}
+
+const servidor = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const p = url.pathname;
+  try {
+    if (!p.startsWith('/api/')) return serveEstatico(req, res, p);
+
+    if (req.method === 'GET' && p === '/api/site') return responde(res, 200, estadoPublico());
+    if (req.method === 'GET' && p === '/api/agora') return responde(res, 200, await buscaAgora());
+    if (req.method === 'GET' && p === '/api/saude') return responde(res, 200, { ok: true });
+
+    const corpo = req.method === 'POST' ? await leCorpo(req) : {};
+
+    if (p === '/api/visita' || p === '/api/presenca') {
+      const sid = texto(corpo.sid, 64) || 'anon';
+      presenca.set(sid, Date.now());
+      if (p === '/api/visita') {
+        const ultimo = contados.get(sid) || 0;
+        if (Date.now() - ultimo > 30 * 60 * 1000) { contados.set(sid, Date.now()); db.visitas++; salvar(); }
+      }
+      return responde(res, 200, { visitas: db.visitas, online: onlineAgora() });
+    }
+
+    if (p === '/api/pedido') {
+      const nome = texto(corpo.nome, 60), pedido = texto(corpo.pedido, 200);
+      if (!nome || !pedido) return responde(res, 400, { erro: 'Preencha seu nome e o pedido.' });
+      db.pedidos.unshift({ id: idNovo(), nome, pedido, tocado: false, quando: Date.now() });
+      db.pedidos = db.pedidos.slice(0, 300); salvar();
+      return responde(res, 200, { ok: true });
+    }
+    if (p === '/api/recado') {
+      const nome = texto(corpo.nome, 60), txt = texto(corpo.texto, 300);
+      if (!nome || !txt) return responde(res, 400, { erro: 'Preencha seu nome e o recado.' });
+      db.recados.unshift({ id: idNovo(), nome, texto: txt, quando: Date.now() });
+      db.recados = db.recados.slice(0, 300); salvar();
+      return responde(res, 200, { ok: true });
+    }
+    if (p === '/api/voto') {
+      const opcao = texto(corpo.opcao, 60);
+      if (!(db.config.enqueteOpcoes || []).includes(opcao)) return responde(res, 400, { erro: 'Opção inválida.' });
+      db.votos[opcao] = (db.votos[opcao] || 0) + 1; salvar();
+      return responde(res, 200, { ok: true, enquete: estadoPublico().enquete });
+    }
+
+    // ---------- Área do Alex ----------
+    const codigoOk = (c) => {
+      const esperado = process.env.AREA_CODIGO || '';
+      const recebido = texto(c, 80);
+      if (!esperado || !recebido || recebido.length !== esperado.length) return false;
+      let dif = 0;
+      for (let i = 0; i < esperado.length; i++) dif |= esperado.charCodeAt(i) ^ recebido.charCodeAt(i);
+      return dif === 0;
+    };
+
+    if (p === '/api/area/estado') {
+      return responde(res, 200, { temSenha: !!db.admin.pinHash });
+    }
+    if (p === '/api/area/criar-senha') {
+      if (db.admin.pinHash) return responde(res, 400, { erro: 'A senha já foi criada. Use a tela de entrada.' });
+      if (!codigoOk(corpo.codigo)) return responde(res, 403, { erro: 'Código de segurança incorreto. Peça o código ao Muse no chat.' });
+      if (!pinValido(corpo.pin)) return responde(res, 400, { erro: 'A senha precisa ter 6 números.' });
+      definePin(corpo.pin);
+      return responde(res, 200, { ok: true, token: novaSessao() });
+    }
+    if (p === '/api/area/entrar') {
+      if (!db.admin.pinHash) return responde(res, 400, { erro: 'Senha ainda não criada.' });
+      if (Date.now() < db.admin.travadoAte) {
+        const min = Math.ceil((db.admin.travadoAte - Date.now()) / 60000);
+        return responde(res, 429, { erro: `Área travada por segurança. Tente de novo em ${min} min.` });
+      }
+      if (!conferePin(corpo.pin)) {
+        db.admin.falhas = (db.admin.falhas || 0) + 1;
+        if (db.admin.falhas >= 5) { db.admin.travadoAte = Date.now() + 15 * 60 * 1000; db.admin.falhas = 0; }
+        salvar();
+        return responde(res, 401, { erro: 'Senha incorreta.' });
+      }
+      db.admin.falhas = 0; salvar();
+      return responde(res, 200, { ok: true, token: novaSessao() });
+    }
+    if (p === '/api/area/recuperar') {
+      const email = texto(corpo.email, 120).toLowerCase();
+      if (!email || email !== String(db.admin.emailRecuperacao || '').toLowerCase()) {
+        return responde(res, 400, { erro: 'Esse e-mail não é o e-mail de recuperação cadastrado.' });
+      }
+      if (!codigoOk(corpo.codigo)) {
+        return responde(res, 403, { erro: 'Para recuperar, peça o código de segurança ao Muse no chat. Só o e-mail não basta.' });
+      }
+      if (!pinValido(corpo.novoPin)) return responde(res, 400, { erro: 'A nova senha precisa ter 6 números.' });
+      definePin(corpo.novoPin);
+      sessoes.clear();
+      return responde(res, 200, { ok: true, token: novaSessao() });
+    }
+
+    // daqui para baixo, só com sessão válida
+    if (p.startsWith('/api/area/')) {
+      if (!sessaoOk(req)) return responde(res, 401, { erro: 'Entre na sua área primeiro.' });
+
+      if (p === '/api/area/dados') {
+        return responde(res, 200, {
+          config: db.config, videos: db.videos, noticias: db.noticias,
+          pedidos: db.pedidos, recados: db.recados,
+          enquete: estadoPublico().enquete, visitas: db.visitas, online: onlineAgora(),
+          emailRecuperacao: db.admin.emailRecuperacao,
+        });
+      }
+      if (p === '/api/area/config') {
+        const c = db.config;
+        for (const campo of ['aviso', 'slogan', 'locutor', 'locutorEstilo', 'locutorHorario', 'ouvinteMes', 'enquetePergunta']) {
+          if (corpo[campo] != null) c[campo] = texto(corpo[campo], 200);
+        }
+        if (Array.isArray(corpo.enqueteOpcoes)) {
+          const ops = corpo.enqueteOpcoes.map((o) => texto(o, 40)).filter(Boolean).slice(0, 6);
+          if (ops.length >= 2) c.enqueteOpcoes = ops;
+        }
+        salvar();
+        return responde(res, 200, { ok: true, config: c });
+      }
+      if (p === '/api/area/video') {
+        const m = String(corpo.link || '').match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{6,})/);
+        const vid = m ? m[1] : (/^[\w-]{6,}$/.test(texto(corpo.link, 30)) ? texto(corpo.link, 30) : null);
+        if (!vid) return responde(res, 400, { erro: 'Cole um link válido do YouTube.' });
+        let titulo = texto(corpo.titulo, 160);
+        if (!titulo) {
+          const buscaTitulo = () => new Promise((resolve) => {
+            const r = httpsGet('https://www.youtube.com/oembed?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + vid) + '&format=json',
+              (txt) => { try { resolve(JSON.parse(txt).title || ''); } catch { resolve(''); } });
+            r.on('error', () => resolve(''));
+          });
+          titulo = (await buscaTitulo()) || (await buscaTitulo()) || 'Vídeo do YouTube';
+        }
+        db.videos.unshift({ id: vid, titulo });
+        db.videos = db.videos.slice(0, 24); salvar();
+        return responde(res, 200, { ok: true, videos: db.videos });
+      }
+      if (p === '/api/area/video-apagar') {
+        db.videos = db.videos.filter((v) => v.id !== corpo.id); salvar();
+        return responde(res, 200, { ok: true, videos: db.videos });
+      }
+      if (p === '/api/area/noticia') {
+        const titulo = texto(corpo.titulo, 160), txt = texto(corpo.texto, 1000);
+        if (!titulo) return responde(res, 400, { erro: 'Escreva o título da notícia.' });
+        db.noticias.unshift({ id: idNovo(), titulo, texto: txt, quando: Date.now() });
+        db.noticias = db.noticias.slice(0, 50); salvar();
+        return responde(res, 200, { ok: true, noticias: db.noticias });
+      }
+      if (p === '/api/area/noticia-apagar') {
+        db.noticias = db.noticias.filter((n) => n.id !== corpo.id); salvar();
+        return responde(res, 200, { ok: true, noticias: db.noticias });
+      }
+      if (p === '/api/area/pedido-tocado') {
+        const ped = db.pedidos.find((x) => x.id === corpo.id);
+        if (ped) { ped.tocado = !ped.tocado; salvar(); }
+        return responde(res, 200, { ok: true, pedidos: db.pedidos });
+      }
+      if (p === '/api/area/pedido-apagar') {
+        db.pedidos = db.pedidos.filter((x) => x.id !== corpo.id); salvar();
+        return responde(res, 200, { ok: true, pedidos: db.pedidos });
+      }
+      if (p === '/api/area/recado-apagar') {
+        db.recados = db.recados.filter((x) => x.id !== corpo.id); salvar();
+        return responde(res, 200, { ok: true, recados: db.recados });
+      }
+      if (p === '/api/area/enquete-zerar') {
+        db.votos = {}; salvar();
+        return responde(res, 200, { ok: true, enquete: estadoPublico().enquete });
+      }
+      if (p === '/api/area/trocar-senha') {
+        if (!conferePin(corpo.atual)) return responde(res, 401, { erro: 'Senha atual incorreta.' });
+        if (!pinValido(corpo.novoPin)) return responde(res, 400, { erro: 'A nova senha precisa ter 6 números.' });
+        definePin(corpo.novoPin);
+        return responde(res, 200, { ok: true });
+      }
+      if (p === '/api/area/trocar-email') {
+        const email = texto(corpo.email, 120).toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return responde(res, 400, { erro: 'E-mail inválido.' });
+        db.admin.emailRecuperacao = email; salvar();
+        return responde(res, 200, { ok: true, emailRecuperacao: email });
+      }
+      if (p === '/api/area/sair') {
+        sessoes.delete((req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
+        return responde(res, 200, { ok: true });
+      }
+    }
+
+    return responde(res, 404, { erro: 'Não encontrado.' });
+  } catch (e) {
+    console.error(e);
+    return responde(res, 500, { erro: 'Erro no servidor.' });
+  }
+});
+
+servidor.listen(PORT, () => console.log(`Radiooliveira2015 no ar na porta ${PORT} (dados em ${DATA_DIR})`));

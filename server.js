@@ -50,6 +50,7 @@ function padrao() {
     recados: [],
     anunciantes: [],
     ouvintes: [],
+    videosSociais: [],
     votos: { 'Ótimo': 1219, 'Bom': 0, 'Ruim': 0 },
     visitas: VISITAS_BASE,
     admin: { pinHash: null, salt: null, emailRecuperacao: 'radiooliveira2014@gmail.com', falhas: 0, travadoAte: 0 },
@@ -67,6 +68,7 @@ try {
     db.admin = Object.assign(padrao().admin, lido.admin || {});
     if (!Array.isArray(db.anunciantes)) db.anunciantes = [];
     if (!Array.isArray(db.ouvintes)) db.ouvintes = [];
+    if (!Array.isArray(db.videosSociais)) db.videosSociais = [];
     if (!db.visitas || db.visitas < VISITAS_BASE) db.visitas = VISITAS_BASE;
     // Migração única da enquete: troca a enquete antiga de estilos pela
     // enquete real do site atual ("O que achou do novo site?", 1219 votos).
@@ -238,6 +240,7 @@ function estadoPublico() {
     recados: db.recados.slice(0, 30).map(({ id, nome, texto: t, quando }) => ({ id, nome, texto: t, quando })),
     anunciantes: db.anunciantes || [],
     ouvintes: db.ouvintes || [],
+    videosSociais: db.videosSociais || [],
     enquete: { pergunta: db.config.enquetePergunta, opcoes: opcoes.map((o) => ({ nome: o, votos: db.votos[o] || 0 })) },
     visitas: db.visitas,
     online: onlineAgora(),
@@ -345,7 +348,7 @@ const servidor = http.createServer(async (req, res) => {
         return responde(res, 200, {
           config: db.config, videos: db.videos, noticias: db.noticias,
           pedidos: db.pedidos, recados: db.recados,
-          anunciantes: db.anunciantes || [], ouvintes: db.ouvintes || [],
+          anunciantes: db.anunciantes || [], ouvintes: db.ouvintes || [], videosSociais: db.videosSociais || [],
           enquete: estadoPublico().enquete, visitas: db.visitas, online: onlineAgora(),
           emailRecuperacao: db.admin.emailRecuperacao,
         });
@@ -418,6 +421,7 @@ const servidor = http.createServer(async (req, res) => {
         const imagem = imagemValida(corpo.imagem, false);
         if (imagem === null) return responde(res, 400, { erro: 'A foto do ouvinte não é válida. Tente outra foto.' });
         if (!Array.isArray(db.ouvintes)) db.ouvintes = [];
+    if (!Array.isArray(db.videosSociais)) db.videosSociais = [];
         if (db.ouvintes.length >= 60) return responde(res, 400, { erro: 'Limite de 60 ouvintes. Apague um para adicionar outro.' });
         db.ouvintes.push({ id: idNovo(), nome, cidade, imagem });
         salvar();
@@ -426,6 +430,20 @@ const servidor = http.createServer(async (req, res) => {
       if (p === '/api/area/ouvinte-apagar') {
         db.ouvintes = (db.ouvintes || []).filter((o) => o.id !== corpo.id); salvar();
         return responde(res, 200, { ok: true, ouvintes: db.ouvintes });
+      }
+      if (p === '/api/area/video-social') {
+        const link = linkValido(corpo.link);
+        if (!link) return responde(res, 400, { erro: 'Cole o link do vídeo do TikTok ou do Kwai.' });
+        if (!/(tiktok\.com|kwai|kuaishou)/i.test(link)) return responde(res, 400, { erro: 'Esse link não parece do TikTok nem do Kwai.' });
+        const titulo = texto(corpo.titulo, 160) || (/tiktok/i.test(link) ? 'Vídeo do TikTok' : 'Vídeo do Kwai');
+        if (!Array.isArray(db.videosSociais)) db.videosSociais = [];
+        db.videosSociais.unshift({ id: idNovo(), link, titulo });
+        db.videosSociais = db.videosSociais.slice(0, 24); salvar();
+        return responde(res, 200, { ok: true, videosSociais: db.videosSociais });
+      }
+      if (p === '/api/area/video-social-apagar') {
+        db.videosSociais = (db.videosSociais || []).filter((v) => v.id !== corpo.id); salvar();
+        return responde(res, 200, { ok: true, videosSociais: db.videosSociais });
       }
       if (p === '/api/area/pedido-tocado') {
         const ped = db.pedidos.find((x) => x.id === corpo.id);

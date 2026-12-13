@@ -34,6 +34,9 @@ input.pin{font-size:1.6rem;text-align:center;letter-spacing:10px}
 input[type=file]{padding:10px}
 a{color:var(--dourado2)}
 .centro{text-align:center}
+.campo-senha{position:relative}
+.campo-senha input{padding-right:52px}
+.olho{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;font-size:1.5rem;cursor:pointer;padding:8px;line-height:1}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -191,6 +194,18 @@ a{color:var(--dourado2)}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let token=sessionStorage.getItem('areaToken')||'';
+
+// olho para mostrar/esconder a senha
+document.querySelectorAll('input.pin').forEach(inp=>{
+  inp.type='password';inp.autocomplete='off';
+  const caixa=document.createElement('div');caixa.className='campo-senha';
+  inp.parentNode.insertBefore(caixa,inp);caixa.appendChild(inp);
+  const olho=document.createElement('button');
+  olho.type='button';olho.className='olho';olho.textContent='👁️';
+  olho.setAttribute('aria-label','Mostrar ou esconder a senha');
+  olho.onclick=()=>{inp.type=inp.type==='password'?'text':'password';olho.textContent=inp.type==='password'?'👁️':'🙈';inp.focus();};
+  caixa.appendChild(olho);
+});
 
 async function api(caminho,corpo){
   const r=await fetch(caminho,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(corpo||{})});

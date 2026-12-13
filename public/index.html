@@ -55,6 +55,15 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 .slides button{position:absolute;top:50%;transform:translateY(-50%);z-index:3;background:rgba(0,0,0,.55);color:#fff;border:none;width:40px;height:40px;border-radius:50%;font-size:1.2rem;cursor:pointer}
 .slides .ant{left:10px}.slides .prox{right:10px}
 .slides .contador{position:absolute;right:12px;bottom:10px;z-index:3;background:rgba(0,0,0,.6);padding:3px 10px;border-radius:20px;font-size:.82rem}
+.slides img{cursor:zoom-in}
+.amplia{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:200;display:none;align-items:center;justify-content:center}
+.amplia.aberta{display:flex}
+.amplia img{max-width:100vw;max-height:100dvh;object-fit:contain}
+.amplia button{position:absolute;background:rgba(0,0,0,.55);color:#fff;border:none;width:48px;height:48px;border-radius:50%;font-size:1.5rem;cursor:pointer;z-index:2}
+.amplia .fechar{top:14px;right:14px}
+.amplia .ant{left:10px;top:50%;transform:translateY(-50%)}
+.amplia .prox{right:10px;top:50%;transform:translateY(-50%)}
+.amplia .contador{position:absolute;left:50%;transform:translateX(-50%);bottom:16px;background:rgba(0,0,0,.6);padding:4px 12px;border-radius:20px;font-size:.9rem;z-index:2}
 .grade{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
 @media(max-width:640px){.grade{grid-template-columns:1fr}}
 .cartao{background:var(--cartao);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:18px}
@@ -254,6 +263,13 @@ footer a{color:var(--suave);font-size:.85rem}
 </div>
 
 <audio id="audio" preload="none"></audio>
+<div class="amplia" id="amplia" role="dialog" aria-label="Foto ampliada">
+  <img id="ampliaImg" alt="Foto da Radiooliveira2015 ampliada">
+  <button class="fechar" id="ampliaFechar" aria-label="Fechar foto">✕</button>
+  <button class="ant" id="ampliaAnt" aria-label="Foto anterior">‹</button>
+  <button class="prox" id="ampliaProx" aria-label="Próxima foto">›</button>
+  <div class="contador" id="ampliaContador">1/22</div>
+</div>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -266,11 +282,27 @@ for(let i=1;i<=TOTAL_FOTOS;i++){const img=document.createElement('img');img.src=
 const imgs=slides.querySelectorAll('img');
 function mostraFoto(n){fotoAtual=(n+TOTAL_FOTOS)%TOTAL_FOTOS;imgs.forEach((im,i)=>im.classList.toggle('ativa',i===fotoAtual));$('fotoContador').textContent=(fotoAtual+1)+'/'+TOTAL_FOTOS;}
 function giraFotos(){clearInterval(fotoTimer);fotoTimer=setInterval(()=>mostraFoto(fotoAtual+1),5000);}
-$('fotoAnt').onclick=()=>{mostraFoto(fotoAtual-1);giraFotos();};
+$('fotoAnt').onclick=()=>{mostraFoto(fotoAtual-1);giraFotos();
+};
 $('fotoProx').onclick=()=>{mostraFoto(fotoAtual+1);giraFotos();};
 let toqueX=null;
 slides.addEventListener('touchstart',e=>toqueX=e.touches[0].clientX,{passive:true});
 slides.addEventListener('touchend',e=>{if(toqueX===null)return;const dx=e.changedTouches[0].clientX-toqueX;if(Math.abs(dx)>40){mostraFoto(fotoAtual+(dx<0?1:-1));giraFotos();}toqueX=null;},{passive:true});
+
+// ---- clicar na foto amplia ----
+const amplia=$('amplia');
+function pintaAmplia(){$('ampliaImg').src=imgs[fotoAtual].src;$('ampliaContador').textContent=(fotoAtual+1)+'/'+TOTAL_FOTOS;}
+function abreAmplia(){pintaAmplia();amplia.classList.add('aberta');clearInterval(fotoTimer);document.body.style.overflow='hidden';}
+function fechaAmplia(){amplia.classList.remove('aberta');document.body.style.overflow='';giraFotos();}
+slides.addEventListener('click',e=>{if(e.target.closest('button'))return;abreAmplia();});
+$('ampliaFechar').onclick=fechaAmplia;
+$('ampliaAnt').onclick=()=>{mostraFoto(fotoAtual-1);pintaAmplia();};
+$('ampliaProx').onclick=()=>{mostraFoto(fotoAtual+1);pintaAmplia();};
+amplia.addEventListener('click',e=>{if(e.target===amplia)fechaAmplia();});
+document.addEventListener('keydown',e=>{if(!amplia.classList.contains('aberta'))return;if(e.key==='Escape')fechaAmplia();if(e.key==='ArrowLeft')$('ampliaAnt').click();if(e.key==='ArrowRight')$('ampliaProx').click();});
+let ampliaX=null;
+amplia.addEventListener('touchstart',e=>ampliaX=e.touches[0].clientX,{passive:true});
+amplia.addEventListener('touchend',e=>{if(ampliaX===null)return;const dx=e.changedTouches[0].clientX-ampliaX;if(Math.abs(dx)>40){mostraFoto(fotoAtual+(dx<0?1:-1));pintaAmplia();}ampliaX=null;},{passive:true});
 giraFotos();
 
 // ---- player ao vivo ----

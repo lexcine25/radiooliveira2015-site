@@ -28,6 +28,10 @@ input.pin{font-size:1.6rem;text-align:center;letter-spacing:10px}
 .item small{color:var(--suave);display:block}
 .item .acoes{display:flex;gap:8px;flex:none}
 .tocado{opacity:.55;text-decoration:line-through}
+.thumb{width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--borda);flex:none;background:rgba(0,0,0,.3)}
+.thumb.redonda{border-radius:50%}
+.previa{max-width:220px;max-height:220px;border-radius:12px;border:1px solid var(--borda);margin-top:10px;display:block}
+input[type=file]{padding:10px}
 a{color:var(--dourado2)}
 .centro{text-align:center}
 [hidden]{display:none!important}
@@ -116,6 +120,37 @@ a{color:var(--dourado2)}
       <button class="btn" id="btnNoticia">Publicar notícia</button>
       <div class="msg" id="msgNoticia"></div>
       <div id="listaNoticias" style="margin-top:12px"></div>
+    </div>
+
+    <div class="cartao">
+      <h2>📣 Anunciantes (propaganda)</h2>
+      <p style="color:var(--suave)">Coloque aqui a foto da propaganda. Ela aparece no site, na parte "Anunciantes".</p>
+      <label>Nome do anunciante</label><input id="anuncianteNome" maxlength="80" placeholder="Ex.: Mercado do João">
+      <label>Foto da propaganda</label>
+      <input type="file" id="anuncianteFoto" accept="image/*">
+      <img class="previa" id="anunciantePrevia" alt="" hidden>
+      <label>Ou cole o link da imagem</label>
+      <input id="anuncianteImagemUrl" placeholder="https://...">
+      <label>Link ao clicar (opcional)</label>
+      <input id="anuncianteLink" placeholder="https://... ou link do WhatsApp">
+      <button class="btn" id="btnAnunciante">Adicionar anunciante</button>
+      <div class="msg" id="msgAnunciante"></div>
+      <div id="listaAnunciantes" style="margin-top:12px"></div>
+    </div>
+
+    <div class="cartao">
+      <h2>🎧 Ouvintes</h2>
+      <p style="color:var(--suave)">Coloque aqui seus ouvintes. Eles aparecem no site, na parte "Nossos ouvintes".</p>
+      <label>Nome do ouvinte</label><input id="ouvinteNome" maxlength="80" placeholder="Ex.: Maria Silva">
+      <label>Cidade (opcional)</label><input id="ouvinteCidade" maxlength="80" placeholder="Ex.: Linhares - ES">
+      <label>Foto do ouvinte (opcional)</label>
+      <input type="file" id="ouvinteFoto" accept="image/*">
+      <img class="previa" id="ouvintePrevia" alt="" hidden>
+      <label>Ou cole o link da foto</label>
+      <input id="ouvinteImagemUrl" placeholder="https://...">
+      <button class="btn" id="btnOuvinte">Adicionar ouvinte</button>
+      <div class="msg" id="msgOuvinte"></div>
+      <div id="listaOuvintes" style="margin-top:12px"></div>
     </div>
 
     <div class="cartao">
@@ -209,6 +244,7 @@ async function carregaPainel(){
   $('cfgEnquete').value=j.config.enquetePergunta;$('cfgOpcoes').value=(j.config.enqueteOpcoes||[]).join(', ');
   $('emailTrocar').value=j.emailRecuperacao;
   pintaVideos(j.videos);pintaNoticias(j.noticias);pintaPedidos(j.pedidos);pintaRecados(j.recados);pintaEnquete(j.enquete);
+  pintaAnunciantes(j.anunciantes||[]);pintaOuvintes(j.ouvintes||[]);
 }
 function pintaVideos(videos){
   $('listaVideos').innerHTML=videos.map(v=>`<div class="item"><div class="info"><b>${esc(v.titulo)}</b><small>youtube.com/watch?v=${esc(v.id)}</small></div><div class="acoes"><button class="btn perigo" data-video="${esc(v.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum vídeo.</p>';
@@ -227,6 +263,40 @@ function pintaRecados(recados){
   $('listaRecados').innerHTML=recados.map(r=>`<div class="item"><div class="info"><b>${esc(r.nome)}</b>: ${esc(r.texto)}<small>${new Date(r.quando).toLocaleString('pt-BR')}</small></div><div class="acoes"><button class="btn perigo" data-recado="${esc(r.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum recado ainda.</p>';
   document.querySelectorAll('[data-recado]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/recado-apagar',{id:b.dataset.recado});pintaRecados(j.recados);});
 }
+function pintaAnunciantes(anunciantes){
+  $('listaAnunciantes').innerHTML=anunciantes.map(a=>`<div class="item"><img class="thumb" src="${esc(a.imagem)}" alt=""><div class="info"><b>${esc(a.nome)}</b>${a.link?`<small>${esc(a.link)}</small>`:''}</div><div class="acoes"><button class="btn perigo" data-anunciante="${esc(a.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum anunciante ainda.</p>';
+  document.querySelectorAll('[data-anunciante]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/anunciante-apagar',{id:b.dataset.anunciante});pintaAnunciantes(j.anunciantes||[]);});
+}
+function pintaOuvintes(ouvintes){
+  $('listaOuvintes').innerHTML=ouvintes.map(o=>`<div class="item">${o.imagem?`<img class="thumb redonda" src="${esc(o.imagem)}" alt="">`:''}<div class="info"><b>${esc(o.nome)}</b>${o.cidade?`<small>${esc(o.cidade)}</small>`:''}</div><div class="acoes"><button class="btn perigo" data-ouvinte="${esc(o.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum ouvinte ainda.</p>';
+  document.querySelectorAll('[data-ouvinte]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/ouvinte-apagar',{id:b.dataset.ouvinte});pintaOuvintes(j.ouvintes||[]);});
+}
+// lê a foto do celular e diminui antes de enviar, para não ficar pesada
+function leFoto(input,larguraMax){
+  return new Promise((resolve,reject)=>{
+    const arquivo=input.files&&input.files[0];
+    if(!arquivo)return resolve('');
+    const img=new Image();
+    img.onload=()=>{
+      const escala=Math.min(1,larguraMax/img.width);
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(img.width*escala));
+      canvas.height=Math.max(1,Math.round(img.height*escala));
+      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      URL.revokeObjectURL(img.src);
+      resolve(canvas.toDataURL('image/jpeg',0.8));
+    };
+    img.onerror=()=>reject(new Error('foto'));
+    img.src=URL.createObjectURL(arquivo);
+  });
+}
+function previaFoto(inputId,previaId,larguraMax){
+  $(inputId).addEventListener('change',async()=>{
+    try{const foto=await leFoto($(inputId),larguraMax);const p=$(previaId);p.src=foto;p.hidden=!foto;}catch{}
+  });
+}
+previaFoto('anuncianteFoto','anunciantePrevia',800);
+previaFoto('ouvinteFoto','ouvintePrevia',400);
 function pintaEnquete(enq){
   $('resumoEnquete').innerHTML='<p style="margin-bottom:8px"><b>'+esc(enq.pergunta)+'</b></p>'+enq.opcoes.map(o=>`<div class="item"><div class="info">${esc(o.nome)}</div><b>${o.votos} voto(s)</b></div>`).join('');
 }
@@ -245,6 +315,20 @@ $('btnVideo').onclick=async()=>{
 $('btnNoticia').onclick=async()=>{
   const{status,j}=await api('/api/area/noticia',{titulo:$('noticiaTitulo').value,texto:$('noticiaTexto').value});
   if(status===200){ok('msgNoticia','Notícia publicada!');$('noticiaTitulo').value='';$('noticiaTexto').value='';pintaNoticias(j.noticias);}else erro('msgNoticia',j.erro||'Erro.');
+};
+$('btnAnunciante').onclick=async()=>{
+  let imagem='';
+  try{imagem=await leFoto($('anuncianteFoto'),800);}catch{return erro('msgAnunciante','Não consegui ler essa foto. Tente outra.');}
+  if(!imagem)imagem=$('anuncianteImagemUrl').value.trim();
+  const{status,j}=await api('/api/area/anunciante',{nome:$('anuncianteNome').value,imagem,link:$('anuncianteLink').value.trim()});
+  if(status===200){ok('msgAnunciante','Anunciante adicionado! Já está no site.');$('anuncianteNome').value='';$('anuncianteFoto').value='';$('anunciantePrevia').hidden=true;$('anuncianteImagemUrl').value='';$('anuncianteLink').value='';pintaAnunciantes(j.anunciantes||[]);}else erro('msgAnunciante',j.erro||'Erro.');
+};
+$('btnOuvinte').onclick=async()=>{
+  let imagem='';
+  try{imagem=await leFoto($('ouvinteFoto'),400);}catch{return erro('msgOuvinte','Não consegui ler essa foto. Tente outra.');}
+  if(!imagem)imagem=$('ouvinteImagemUrl').value.trim();
+  const{status,j}=await api('/api/area/ouvinte',{nome:$('ouvinteNome').value,cidade:$('ouvinteCidade').value,imagem});
+  if(status===200){ok('msgOuvinte','Ouvinte adicionado! Já está no site.');$('ouvinteNome').value='';$('ouvinteCidade').value='';$('ouvinteFoto').value='';$('ouvintePrevia').hidden=true;$('ouvinteImagemUrl').value='';pintaOuvintes(j.ouvintes||[]);}else erro('msgOuvinte',j.erro||'Erro.');
 };
 $('btnZerarEnquete').onclick=async()=>{
   const{j}=await api('/api/area/enquete-zerar');pintaEnquete(j.enquete);ok('msgEnquete','Enquete zerada.');

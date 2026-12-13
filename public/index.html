@@ -86,6 +86,17 @@ input[type=text],textarea{width:100%;padding:13px;border-radius:12px;border:1px 
 .noticia h3{color:var(--dourado2);margin-bottom:6px}
 .noticia .data{color:var(--suave);font-size:.82rem;margin-bottom:8px}
 .recado{background:var(--cartao);border-left:4px solid var(--dourado);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+.anunciantes{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:640px){.anunciantes{grid-template-columns:1fr}}
+.anunciante{background:var(--cartao);border:1px solid var(--borda);border-radius:14px;overflow:hidden;text-align:center;text-decoration:none;color:var(--texto);display:block}
+.anunciante img{width:100%;display:block;aspect-ratio:4/3;object-fit:cover;background:#000}
+.anunciante .nome{padding:12px;font-weight:800;color:var(--dourado2)}
+.ouvintes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.ouvinte{background:var(--cartao);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:16px 10px;text-align:center}
+.ouvinte img{width:84px;height:84px;border-radius:50%;object-fit:cover;border:3px solid var(--dourado);display:block;margin:0 auto 10px;background:#2a0a4a}
+.ouvinte .sem-foto{width:84px;height:84px;border-radius:50%;border:3px solid var(--dourado);display:flex;align-items:center;justify-content:center;font-size:2rem;margin:0 auto 10px;background:rgba(255,194,28,.15)}
+.ouvinte .nome{font-weight:800}
+.ouvinte .cidade{color:var(--suave);font-size:.88rem;margin-top:2px}
 .recado b{color:var(--dourado2)}
 .recado .quando{color:var(--suave);font-size:.8rem}
 .redes{display:flex;flex-wrap:wrap;gap:10px}
@@ -135,6 +146,8 @@ footer a{color:var(--suave);font-size:.85rem}
     <a href="#pedido-secao">Peça sua música</a>
     <a href="#enquete-secao">Enquete</a>
     <a href="#recados-secao">Recados</a>
+    <a href="#anunciantes-secao" id="chipAnunciantes" hidden>Anunciantes</a>
+    <a href="#ouvintes-secao" id="chipOuvintes" hidden>Ouvintes</a>
   </nav>
 
   <div class="slides" id="slides" aria-label="Fotos da rádio">
@@ -155,6 +168,11 @@ footer a{color:var(--suave);font-size:.85rem}
       <div class="detalhe">Obrigado pela audiência!</div>
     </div>
   </div>
+
+  <section id="anunciantes-secao" hidden>
+    <h2>📣 Anunciantes</h2>
+    <div class="anunciantes" id="anunciantes"></div>
+  </section>
 
   <section id="top10-secao">
     <h2>🏆 Top 10</h2>
@@ -198,6 +216,11 @@ footer a{color:var(--suave);font-size:.85rem}
       <div class="msg" id="msgRecado"></div>
     </form>
     <div id="recados" style="margin-top:16px"></div>
+  </section>
+
+  <section id="ouvintes-secao" hidden>
+    <h2>🎧 Nossos ouvintes</h2>
+    <div class="ouvintes" id="ouvintes"></div>
   </section>
 
   <section>
@@ -333,8 +356,25 @@ async function carregaSite(){
       $('noticias').innerHTML=j.noticias.map(n=>`<div class="noticia"><h3>${esc(n.titulo)}</h3><div class="data">${new Date(n.quando).toLocaleDateString('pt-BR')}</div><p>${esc(n.texto)}</p></div>`).join('');}
     pintaEnquete(j.enquete);
     pintaRecados(j.recados);
+    pintaAnunciantes(j.anunciantes||[]);
+    pintaOuvintes(j.ouvintes||[]);
     $('visitas').textContent='Visitas: '+j.visitas.toLocaleString('pt-BR')+' | Online: '+j.online;
   }catch{}
+}
+function pintaAnunciantes(anunciantes){
+  const secao=$('anunciantes-secao');
+  secao.hidden=!anunciantes.length;
+  $('chipAnunciantes').hidden=!anunciantes.length;
+  $('anunciantes').innerHTML=anunciantes.map(a=>{
+    const dentro=`<img src="${esc(a.imagem)}" alt="${esc(a.nome)}" loading="lazy"><div class="nome">${esc(a.nome)}</div>`;
+    return a.link?`<a class="anunciante" href="${esc(a.link)}" target="_blank" rel="noopener">${dentro}</a>`:`<div class="anunciante">${dentro}</div>`;
+  }).join('');
+}
+function pintaOuvintes(ouvintes){
+  const secao=$('ouvintes-secao');
+  secao.hidden=!ouvintes.length;
+  $('chipOuvintes').hidden=!ouvintes.length;
+  $('ouvintes').innerHTML=ouvintes.map(o=>`<div class="ouvinte">${o.imagem?`<img src="${esc(o.imagem)}" alt="${esc(o.nome)}" loading="lazy">`:'<div class="sem-foto">🎧</div>'}<div class="nome">${esc(o.nome)}</div>${o.cidade?`<div class="cidade">${esc(o.cidade)}</div>`:''}</div>`).join('');
 }
 function pintaRecados(recados){
   $('recados').innerHTML=recados.map(r=>`<div class="recado"><b>${esc(r.nome)}</b> <span class="quando">${new Date(r.quando).toLocaleString('pt-BR')}</span><br>${esc(r.texto)}</div>`).join('')||'<p>Seja o primeiro a deixar um recado!</p>';

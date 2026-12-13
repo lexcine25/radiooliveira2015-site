@@ -31,13 +31,13 @@ function padrao() {
   return {
     config: {
       aviso: 'AO VIVO — Radiooliveira2015, a melhor web rádio do Brasil!',
-      slogan: 'A melhor web rádio do Brasil',
+      slogan: 'A melhor web rádio do Brasil — sertanejo o dia todo',
       locutor: 'Radio&oliveira2015',
       locutorEstilo: 'Sertanejo',
       locutorHorario: '06:00 – 22:00',
       ouvinteMes: 'Lex&cine',
-      enquetePergunta: 'Qual estilo você mais gosta de ouvir na rádio?',
-      enqueteOpcoes: ['Sertanejo', 'Gospel', 'Modão', 'Romântica'],
+      enquetePergunta: 'O que achou do novo site?',
+      enqueteOpcoes: ['Ótimo', 'Bom', 'Ruim'],
     },
     videos: [
       { id: 'PbVTI39g5LQ', titulo: 'Hoje Eu Quero Te Amar' },
@@ -48,13 +48,14 @@ function padrao() {
     noticias: [],
     pedidos: [],
     recados: [],
-    votos: {},
+    votos: { 'Ótimo': 1219, 'Bom': 0, 'Ruim': 0 },
     visitas: VISITAS_BASE,
     admin: { pinHash: null, salt: null, emailRecuperacao: 'radiooliveira2014@gmail.com', falhas: 0, travadoAte: 0 },
   };
 }
 
 let db = padrao();
+let migrarEnquete = false;
 try {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   if (fs.existsSync(DB_FILE)) {
@@ -63,6 +64,16 @@ try {
     db.config = Object.assign(padrao().config, lido.config || {});
     db.admin = Object.assign(padrao().admin, lido.admin || {});
     if (!db.visitas || db.visitas < VISITAS_BASE) db.visitas = VISITAS_BASE;
+    // Migração única da enquete: troca a enquete antiga de estilos pela
+    // enquete real do site atual ("O que achou do novo site?", 1219 votos).
+    const opsAntigas = (lido.config && lido.config.enqueteOpcoes) || [];
+    if (db.config.enquetePergunta === 'Qual estilo você mais gosta de ouvir na rádio?'
+        || opsAntigas.includes('Sertanejo') || opsAntigas.includes('Gospel')) {
+      db.config.enquetePergunta = 'O que achou do novo site?';
+      db.config.enqueteOpcoes = ['Ótimo', 'Bom', 'Ruim'];
+      db.votos = { 'Ótimo': 1219, 'Bom': 0, 'Ruim': 0 };
+      migrarEnquete = true;
+    }
   }
 } catch (e) { console.error('Erro ao ler banco:', e.message); }
 
@@ -78,6 +89,7 @@ function salvar() {
     } catch (e) { console.error('Erro ao salvar banco:', e.message); }
   }, 150);
 }
+if (migrarEnquete) salvar();
 
 // presença (online) e sessões da área: só em memória
 const presenca = new Map(); // sid -> última vez visto (ms)

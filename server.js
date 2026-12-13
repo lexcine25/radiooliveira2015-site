@@ -48,6 +48,8 @@ function padrao() {
     noticias: [],
     pedidos: [],
     recados: [],
+    anunciantes: [],
+    ouvintes: [],
     votos: { 'Ótimo': 1219, 'Bom': 0, 'Ruim': 0 },
     visitas: VISITAS_BASE,
     admin: { pinHash: null, salt: null, emailRecuperacao: 'radiooliveira2014@gmail.com', falhas: 0, travadoAte: 0 },
@@ -63,6 +65,8 @@ try {
     db = Object.assign(padrao(), lido);
     db.config = Object.assign(padrao().config, lido.config || {});
     db.admin = Object.assign(padrao().admin, lido.admin || {});
+    if (!Array.isArray(db.anunciantes)) db.anunciantes = [];
+    if (!Array.isArray(db.ouvintes)) db.ouvintes = [];
     if (!db.visitas || db.visitas < VISITAS_BASE) db.visitas = VISITAS_BASE;
     // Migração única da enquete: troca a enquete antiga de estilos pela
     // enquete real do site atual ("O que achou do novo site?", 1219 votos).
@@ -143,13 +147,36 @@ function responde(res, status, obj) {
   });
   res.end(corpo);
 }
+const LIMITE_CORPO = 3 * 1024 * 1024; // 3MB (foto de anunciante/ouvinte em base64)
 function leCorpo(req) {
   return new Promise((resolve) => {
     let dados = '';
-    req.on('data', (c) => { dados += c; if (dados.length > 65536) req.destroy(); });
-    req.on('end', () => { try { resolve(JSON.parse(dados || '{}')); } catch { resolve({}); } });
+    let grande = false;
+    req.on('data', (c) => {
+      if (grande) return;
+      dados += c;
+      if (dados.length > LIMITE_CORPO) { grande = true; dados = ''; }
+    });
+    req.on('end', () => {
+      if (grande) return resolve({ __grande: true });
+      try { resolve(JSON.parse(dados || '{}')); } catch { resolve({}); }
+    });
     req.on('error', () => resolve({}));
   });
+}
+function imagemValida(v, obrigatoria) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return obrigatoria ? null : '';
+  if (s.length > 1500000) return null;
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(s)) return s;
+  if (/^https:\/\/[^\s"'<>]+$/.test(s) && s.length <= 500) return s;
+  return null;
+}
+function linkValido(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  if (/^https?:\/\/[^\s"'<>]+$/.test(s) && s.length <= 500) return s;
+  return null;
 }
 
 // "tocando agora" da XCast, com cache de 10s
@@ -209,6 +236,8 @@ function estadoPublico() {
     videos: db.videos,
     noticias: db.noticias.slice(0, 12),
     recados: db.recados.slice(0, 30).map(({ id, nome, texto: t, quando }) => ({ id, nome, texto: t, quando })),
+    anunciantes: db.anunciantes || [],
+    ouvintes: db.ouvintes || [],
     enquete: { pergunta: db.config.enquetePergunta, opcoes: opcoes.map((o) => ({ nome: o, votos: db.votos[o] || 0 })) },
     visitas: db.visitas,
     online: onlineAgora(),
@@ -226,6 +255,7 @@ const servidor = http.createServer(async (req, res) => {
     if (req.method === 'GET' && p === '/api/saude') return responde(res, 200, { ok: true });
 
     const corpo = req.method === 'POST' ? await leCorpo(req) : {};
+    if (corpo.__grande) return responde(res, 413, { erro: 'A foto ficou muito grande. Tente uma foto menor.' });
 
     if (p === '/api/visita' || p === '/api/presenca') {
       const sid = texto(corpo.sid, 64) || 'anon';
@@ -315,6 +345,7 @@ const servidor = http.createServer(async (req, res) => {
         return responde(res, 200, {
           config: db.config, videos: db.videos, noticias: db.noticias,
           pedidos: db.pedidos, recados: db.recados,
+          anunciantes: db.anunciantes || [], ouvintes: db.ouvintes || [],
           enquete: estadoPublico().enquete, visitas: db.visitas, online: onlineAgora(),
           emailRecuperacao: db.admin.emailRecuperacao,
         });
@@ -362,6 +393,39 @@ const servidor = http.createServer(async (req, res) => {
       if (p === '/api/area/noticia-apagar') {
         db.noticias = db.noticias.filter((n) => n.id !== corpo.id); salvar();
         return responde(res, 200, { ok: true, noticias: db.noticias });
+      }
+      if (p === '/api/area/anunciante') {
+        const nome = texto(corpo.nome, 80);
+        if (!nome) return responde(res, 400, { erro: 'Escreva o nome do anunciante.' });
+        const imagem = imagemValida(corpo.imagem, true);
+        if (!imagem) return responde(res, 400, { erro: 'Escolha a foto da propaganda (ou cole o link da imagem).' });
+        const link = linkValido(corpo.link);
+        if (link === null) return responde(res, 400, { erro: 'O link precisa começar com http:// ou https://.' });
+        if (!Array.isArray(db.anunciantes)) db.anunciantes = [];
+        if (db.anunciantes.length >= 30) return responde(res, 400, { erro: 'Limite de 30 anunciantes. Apague um para adicionar outro.' });
+        db.anunciantes.push({ id: idNovo(), nome, imagem, link });
+        salvar();
+        return responde(res, 200, { ok: true, anunciantes: db.anunciantes });
+      }
+      if (p === '/api/area/anunciante-apagar') {
+        db.anunciantes = (db.anunciantes || []).filter((a) => a.id !== corpo.id); salvar();
+        return responde(res, 200, { ok: true, anunciantes: db.anunciantes });
+      }
+      if (p === '/api/area/ouvinte') {
+        const nome = texto(corpo.nome, 80);
+        if (!nome) return responde(res, 400, { erro: 'Escreva o nome do ouvinte.' });
+        const cidade = texto(corpo.cidade, 80);
+        const imagem = imagemValida(corpo.imagem, false);
+        if (imagem === null) return responde(res, 400, { erro: 'A foto do ouvinte não é válida. Tente outra foto.' });
+        if (!Array.isArray(db.ouvintes)) db.ouvintes = [];
+        if (db.ouvintes.length >= 60) return responde(res, 400, { erro: 'Limite de 60 ouvintes. Apague um para adicionar outro.' });
+        db.ouvintes.push({ id: idNovo(), nome, cidade, imagem });
+        salvar();
+        return responde(res, 200, { ok: true, ouvintes: db.ouvintes });
+      }
+      if (p === '/api/area/ouvinte-apagar') {
+        db.ouvintes = (db.ouvintes || []).filter((o) => o.id !== corpo.id); salvar();
+        return responde(res, 200, { ok: true, ouvintes: db.ouvintes });
       }
       if (p === '/api/area/pedido-tocado') {
         const ped = db.pedidos.find((x) => x.id === corpo.id);

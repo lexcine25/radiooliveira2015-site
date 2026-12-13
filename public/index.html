@@ -88,6 +88,14 @@ input[type=text],textarea{width:100%;padding:13px;border-radius:12px;border:1px 
 .video img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover}
 .video .tit{padding:10px 12px;font-size:.92rem;background:var(--cartao)}
 .video iframe{width:100%;aspect-ratio:16/9;border:0;display:block}
+.videos-sociais{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:640px){.videos-sociais{grid-template-columns:1fr}}
+.video-social{background:var(--cartao);border:1px solid rgba(255,255,255,.12);border-radius:14px;overflow:hidden}
+.video-social iframe{width:100%;height:560px;border:0;display:block;background:#000}
+.video-social a.abrir{display:flex;flex-direction:column;align-items:center;gap:10px;padding:34px 16px;text-decoration:none;color:var(--texto);text-align:center}
+.video-social .play{width:70px;height:70px;border-radius:50%;background:var(--dourado);color:#2a1500;font-size:1.8rem;display:flex;align-items:center;justify-content:center;padding-left:5px}
+.video-social .tit{padding:10px 12px;font-size:.92rem;font-weight:700}
+.video-social .rede{color:var(--dourado2);font-size:.82rem;text-transform:uppercase;letter-spacing:1px}
 .opcao{display:block;width:100%;text-align:left;background:var(--cartao);border:1px solid rgba(255,255,255,.18);color:var(--texto);padding:13px;border-radius:12px;margin-bottom:9px;cursor:pointer;font-size:1rem;position:relative;overflow:hidden}
 .opcao .barra{position:absolute;inset:0;background:rgba(255,194,28,.22);width:0;transition:width .5s}
 .opcao span{position:relative}
@@ -157,6 +165,7 @@ footer a{color:var(--suave);font-size:.85rem}
     <a href="#recados-secao">Recados</a>
     <a href="#anunciantes-secao" id="chipAnunciantes" hidden>Anunciantes</a>
     <a href="#ouvintes-secao" id="chipOuvintes" hidden>Ouvintes</a>
+    <a href="#sociais-secao" id="chipSociais" hidden>TikTok e Kwai</a>
   </nav>
 
   <div class="slides" id="slides" aria-label="Fotos da rádio">
@@ -196,6 +205,11 @@ footer a{color:var(--suave);font-size:.85rem}
   <section id="videos-secao">
     <h2>🎬 Últimos vídeos</h2>
     <div class="videos" id="videos"></div>
+  </section>
+
+  <section id="sociais-secao" hidden>
+    <h2>📱 TikTok e Kwai</h2>
+    <div class="videos-sociais" id="videosSociais"></div>
   </section>
 
   <section id="pedido-secao">
@@ -373,6 +387,17 @@ function pintaEnquete(enq,mostrar){
     votar(opcaoEscolhida);
   };
 }
+function pintaVideosSociais(lista){
+  const secao=$('sociais-secao'),chip=$('chipSociais');
+  if(!lista.length){secao.hidden=true;chip.hidden=true;return;}
+  secao.hidden=false;chip.hidden=false;
+  $('videosSociais').innerHTML=lista.map(v=>{
+    const m=String(v.link).match(/tiktok\.com\/(?:@[^/]+\/video\/|v\/)(\d+)/);
+    const rede=/tiktok/i.test(v.link)?'TikTok':'Kwai';
+    if(m)return `<div class="video-social"><iframe src="https://www.tiktok.com/embed/v2/${m[1]}" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe><div class="tit"><span class="rede">${rede}</span><br>${esc(v.titulo)}</div></div>`;
+    return `<div class="video-social"><a class="abrir" href="${esc(v.link)}" target="_blank" rel="noopener"><span class="play">▶</span><span class="rede">${rede}</span><b>${esc(v.titulo)}</b><span>Toque para assistir</span></a></div>`;
+  }).join('');
+}
 async function carregaSite(){
   try{
     const j=await(await fetch('/api/site')).json();
@@ -390,6 +415,7 @@ async function carregaSite(){
     pintaRecados(j.recados);
     pintaAnunciantes(j.anunciantes||[]);
     pintaOuvintes(j.ouvintes||[]);
+    pintaVideosSociais(j.videosSociais||[]);
     $('visitas').textContent='Visitas: '+j.visitas.toLocaleString('pt-BR')+' | Online: '+j.online;
   }catch{}
 }

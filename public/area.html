@@ -117,6 +117,18 @@ a{color:var(--dourado2)}
     </div>
 
     <div class="cartao">
+      <h2>📱 Vídeos do TikTok e Kwai</h2>
+      <p style="color:var(--suave)">Cole o link do seu vídeo do TikTok ou do Kwai. Ele aparece no site, na parte "TikTok e Kwai".</p>
+      <label>Link do vídeo</label>
+      <input id="socialLink" placeholder="https://www.tiktok.com/@... ou link do Kwai">
+      <label>Título (opcional)</label>
+      <input id="socialTitulo" maxlength="160" placeholder="Ex.: Novo vídeo da rádio">
+      <button class="btn" id="btnSocial">Adicionar vídeo</button>
+      <div class="msg" id="msgSocial"></div>
+      <div id="listaSociais" style="margin-top:12px"></div>
+    </div>
+
+    <div class="cartao">
       <h2>📰 Notícias</h2>
       <label>Título</label><input id="noticiaTitulo" maxlength="160">
       <label>Texto</label><textarea id="noticiaTexto" rows="4" maxlength="1000"></textarea>
@@ -259,11 +271,15 @@ async function carregaPainel(){
   $('cfgEnquete').value=j.config.enquetePergunta;$('cfgOpcoes').value=(j.config.enqueteOpcoes||[]).join(', ');
   $('emailTrocar').value=j.emailRecuperacao;
   pintaVideos(j.videos);pintaNoticias(j.noticias);pintaPedidos(j.pedidos);pintaRecados(j.recados);pintaEnquete(j.enquete);
-  pintaAnunciantes(j.anunciantes||[]);pintaOuvintes(j.ouvintes||[]);
+  pintaAnunciantes(j.anunciantes||[]);pintaOuvintes(j.ouvintes||[]);pintaSociais(j.videosSociais||[]);
 }
 function pintaVideos(videos){
   $('listaVideos').innerHTML=videos.map(v=>`<div class="item"><div class="info"><b>${esc(v.titulo)}</b><small>youtube.com/watch?v=${esc(v.id)}</small></div><div class="acoes"><button class="btn perigo" data-video="${esc(v.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum vídeo.</p>';
   document.querySelectorAll('[data-video]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/video-apagar',{id:b.dataset.video});pintaVideos(j.videos);});
+}
+function pintaSociais(lista){
+  $('listaSociais').innerHTML=lista.map(v=>`<div class="item"><div class="info"><b>${esc(v.titulo)}</b><small>${esc(v.link)}</small></div><div class="acoes"><button class="btn perigo" data-social="${esc(v.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum vídeo do TikTok ou Kwai ainda.</p>';
+  document.querySelectorAll('[data-social]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/video-social-apagar',{id:b.dataset.social});pintaSociais(j.videosSociais||[]);});
 }
 function pintaNoticias(noticias){
   $('listaNoticias').innerHTML=noticias.map(n=>`<div class="item"><div class="info"><b>${esc(n.titulo)}</b><small>${new Date(n.quando).toLocaleDateString('pt-BR')}</small></div><div class="acoes"><button class="btn perigo" data-noticia="${esc(n.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhuma notícia publicada.</p>';
@@ -326,6 +342,10 @@ $('btnSalvarTextos').onclick=async()=>{
 $('btnVideo').onclick=async()=>{
   const{status,j}=await api('/api/area/video',{link:$('videoLink').value});
   if(status===200){ok('msgVideo','Vídeo adicionado ao site!');$('videoLink').value='';pintaVideos(j.videos);}else erro('msgVideo',j.erro||'Erro.');
+};
+$('btnSocial').onclick=async()=>{
+  const{status,j}=await api('/api/area/video-social',{link:$('socialLink').value,titulo:$('socialTitulo').value});
+  if(status===200){ok('msgSocial','Vídeo adicionado ao site!');$('socialLink').value='';$('socialTitulo').value='';pintaSociais(j.videosSociais||[]);}else erro('msgSocial',j.erro||'Erro.');
 };
 $('btnNoticia').onclick=async()=>{
   const{status,j}=await api('/api/area/noticia',{titulo:$('noticiaTitulo').value,texto:$('noticiaTexto').value});

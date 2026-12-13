@@ -303,15 +303,19 @@ function pintaEnquete(enq,mostrar){
   $('enqueteOpcoes').innerHTML=enq.opcoes.map(o=>
     `<button class="opcao escolha" data-opcao="${esc(o.nome)}"><span>${esc(o.nome)}</span></button>`
   ).join('')+`<button id="btnVotar" class="btn" style="margin-top:10px">Votar</button>`;
+  async function votar(opcao){
+    const r=await fetch('/api/voto',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({opcao})});
+    const j=await r.json();
+    if(j.enquete){localStorage.setItem('votouEnquete','1');pintaEnquete(j.enquete,true);$('msgVoto').textContent='Voto registrado. Obrigado!';}
+  }
   document.querySelectorAll('.escolha').forEach(b=>b.onclick=()=>{
     opcaoEscolhida=b.dataset.opcao;
     document.querySelectorAll('.escolha').forEach(x=>x.style.outline=x===b?'2px solid #ffc21c':'none');
+    votar(opcaoEscolhida);
   });
   $('btnVotar').onclick=async()=>{
     if(!opcaoEscolhida){$('msgVoto').textContent='Escolha uma opção primeiro.';return;}
-    const r=await fetch('/api/voto',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({opcao:opcaoEscolhida})});
-    const j=await r.json();
-    if(j.enquete){localStorage.setItem('votouEnquete','1');pintaEnquete(j.enquete,true);$('msgVoto').textContent='Voto registrado. Obrigado!';}
+    votar(opcaoEscolhida);
   };
 }
 async function carregaSite(){

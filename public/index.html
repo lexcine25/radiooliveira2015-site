@@ -3,48 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Radiooliveira2015 — Arena da Música Sertaneja</title>
-<meta name="description" content="Ouça ao vivo a Radiooliveira2015, a melhor web rádio do Brasil. Sertanejo, gospel e muito mais. Peça sua música!">
-<link rel="icon" href="/fotos/foto-01.jpg">
+<title>Radiooliveira2015 — A melhor web rádio do Brasil</title>
+<meta name="description" content="Ouça ao vivo a Radiooliveira2015, a melhor web rádio do Brasil. Sertanejo o dia todo. Peça sua música!">
+<link rel="icon" href="/logo.png">
 <style>
-:root{--roxo:#2a0a4a;--roxo2:#3d1266;--roxo3:#551a8b;--dourado:#f5b921;--dourado2:#ffd75e;--texto:#f7f2ff;--suave:#cbb8ea;--cartao:rgba(255,255,255,.06);--borda:rgba(245,185,33,.35)}
+:root{--dourado:#ffc21c;--dourado2:#ffd75e;--texto:#ffffff;--suave:#c9a8f2;--suave2:#a97fe0;--cartao:rgba(255,255,255,.06);--borda:rgba(255,194,28,.35)}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#1c0533,#2a0a4a 30%,#1c0533);color:var(--texto);min-height:100vh}
+html{scroll-behavior:smooth}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#5b16a8 0%,#3b0a6d 32%,#24054a 62%,#1a0533 100%);color:var(--texto);min-height:100vh}
 a{color:var(--dourado2)}
-.wrap{max-width:980px;margin:0 auto;padding:0 14px 90px}
-.aviso{background:linear-gradient(90deg,var(--roxo3),#7b2fbf);text-align:center;padding:9px 12px;font-weight:600;font-size:.92rem}
+.wrap{max-width:980px;margin:0 auto;padding:0 14px 110px}
+.aviso{background:linear-gradient(90deg,#551a8b,#7b2fbf);text-align:center;padding:9px 12px;font-weight:600;font-size:.92rem}
 .aviso .ponto{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff3b30;margin-right:7px;animation:pulsa 1.4s infinite}
 @keyframes pulsa{50%{opacity:.25}}
-header{text-align:center;padding:22px 10px 8px}
-header h1{font-size:clamp(1.7rem,6vw,2.6rem);letter-spacing:.5px;background:linear-gradient(180deg,var(--dourado2),var(--dourado));-webkit-background-clip:text;background-clip:text;color:transparent;text-transform:uppercase}
-header p{color:var(--suave);margin-top:4px}
-.slides{position:relative;border:2px solid var(--borda);border-radius:16px;overflow:hidden;margin:16px 0;background:#000;aspect-ratio:5/2}
+header{text-align:center;padding:34px 10px 6px}
+.logo-anel{width:132px;height:132px;margin:0 auto;border-radius:50%;border:5px solid var(--dourado);box-shadow:0 0 34px rgba(255,194,28,.55),0 0 90px rgba(255,194,28,.25);overflow:hidden;background:#2a0a4a}
+.logo-anel img{width:100%;height:100%;object-fit:cover;display:block}
+.ao-vivo-agora{margin-top:22px;color:var(--dourado);font-weight:800;letter-spacing:4px;font-size:.95rem}
+.ao-vivo-agora .ponto{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff3b30;margin-right:8px;animation:pulsa 1.4s infinite;vertical-align:2px}
+header h1{font-size:clamp(2rem,8.5vw,4rem);font-weight:900;letter-spacing:.5px;text-transform:uppercase;line-height:1.05;margin-top:8px}
+header h1 .ouro{color:var(--dourado)}
+header p.slogan{color:var(--suave);font-size:clamp(1rem,4vw,1.35rem);margin-top:10px}
+.player{background:rgba(16,2,36,.72);border:1px solid rgba(255,255,255,.08);border-radius:22px;padding:26px 18px;text-align:center;box-shadow:0 14px 44px rgba(0,0,0,.45);margin:26px 0 18px}
+.player .rotulo{color:var(--suave2);font-weight:700;letter-spacing:4px;font-size:.85rem}
+.player .tocando{font-size:clamp(1.25rem,5vw,1.8rem);font-weight:800;margin:12px 0 2px;min-height:1.3em}
+.player .artista{color:var(--suave);min-height:1.2em}
+.play-linha{display:flex;align-items:center;justify-content:center;gap:18px;margin:22px 0 14px}
+.equalizador{display:flex;align-items:center;gap:5px;height:56px}
+.equalizador i{display:block;width:6px;border-radius:3px;background:var(--dourado);height:10px}
+.tocando-agora .equalizador i{animation:barra .7s ease-in-out infinite alternate}
+.equalizador i:nth-child(2){animation-delay:.12s}.equalizador i:nth-child(3){animation-delay:.24s}
+.equalizador i:nth-child(4){animation-delay:.06s}.equalizador i:nth-child(5){animation-delay:.3s}
+.equalizador i:nth-child(6){animation-delay:.18s}.equalizador i:nth-child(7){animation-delay:.36s}
+.equalizador i:nth-child(8){animation-delay:.09s}
+@keyframes barra{from{height:8px}to{height:44px}}
+.btn-play{width:112px;height:112px;border-radius:50%;border:none;background:var(--dourado);color:#2a1500;font-size:2.6rem;cursor:pointer;flex:none;box-shadow:0 0 0 0 rgba(255,194,28,.5);animation:anel 2.2s infinite;display:flex;align-items:center;justify-content:center;padding-left:6px}
+.btn-play.pausando{padding-left:0}
+@keyframes anel{70%{box-shadow:0 0 0 20px rgba(255,194,28,0)}100%{box-shadow:0 0 0 0 rgba(255,194,28,0)}}
+.player .estado{color:var(--suave);font-size:1rem}
+.volume{display:flex;align-items:center;gap:12px;justify-content:center;margin-top:18px}
+.volume .icone{width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex:none}
+input[type=range]{-webkit-appearance:none;appearance:none;width:min(320px,60vw);height:8px;border-radius:6px;background:linear-gradient(90deg,var(--dourado) var(--vol,90%),rgba(255,255,255,.25) var(--vol,90%));outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:var(--dourado);border:3px solid #2a1500;cursor:pointer}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--dourado);border:3px solid #2a1500;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:20px 0 6px}
+.chips a{background:rgba(16,2,36,.65);border:1px solid rgba(255,255,255,.14);color:var(--texto);padding:13px 24px;border-radius:40px;text-decoration:none;font-weight:700;font-size:1rem}
+.chips a:active{background:rgba(255,194,28,.25)}
+.slides{position:relative;border:2px solid var(--borda);border-radius:16px;overflow:hidden;margin:20px 0;background:#000;aspect-ratio:5/2}
 .slides img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .7s}
 .slides img.ativa{opacity:1}
 .slides button{position:absolute;top:50%;transform:translateY(-50%);z-index:3;background:rgba(0,0,0,.55);color:#fff;border:none;width:40px;height:40px;border-radius:50%;font-size:1.2rem;cursor:pointer}
 .slides .ant{left:10px}.slides .prox{right:10px}
 .slides .contador{position:absolute;right:12px;bottom:10px;z-index:3;background:rgba(0,0,0,.6);padding:3px 10px;border-radius:20px;font-size:.82rem}
-.player{background:linear-gradient(160deg,var(--roxo2),var(--roxo));border:2px solid var(--borda);border-radius:20px;padding:22px 18px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.45)}
-.player .ao-vivo{color:#ff6b61;font-weight:800;letter-spacing:2px;font-size:.85rem}
-.player .tocando{font-size:clamp(1.05rem,4vw,1.4rem);font-weight:700;margin:8px 0 2px;min-height:1.4em}
-.player .artista{color:var(--suave);min-height:1.2em}
-.btn-play{width:96px;height:96px;border-radius:50%;border:4px solid var(--dourado);background:radial-gradient(circle at 35% 30%,#8a3ffc,var(--roxo3));color:#fff;font-size:2.2rem;cursor:pointer;margin:16px auto 6px;display:block;box-shadow:0 0 0 0 rgba(245,185,33,.5);animation:anel 2.2s infinite}
-@keyframes anel{70%{box-shadow:0 0 0 18px rgba(245,185,33,0)}100%{box-shadow:0 0 0 0 rgba(245,185,33,0)}}
-.player .estado{color:var(--suave);font-size:.9rem}
-.volume{display:flex;align-items:center;gap:10px;justify-content:center;margin-top:12px;color:var(--suave)}
-input[type=range]{accent-color:var(--dourado);width:170px}
 .grade{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
 @media(max-width:640px){.grade{grid-template-columns:1fr}}
 .cartao{background:var(--cartao);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:18px}
 .cartao h2{font-size:1.05rem;text-transform:uppercase;letter-spacing:1px;color:var(--dourado2);margin-bottom:10px}
 .cartao .grande{font-size:1.25rem;font-weight:700}
 .cartao .detalhe{color:var(--suave);margin-top:3px}
-section{margin:26px 0}
+section{margin:30px 0;scroll-margin-top:16px}
 section>h2{font-size:1.3rem;text-transform:uppercase;letter-spacing:1px;color:var(--dourado2);border-left:5px solid var(--dourado);padding-left:10px;margin-bottom:14px}
 form{display:grid;gap:10px}
 input[type=text],textarea{width:100%;padding:13px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.3);color:#fff;font-size:1rem;font-family:inherit}
 .btn{background:linear-gradient(180deg,var(--dourado2),var(--dourado));color:#3a2400;border:none;padding:14px;border-radius:12px;font-weight:800;font-size:1rem;cursor:pointer;text-align:center;text-decoration:none;display:block}
-.btn.whats{background:linear-gradient(180deg,#35d465,#1faa4d);color:#fff}
+.btn.whats{background:linear-gradient(180deg,#35d465,#1faa4d);color:#fff;margin-top:10px}
 .msg{min-height:1.3em;color:#8ef0a8;font-weight:600}
 .msg.erro{color:#ff9a92}
 .top10{list-style:none;display:grid;gap:8px}
@@ -58,7 +80,7 @@ input[type=text],textarea{width:100%;padding:13px;border-radius:12px;border:1px 
 .video .tit{padding:10px 12px;font-size:.92rem;background:var(--cartao)}
 .video iframe{width:100%;aspect-ratio:16/9;border:0;display:block}
 .opcao{display:block;width:100%;text-align:left;background:var(--cartao);border:1px solid rgba(255,255,255,.18);color:var(--texto);padding:13px;border-radius:12px;margin-bottom:9px;cursor:pointer;font-size:1rem;position:relative;overflow:hidden}
-.opcao .barra{position:absolute;inset:0;background:rgba(245,185,33,.22);width:0;transition:width .5s}
+.opcao .barra{position:absolute;inset:0;background:rgba(255,194,28,.22);width:0;transition:width .5s}
 .opcao span{position:relative}
 .noticia{background:var(--cartao);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:16px;margin-bottom:12px}
 .noticia h3{color:var(--dourado2);margin-bottom:6px}
@@ -71,33 +93,54 @@ input[type=text],textarea{width:100%;padding:13px;border-radius:12px;border:1px 
 footer{text-align:center;color:var(--suave);padding:26px 10px 10px;font-size:.92rem}
 footer .visitas{font-weight:700;color:var(--texto);margin-bottom:8px}
 footer a{color:var(--suave);font-size:.85rem}
-.barra-player{position:fixed;left:0;right:0;bottom:0;background:rgba(28,5,51,.96);border-top:2px solid var(--borda);padding:9px 14px;display:flex;align-items:center;gap:12px;z-index:50}
-.barra-player button{width:46px;height:46px;border-radius:50%;border:2px solid var(--dourado);background:var(--roxo3);color:#fff;font-size:1.05rem;cursor:pointer;flex:none}
-.barra-player .info{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
-.barra-player .info small{display:block;color:var(--suave);font-weight:400}
+.barra-player{position:fixed;left:0;right:0;bottom:0;background:rgba(20,3,44,.97);border-top:1px solid rgba(255,255,255,.14);padding:10px 14px;display:flex;align-items:center;gap:12px;z-index:50}
+.barra-player .btn-barra{width:56px;height:56px;border-radius:50%;border:none;background:var(--dourado);color:#2a1500;font-size:1.3rem;cursor:pointer;flex:none;display:flex;align-items:center;justify-content:center;padding-left:4px}
+.barra-player .btn-barra.pausando{padding-left:0}
+.barra-player .mini-logo{width:52px;height:52px;border-radius:50%;border:2px solid var(--dourado);object-fit:cover;flex:none}
+.barra-player .info{overflow:hidden;flex:1;min-width:0}
+.barra-player .info .vivo{color:var(--dourado);font-weight:800;letter-spacing:1px;font-size:.85rem;white-space:nowrap}
+.barra-player .info .vivo .ponto{display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff3b30;margin-right:6px;animation:pulsa 1.4s infinite}
+.barra-player .info .musica{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.barra-player .pedir{background:linear-gradient(180deg,#7b2fbf,#551a8b);color:#fff;text-decoration:none;font-weight:800;padding:14px 20px;border-radius:40px;flex:none;white-space:nowrap}
+@media(max-width:480px){.barra-player .mini-logo{display:none}.barra-player .pedir{padding:12px 14px}}
 </style>
 </head>
 <body>
 <div class="aviso"><span class="ponto"></span><span id="aviso">AO VIVO — Radiooliveira2015</span></div>
 <div class="wrap">
   <header>
-    <h1>Radiooliveira2015</h1>
-    <p id="slogan">A melhor web rádio do Brasil</p>
+    <div class="logo-anel"><img src="/logo.png" alt="Radiooliveira2015"></div>
+    <div class="ao-vivo-agora"><span class="ponto"></span>AO VIVO AGORA</div>
+    <h1>Radio<span class="ouro">oliveira</span>2015</h1>
+    <p class="slogan" id="slogan">A melhor web rádio do Brasil — sertanejo o dia todo</p>
   </header>
+
+  <div class="player" id="player">
+    <div class="rotulo">TOCANDO AGORA</div>
+    <div class="tocando" id="tocando">Programação ao vivo</div>
+    <div class="artista" id="artista"></div>
+    <div class="play-linha">
+      <div class="equalizador" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <button class="btn-play" id="btnPlay" aria-label="Ouvir a rádio">▶</button>
+      <div class="equalizador" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="estado" id="estadoPlayer">Toque no play e ouça onde estiver</div>
+    <div class="volume"><span class="icone">🔊</span><input type="range" id="volume" min="0" max="100" value="90" aria-label="Volume"></div>
+  </div>
+
+  <nav class="chips">
+    <a href="#top10-secao">Top 10</a>
+    <a href="#noticias-secao">Notícias</a>
+    <a href="#videos-secao">Vídeos</a>
+    <a href="#pedido-secao">Peça sua música</a>
+    <a href="#enquete-secao">Enquete</a>
+    <a href="#recados-secao">Recados</a>
+  </nav>
 
   <div class="slides" id="slides" aria-label="Fotos da rádio">
     <button class="ant" id="fotoAnt" aria-label="Foto anterior">‹</button>
     <button class="prox" id="fotoProx" aria-label="Próxima foto">›</button>
     <div class="contador" id="fotoContador">1/22</div>
-  </div>
-
-  <div class="player">
-    <div class="ao-vivo">● AO VIVO</div>
-    <div class="tocando" id="tocando">Programação ao vivo</div>
-    <div class="artista" id="artista"></div>
-    <button class="btn-play" id="btnPlay" aria-label="Ouvir a rádio">▶</button>
-    <div class="estado" id="estadoPlayer">Aperte o play para ouvir</div>
-    <div class="volume">🔊 <input type="range" id="volume" min="0" max="100" value="90" aria-label="Volume"></div>
   </div>
 
   <div class="grade">
@@ -113,7 +156,22 @@ footer a{color:var(--suave);font-size:.85rem}
     </div>
   </div>
 
-  <section>
+  <section id="top10-secao">
+    <h2>🏆 Top 10</h2>
+    <ol class="top10" id="top10"></ol>
+  </section>
+
+  <section id="noticias-secao">
+    <h2>📰 Notícias</h2>
+    <div id="noticias"><p style="color:var(--suave)">Nenhuma notícia ainda. Fique ligado!</p></div>
+  </section>
+
+  <section id="videos-secao">
+    <h2>🎬 Últimos vídeos</h2>
+    <div class="videos" id="videos"></div>
+  </section>
+
+  <section id="pedido-secao">
     <h2>🎵 Peça sua música</h2>
     <form id="formPedido">
       <input type="text" id="pedidoNome" placeholder="Seu nome" maxlength="60" required>
@@ -124,29 +182,14 @@ footer a{color:var(--suave);font-size:.85rem}
     <a class="btn whats" href="https://api.whatsapp.com/send?phone=5527997086521&text=Ol%C3%A1!%20Quero%20pedir%20uma%20m%C3%BAsica%20na%20Radiooliveira2015" target="_blank" rel="noopener">Pedir pelo WhatsApp</a>
   </section>
 
-  <section>
+  <section id="enquete-secao">
     <h2>📊 Enquete</h2>
     <p id="enquetePergunta" style="margin-bottom:12px;font-weight:600"></p>
     <div id="enqueteOpcoes"></div>
     <div class="msg" id="msgVoto"></div>
   </section>
 
-  <section>
-    <h2>🏆 Top 10</h2>
-    <ol class="top10" id="top10"></ol>
-  </section>
-
-  <section id="secaoNoticias" hidden>
-    <h2>📰 Notícias</h2>
-    <div id="noticias"></div>
-  </section>
-
-  <section>
-    <h2>🎬 Últimos vídeos</h2>
-    <div class="videos" id="videos"></div>
-  </section>
-
-  <section>
+  <section id="recados-secao">
     <h2>💬 Mural de recados</h2>
     <form id="formRecado">
       <input type="text" id="recadoNome" placeholder="Seu nome" maxlength="60" required>
@@ -178,8 +221,13 @@ footer a{color:var(--suave);font-size:.85rem}
 </div>
 
 <div class="barra-player">
-  <button id="btnPlayBarra" aria-label="Ouvir a rádio">▶</button>
-  <div class="info"><span id="barraTocando">Radiooliveira2015 ao vivo</span><small id="barraArtista">Aperte o play</small></div>
+  <button class="btn-barra" id="btnPlayBarra" aria-label="Ouvir a rádio">▶</button>
+  <img class="mini-logo" src="/logo.png" alt="">
+  <div class="info">
+    <div class="vivo"><span class="ponto"></span>AO VIVO</div>
+    <div class="musica" id="barraTocando">Radiooliveira2015 ao vivo</div>
+  </div>
+  <a class="pedir" href="#pedido-secao">♪ Pedir música</a>
 </div>
 
 <audio id="audio" preload="none"></audio>
@@ -204,21 +252,27 @@ giraFotos();
 
 // ---- player ao vivo ----
 const audio=$('audio');let streamUrl='https://stm9.xcast.com.br:9880/stream',tocando=false;
-function atualizaBotoes(){$('btnPlay').textContent=tocando?'⏸':'▶';$('btnPlayBarra').textContent=tocando?'⏸':'▶';$('estadoPlayer').textContent=tocando?'Você está ouvindo a Radiooliveira2015 🎶':'Aperte o play para ouvir';}
+function pintaVolume(){$('volume').style.setProperty('--vol',$('volume').value+'%');}
+pintaVolume();
+function atualizaBotoes(){
+  $('btnPlay').textContent=tocando?'⏸':'▶';$('btnPlay').classList.toggle('pausando',tocando);
+  $('btnPlayBarra').textContent=tocando?'⏸':'▶';$('btnPlayBarra').classList.toggle('pausando',tocando);
+  $('player').classList.toggle('tocando-agora',tocando);
+  $('estadoPlayer').textContent=tocando?'Você está ouvindo a Radiooliveira2015 🎶':'Toque no play e ouça onde estiver';
+}
 function alternaPlay(){
   if(tocando){audio.pause();audio.removeAttribute('src');audio.load();tocando=false;atualizaBotoes();}
   else{audio.src=streamUrl+'?t='+Date.now();audio.volume=$('volume').value/100;$('estadoPlayer').textContent='Conectando…';audio.play().then(()=>{tocando=true;atualizaBotoes();}).catch(()=>{$('estadoPlayer').textContent='Não consegui conectar. Tente de novo.';});}
 }
 $('btnPlay').onclick=alternaPlay;$('btnPlayBarra').onclick=alternaPlay;
-$('volume').oninput=e=>audio.volume=e.target.value/100;
-audio.addEventListener('error',()=>{if(tocando){tocando=false;atualizaBotoes();$('estadoPlayer').textContent='A conexão caiu. Aperte o play de novo.';}});
+$('volume').oninput=e=>{audio.volume=e.target.value/100;pintaVolume();};
+audio.addEventListener('error',()=>{if(tocando){tocando=false;atualizaBotoes();$('estadoPlayer').textContent='A conexão caiu. Toque no play de novo.';}});
 
 async function atualizaAgora(){
   try{const j=await(await fetch('/api/agora')).json();
     $('tocando').textContent=j.titulo||'Programação ao vivo';
     $('artista').textContent=j.artista||'';
-    $('barraTocando').textContent=j.musica||'Radiooliveira2015 ao vivo';
-    $('barraArtista').textContent=j.artista?j.artista:'Ao vivo';
+    $('barraTocando').textContent=(j.artista?j.artista+' - ':'')+(j.musica||'Radiooliveira2015 ao vivo');
     document.title=(j.musica?j.musica+' — ':'')+'Radiooliveira2015 ao vivo';
   }catch{}
 }
@@ -239,7 +293,7 @@ function pintaEnquete(enq){
   const total=enq.opcoes.reduce((s,o)=>s+o.votos,0);
   $('enqueteOpcoes').innerHTML=enq.opcoes.map(o=>{
     const pct=total?Math.round(o.votos/total*100):0;
-    return `<button class="opcao" data-opcao="${esc(o.nome)}"><span class="barra" style="width:${pct}%"></span><span>${esc(o.nome)} — ${pct}% (${o.votos})</span></button>`;
+    return `<button class="opcao" data-opcao="${esc(o.nome)}"><span class="barra" style="width:${pct}%"></span><span>${esc(o.nome)} — ${pct}% (${o.votos.toLocaleString('pt-BR')})</span></button>`;
   }).join('');
   document.querySelectorAll('.opcao').forEach(b=>b.onclick=async()=>{
     const r=await fetch('/api/voto',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({opcao:b.dataset.opcao})});
@@ -251,13 +305,14 @@ async function carregaSite(){
   try{
     const j=await(await fetch('/api/site')).json();
     streamUrl=j.stream||streamUrl;
-    $('aviso').textContent=j.config.aviso;$('slogan').textContent=j.config.slogan;
+    $('aviso').textContent=j.config.aviso;
+    $('slogan').textContent=(j.config.slogan&&j.config.slogan!=='A melhor web rádio do Brasil')?j.config.slogan:'A melhor web rádio do Brasil — sertanejo o dia todo';
     $('locutor').textContent=j.config.locutor;$('locutorEstilo').textContent=j.config.locutorEstilo;
     $('locutorHorario').textContent=j.config.locutorHorario;$('ouvinteMes').textContent=j.config.ouvinteMes;
     $('top10').innerHTML=j.top10.map((m,i)=>`<li><span class="num">${i+1}</span><span><b>${esc(m.titulo)}</b><br><span class="art">${esc(m.artista)}</span></span></li>`).join('');
     $('videos').innerHTML=j.videos.map(v=>`<div class="video" data-id="${esc(v.id)}"><img src="https://img.youtube.com/vi/${esc(v.id)}/hqdefault.jpg" alt="${esc(v.titulo)}" loading="lazy"><div class="tit">▶ ${esc(v.titulo)}</div></div>`).join('')||'<p>Nenhum vídeo ainda.</p>';
     document.querySelectorAll('.video').forEach(el=>el.onclick=()=>{el.innerHTML=`<iframe src="https://www.youtube.com/embed/${el.dataset.id}?autoplay=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;});
-    if(j.noticias.length){$('secaoNoticias').hidden=false;
+    if(j.noticias.length){
       $('noticias').innerHTML=j.noticias.map(n=>`<div class="noticia"><h3>${esc(n.titulo)}</h3><div class="data">${new Date(n.quando).toLocaleDateString('pt-BR')}</div><p>${esc(n.texto)}</p></div>`).join('');}
     pintaEnquete(j.enquete);
     pintaRecados(j.recados);

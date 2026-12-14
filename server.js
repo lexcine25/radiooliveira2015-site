@@ -53,6 +53,10 @@ function padrao() {
     videosSociais: [],
     fotosAlbum: [],
     top10: TOP10.map(([titulo, artista, video]) => ({ titulo, artista, video: video || '' })),
+    grade: [
+      { nome: 'Radio&oliveira2015', estilo: 'Sertanejo', inicio: '06:00', fim: '22:00' },
+      { nome: 'Radio&oliveira2015', estilo: 'Madrugada Sertaneja', inicio: '22:00', fim: '06:00' },
+    ],
     votos: { 'Ótimo': 1219, 'Bom': 0, 'Ruim': 0 },
     visitas: VISITAS_BASE,
     admin: { pinHash: null, salt: null, emailRecuperacao: 'radiooliveira2014@gmail.com', falhas: 0, travadoAte: 0 },
@@ -72,6 +76,7 @@ try {
     if (!Array.isArray(db.ouvintes)) db.ouvintes = [];
     if (!Array.isArray(db.videosSociais)) db.videosSociais = [];
     if (!Array.isArray(db.fotosAlbum)) db.fotosAlbum = [];
+    if (!Array.isArray(db.grade) || !db.grade.length) db.grade = padrao().grade;
     if (Array.isArray(db.top10)) db.top10.forEach((m, i) => { if (!m.video && TOP10[i] && m.titulo === TOP10[i][0]) m.video = TOP10[i][2] || ''; });
     if (!Array.isArray(db.top10) || db.top10.length !== 10) db.top10 = TOP10.map(([titulo, artista, video]) => ({ titulo, artista, video: video || '' }));
     if (!db.visitas || db.visitas < VISITAS_BASE) db.visitas = VISITAS_BASE;
@@ -359,6 +364,7 @@ function estadoPublico() {
     config: db.config,
     stream: STREAM_URL,
     top10: db.top10,
+    grade: db.grade || [],
     videos: db.videos,
     noticias: db.noticias.slice(0, 12),
     futebol: futebolCache.itens,
@@ -481,7 +487,7 @@ const servidor = http.createServer(async (req, res) => {
         return responde(res, 200, {
           config: db.config, videos: db.videos, noticias: db.noticias,
           pedidos: db.pedidos, recados: db.recados,
-          anunciantes: db.anunciantes || [], ouvintes: db.ouvintes || [], videosSociais: db.videosSociais || [], fotosAlbum: db.fotosAlbum || [], top10: db.top10,
+          anunciantes: db.anunciantes || [], ouvintes: db.ouvintes || [], videosSociais: db.videosSociais || [], fotosAlbum: db.fotosAlbum || [], top10: db.top10, grade: db.grade || [],
           enquete: estadoPublico().enquete, visitas: db.visitas, online: onlineAgora(),
           emailRecuperacao: db.admin.emailRecuperacao,
         });
@@ -582,6 +588,14 @@ const servidor = http.createServer(async (req, res) => {
         }));
         db.top10 = novo; salvar();
         return responde(res, 200, { ok: true, top10: db.top10 });
+      }
+      if (p === '/api/area/grade') {
+        const itens = Array.isArray(corpo.itens) ? corpo.itens.slice(0, 24) : [];
+        const hora = (v) => { const m = String(v || '').match(/^(\d{1,2}):(\d{2})$/); if (!m) return ''; const h = +m[1], mi = +m[2]; return (h <= 23 && mi <= 59) ? String(h).padStart(2, '0') + ':' + m[2] : ''; };
+        const limpa = itens.map((it) => ({ nome: texto(it.nome, 80), estilo: texto(it.estilo, 80), inicio: hora(it.inicio), fim: hora(it.fim) })).filter((it) => it.nome && it.inicio && it.fim && it.inicio !== it.fim);
+        if (!limpa.length) return responde(res, 400, { erro: 'Coloque pelo menos um locutor/programa com horário de início e fim.' });
+        db.grade = limpa; salvar();
+        return responde(res, 200, { ok: true, grade: db.grade });
       }
       if (p === '/api/area/foto-album') {
         const imagem = imagemValida(corpo.imagem, true);

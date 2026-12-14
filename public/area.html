@@ -117,6 +117,18 @@ a{color:var(--dourado2)}
     </div>
 
     <div class="cartao">
+      <h2>🎬 Vídeos do meu celular</h2>
+      <p style="color:var(--suave)">Escolha um vídeo que está no seu celular. Ele aparece no site, na parte "Vídeos da rádio". Máximo 150 MB por vídeo.</p>
+      <label>Título do vídeo</label>
+      <input id="celularTitulo" maxlength="160" placeholder="Ex.: Festa da rádio">
+      <label>Vídeo do celular</label>
+      <input type="file" id="celularVideo" accept="video/*">
+      <button class="btn" id="btnCelular">Enviar vídeo para o site</button>
+      <div class="msg" id="msgCelular"></div>
+      <div id="listaCelular" style="margin-top:12px"></div>
+    </div>
+
+    <div class="cartao">
       <h2>📱 Vídeos do TikTok e Kwai</h2>
       <p style="color:var(--suave)">Cole o link do seu vídeo do TikTok ou do Kwai. Ele aparece no site, na parte "TikTok e Kwai".</p>
       <label>Link do vídeo</label>
@@ -305,12 +317,34 @@ async function carregaPainel(){
   $('cfgEnquete').value=j.config.enquetePergunta;$('cfgOpcoes').value=(j.config.enqueteOpcoes||[]).join(', ');
   $('emailTrocar').value=j.emailRecuperacao;
   pintaVideos(j.videos);pintaNoticias(j.noticias);pintaPedidos(j.pedidos);pintaRecados(j.recados);pintaEnquete(j.enquete);
-  pintaAnunciantes(j.anunciantes||[]);pintaOuvintes(j.ouvintes||[]);pintaSociais(j.videosSociais||[]);pintaAlbum(j.fotosAlbum||[]);pintaTop10(j.top10||[]);pintaGrade(j.grade||[]);$('nomeLocutor').value=(j.grade&&j.grade[0]&&j.grade[0].nome)||j.config.locutor||'';
+  pintaAnunciantes(j.anunciantes||[]);pintaOuvintes(j.ouvintes||[]);pintaSociais(j.videosSociais||[]);pintaCelular(j.videosCelular||[]);pintaAlbum(j.fotosAlbum||[]);pintaTop10(j.top10||[]);pintaGrade(j.grade||[]);$('nomeLocutor').value=(j.grade&&j.grade[0]&&j.grade[0].nome)||j.config.locutor||'';
 }
 function pintaVideos(videos){
   $('listaVideos').innerHTML=videos.map(v=>`<div class="item"><div class="info"><b>${esc(v.titulo)}</b><small>youtube.com/watch?v=${esc(v.id)}</small></div><div class="acoes"><button class="btn perigo" data-video="${esc(v.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum vídeo.</p>';
   document.querySelectorAll('[data-video]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/video-apagar',{id:b.dataset.video});pintaVideos(j.videos);});
 }
+function pintaCelular(lista){
+  $('listaCelular').innerHTML=lista.map(v=>`<div class="item"><div class="info"><b>${esc(v.titulo)}</b><small>vídeo do celular</small></div><div class="acoes"><button class="btn perigo" data-celular="${esc(v.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum vídeo do celular ainda.</p>';
+  document.querySelectorAll('[data-celular]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/video-celular-apagar',{id:b.dataset.celular});pintaCelular(j.videosCelular||[]);});
+}
+$('btnCelular').onclick=()=>{
+  const arq=$('celularVideo').files[0];
+  if(!arq)return erro('msgCelular','Escolha o vídeo do celular primeiro.');
+  if(arq.size>150*1024*1024)return erro('msgCelular','O vídeo ficou muito grande (máximo 150 MB). Tente um vídeo menor.');
+  const titulo=$('celularTitulo').value.trim()||arq.name.replace(/\.[^.]+$/,'');
+  const xhr=new XMLHttpRequest();
+  xhr.open('POST','/api/area/video-celular?titulo='+encodeURIComponent(titulo));
+  xhr.setRequestHeader('Authorization','Bearer '+token);
+  xhr.setRequestHeader('Content-Type',arq.type||'video/mp4');
+  $('btnCelular').disabled=true;
+  xhr.upload.onprogress=(e)=>{if(e.lengthComputable)ok('msgCelular','Enviando o vídeo… '+Math.round(e.loaded/e.total*100)+'%');};
+  xhr.onload=()=>{$('btnCelular').disabled=false;let j={};try{j=JSON.parse(xhr.responseText);}catch{}
+    if(xhr.status===200){ok('msgCelular','Vídeo enviado! Já está no site.');$('celularVideo').value='';$('celularTitulo').value='';pintaCelular(j.videosCelular||[]);}
+    else erro('msgCelular',j.erro||'Não consegui enviar. Tenta de novo.');};
+  xhr.onerror=()=>{$('btnCelular').disabled=false;erro('msgCelular','Não consegui enviar. Confere a internet e tenta de novo.');};
+  ok('msgCelular','Enviando o vídeo… 0%');
+  xhr.send(arq);
+};
 function pintaSociais(lista){
   $('listaSociais').innerHTML=lista.map(v=>`<div class="item"><div class="info"><b>${esc(v.titulo)}</b><small>${esc(v.link)}</small></div><div class="acoes"><button class="btn perigo" data-social="${esc(v.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum vídeo do TikTok ou Kwai ainda.</p>';
   document.querySelectorAll('[data-social]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/video-social-apagar',{id:b.dataset.social});pintaSociais(j.videosSociais||[]);pintaAlbum(j.fotosAlbum||[]);});

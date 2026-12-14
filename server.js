@@ -597,6 +597,14 @@ const servidor = http.createServer(async (req, res) => {
         db.top10 = novo; salvar();
         return responde(res, 200, { ok: true, top10: db.top10 });
       }
+      if (p === '/api/area/locutor-nome') {
+        const nome = texto(corpo.nome, 80);
+        if (!nome) return responde(res, 400, { erro: 'Escreva o nome do locutor.' });
+        db.config.locutor = nome;
+        (db.grade || []).forEach((g) => { g.nome = nome; });
+        salvar();
+        return responde(res, 200, { ok: true, nome, grade: db.grade });
+      }
       if (p === '/api/area/grade') {
         const itens = Array.isArray(corpo.itens) ? corpo.itens.slice(0, 24) : [];
         const hora = (v) => { const m = String(v || '').match(/^(\d{1,2}):(\d{2})$/); if (!m) return ''; const h = +m[1], mi = +m[2]; return (h <= 23 && mi <= 59) ? String(h).padStart(2, '0') + ':' + m[2] : ''; };

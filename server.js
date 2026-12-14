@@ -543,6 +543,14 @@ const servidor = http.createServer(async (req, res) => {
         salvar();
         return responde(res, 200, { ok: true, anunciantes: db.anunciantes });
       }
+      if (p === '/api/area/anunciante-link') {
+        const link = linkValido(corpo.link);
+        if (link === null) return responde(res, 400, { erro: 'Cole o link do WhatsApp ou o número com DDD.' });
+        const a = (db.anunciantes || []).find((x) => x.id === corpo.id);
+        if (!a) return responde(res, 404, { erro: 'Anunciante não encontrado.' });
+        a.link = link; salvar();
+        return responde(res, 200, { ok: true, anunciantes: db.anunciantes });
+      }
       if (p === '/api/area/anunciante-apagar') {
         db.anunciantes = (db.anunciantes || []).filter((a) => a.id !== corpo.id); salvar();
         return responde(res, 200, { ok: true, anunciantes: db.anunciantes });

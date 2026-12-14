@@ -209,6 +209,43 @@ function httpsGet(url, cb) {
   return req;
 }
 
+// Busca a capa (miniatura) do vídeo do TikTok/Kwai a partir do link,
+// inclusive link curto (vt.tiktok.com). Devolve {capa, embedId}.
+function buscaCapa(link) {
+  return new Promise((resolve) => {
+    const fim = (v) => resolve(v || { capa: '', embedId: '' });
+    const timer = setTimeout(() => fim(), 9000);
+    const pronto = (v) => { clearTimeout(timer); fim(v); };
+    if (/tiktok/i.test(link)) {
+      const r = httpsGet('https://www.tiktok.com/oembed?url=' + encodeURIComponent(link), (txt) => {
+        try {
+          const j = JSON.parse(txt);
+          const m = String(j.html || '').match(/player\/v1\/(\d+)/) || String(link).match(/\/video\/(\d+)/);
+          const embedId = j.embed_product_id || (m ? m[1] : '');
+          pronto({ capa: j.thumbnail_url || '', embedId });
+        } catch { pronto(); }
+      });
+      r.on('error', () => pronto());
+    } else {
+      // Kwai e outros: lê o og:image da página do vídeo
+      const segue = (url, voltas) => {
+        const r = httpsGet(url, (txt) => {
+          const og = txt.match(/property=["']og:image["'][^>]*content=["']([^"']+)["']/i)
+            || txt.match(/content=["']([^"']+)["'][^>]*property=["']og:image["']/i);
+          pronto({ capa: og ? og[1].replace(/&amp;/g, '&') : '', embedId: '' });
+        });
+        r.on('response', (resp) => {
+          if ([301, 302, 303, 307, 308].includes(resp.statusCode) && resp.headers.location && voltas < 4) {
+            resp.resume(); segue(new URL(resp.headers.location, url).href, voltas + 1);
+          }
+        });
+        r.on('error', () => pronto());
+      };
+      segue(link, 0);
+    }
+  });
+}
+
 const MIMES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json' };
 
 function serveEstatico(req, res, urlPath) {
@@ -436,8 +473,9 @@ const servidor = http.createServer(async (req, res) => {
         if (!link) return responde(res, 400, { erro: 'Cole o link do vídeo do TikTok ou do Kwai.' });
         if (!/(tiktok\.com|kwai|kuaishou)/i.test(link)) return responde(res, 400, { erro: 'Esse link não parece do TikTok nem do Kwai.' });
         const titulo = texto(corpo.titulo, 160) || (/tiktok/i.test(link) ? 'Vídeo do TikTok' : 'Vídeo do Kwai');
+        const { capa, embedId } = await buscaCapa(link);
         if (!Array.isArray(db.videosSociais)) db.videosSociais = [];
-        db.videosSociais.unshift({ id: idNovo(), link, titulo });
+        db.videosSociais.unshift({ id: idNovo(), link, titulo, capa, embedId });
         db.videosSociais = db.videosSociais.slice(0, 24); salvar();
         return responde(res, 200, { ok: true, videosSociais: db.videosSociais });
       }
@@ -486,5 +524,14 @@ const servidor = http.createServer(async (req, res) => {
     return responde(res, 500, { erro: 'Erro no servidor.' });
   }
 });
+
+// Completa a capa dos vídeos sociais antigos que ficaram sem miniatura
+(async () => {
+  let mudou = false;
+  for (const v of db.videosSociais || []) {
+    if (!v.capa || !v.embedId) { const r = await buscaCapa(v.link); if (r.capa) { v.capa = r.capa; mudou = true; } if (r.embedId && !v.embedId) { v.embedId = r.embedId; mudou = true; } }
+  }
+  if (mudou) salvar();
+})().catch(() => {});
 
 servidor.listen(PORT, () => console.log(`Radiooliveira2015 no ar na porta ${PORT} (dados em ${DATA_DIR})`));

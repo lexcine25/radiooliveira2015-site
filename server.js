@@ -15,16 +15,16 @@ const STREAM_URL = 'https://stm9.xcast.com.br:9880/stream';
 const AGORA_URL = 'https://player.xcast.com.br/agora.php?porta=9880';
 
 const TOP10 = [
-  ['Jó Do Pó ao Ouro', 'Trap Gospel'],
-  ['Fé de Jó', 'Trap Gospel'],
-  ['José do Egito – Do Poço ao Palácio', 'Trap Gospel'],
-  ['Eu não morri no poço', 'Trap Gospel'],
-  ['Vinde a Mim', 'Mister Robson'],
-  ['Fé e Superação', 'Trap Gospel'],
-  ['Jó Fé Sob Cinzas', 'Trap Gospel'],
-  ['Sadraque, Mesaque e Abednego', 'Trap Gospel'],
-  ['Tá Doendo, Mas Vai Passar', 'Trap Gospel'],
-  ['Seja Forte e Corajoso', 'Trap Gospel'],
+  ['Jó Do Pó ao Ouro', 'Trap Gospel', '2_aR3wISlqo'],
+  ['Fé de Jó', 'Trap Gospel', 'HT3xZTsLpyM'],
+  ['José do Egito – Do Poço ao Palácio', 'Trap Gospel', 'cuvmdi3aOoY'],
+  ['Eu não morri no poço', 'Trap Gospel', 'cuvmdi3aOoY'],
+  ['Vinde a Mim', 'Mister Robson', 'Em1Zub-Hik0'],
+  ['Fé e Superação', 'Trap Gospel', 'sbVvBT3nCk0'],
+  ['Jó Fé Sob Cinzas', 'Trap Gospel', 'r5G5l8-97RY'],
+  ['Sadraque, Mesaque e Abednego', 'Trap Gospel', '3yJHsJxREvo'],
+  ['Tá Doendo, Mas Vai Passar', 'Trap Gospel', 'E-1MpVs5ZaM'],
+  ['Seja Forte e Corajoso', 'Trap Gospel', '4AbuUv5hkz8'],
 ];
 
 function padrao() {
@@ -52,6 +52,7 @@ function padrao() {
     ouvintes: [],
     videosSociais: [],
     fotosAlbum: [],
+    top10: TOP10.map(([titulo, artista, video]) => ({ titulo, artista, video: video || '' })),
     votos: { 'Ótimo': 1219, 'Bom': 0, 'Ruim': 0 },
     visitas: VISITAS_BASE,
     admin: { pinHash: null, salt: null, emailRecuperacao: 'radiooliveira2014@gmail.com', falhas: 0, travadoAte: 0 },
@@ -71,6 +72,8 @@ try {
     if (!Array.isArray(db.ouvintes)) db.ouvintes = [];
     if (!Array.isArray(db.videosSociais)) db.videosSociais = [];
     if (!Array.isArray(db.fotosAlbum)) db.fotosAlbum = [];
+    if (Array.isArray(db.top10)) db.top10.forEach((m, i) => { if (!m.video && TOP10[i] && m.titulo === TOP10[i][0]) m.video = TOP10[i][2] || ''; });
+    if (!Array.isArray(db.top10) || db.top10.length !== 10) db.top10 = TOP10.map(([titulo, artista, video]) => ({ titulo, artista, video: video || '' }));
     if (!db.visitas || db.visitas < VISITAS_BASE) db.visitas = VISITAS_BASE;
     // Migração única da enquete: troca a enquete antiga de estilos pela
     // enquete real do site atual ("O que achou do novo site?", 1219 votos).
@@ -320,12 +323,40 @@ function buscaFutebol() {
   });
 }
 
+// Acha o vídeo da música no YouTube para tocar ao clicar no Top 10
+const videoCache = new Map();
+function buscaVideoYoutube(termo) {
+  if (videoCache.has(termo)) return Promise.resolve(videoCache.get(termo));
+  return new Promise((resolve) => {
+    const r = https.get('https://www.youtube.com/results?search_query=' + encodeURIComponent(termo),
+      { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36', 'Accept-Language': 'pt-BR,pt;q=0.9', 'Accept-Encoding': 'identity' }, timeout: 15000 },
+      (resp) => {
+        let txt = ''; let feito = false;
+        const fim = () => {
+          if (feito) return; feito = true;
+          const m = txt.match(/"videoId":"([\w-]{11})"/);
+          const id = m ? m[1] : '';
+          if (id) videoCache.set(termo, id);
+          resolve(id);
+        };
+        resp.on('data', (c) => { txt += c; if (/"videoId":"[\w-]{11}"/.test(txt) || txt.length > 400000) { resp.destroy(); fim(); } });
+        resp.on('end', fim); resp.on('close', fim); resp.on('error', fim);
+      });
+    r.on('timeout', () => { r.destroy(); resolve(''); });
+    r.on('error', () => resolve(''));
+  });
+}
+function youtubeId(link) {
+  const m = String(link || '').match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/) || String(link || '').match(/^([\w-]{11})$/);
+  return m ? m[1] : '';
+}
+
 function estadoPublico() {
   const opcoes = db.config.enqueteOpcoes || [];
   return {
     config: db.config,
     stream: STREAM_URL,
-    top10: TOP10.map(([titulo, artista]) => ({ titulo, artista })),
+    top10: db.top10,
     videos: db.videos,
     noticias: db.noticias.slice(0, 12),
     futebol: futebolCache.itens,
@@ -347,6 +378,13 @@ const servidor = http.createServer(async (req, res) => {
     if (!p.startsWith('/api/')) return serveEstatico(req, res, p);
 
     if (req.method === 'GET' && p === '/api/site') { buscaFutebol(); return responde(res, 200, estadoPublico()); }
+    if (req.method === 'GET' && p === '/api/top10-video') {
+      const i = parseInt(url.searchParams.get('i') || '-1', 10);
+      const item = (db.top10 || [])[i];
+      if (!item) return responde(res, 404, { erro: 'Música não encontrada.' });
+      const id = item.video || await buscaVideoYoutube(item.titulo + ' ' + item.artista);
+      return responde(res, 200, { ok: !!id, video: id, titulo: item.titulo });
+    }
     if (req.method === 'GET' && p === '/api/agora') return responde(res, 200, await buscaAgora());
     if (req.method === 'GET' && p === '/api/saude') return responde(res, 200, { ok: true });
 
@@ -441,7 +479,7 @@ const servidor = http.createServer(async (req, res) => {
         return responde(res, 200, {
           config: db.config, videos: db.videos, noticias: db.noticias,
           pedidos: db.pedidos, recados: db.recados,
-          anunciantes: db.anunciantes || [], ouvintes: db.ouvintes || [], videosSociais: db.videosSociais || [], fotosAlbum: db.fotosAlbum || [],
+          anunciantes: db.anunciantes || [], ouvintes: db.ouvintes || [], videosSociais: db.videosSociais || [], fotosAlbum: db.fotosAlbum || [], top10: db.top10,
           enquete: estadoPublico().enquete, visitas: db.visitas, online: onlineAgora(),
           emailRecuperacao: db.admin.emailRecuperacao,
         });
@@ -523,6 +561,17 @@ const servidor = http.createServer(async (req, res) => {
       if (p === '/api/area/ouvinte-apagar') {
         db.ouvintes = (db.ouvintes || []).filter((o) => o.id !== corpo.id); salvar();
         return responde(res, 200, { ok: true, ouvintes: db.ouvintes });
+      }
+      if (p === '/api/area/top10') {
+        const itens = Array.isArray(corpo.itens) ? corpo.itens.slice(0, 10) : [];
+        if (itens.length !== 10) return responde(res, 400, { erro: 'Preencha as 10 músicas do Top 10.' });
+        const novo = itens.map((it, i) => ({
+          titulo: texto(it.titulo, 120) || db.top10[i].titulo,
+          artista: texto(it.artista, 120),
+          video: youtubeId(it.link || it.video),
+        }));
+        db.top10 = novo; salvar();
+        return responde(res, 200, { ok: true, top10: db.top10 });
       }
       if (p === '/api/area/foto-album') {
         const imagem = imagemValida(corpo.imagem, true);

@@ -54,8 +54,11 @@ function padrao() {
     fotosAlbum: [],
     top10: TOP10.map(([titulo, artista, video]) => ({ titulo, artista, video: video || '' })),
     grade: [
-      { nome: 'Radio&oliveira2015', estilo: 'Sertanejo', inicio: '06:00', fim: '22:00' },
-      { nome: 'Radio&oliveira2015', estilo: 'Madrugada Sertaneja', inicio: '22:00', fim: '06:00' },
+      { nome: 'Radio&oliveira2015', estilo: 'Sertanejo', inicio: '06:00', fim: '14:00', dias: [0, 1, 2, 3, 4, 5, 6] },
+      { nome: 'Radio&oliveira2015', estilo: 'Sertanejo Batidão', inicio: '14:00', fim: '18:00', dias: [0, 1, 2, 3, 4, 5, 6] },
+      { nome: 'Radio&oliveira2015', estilo: 'Musicas De Pagode', inicio: '14:00', fim: '18:00', dias: [0, 6] },
+      { nome: 'Radio&oliveira2015', estilo: 'Dance', inicio: '18:00', fim: '22:00', dias: [0, 1, 2, 3, 4, 5, 6] },
+      { nome: 'Radio&oliveira2015', estilo: 'Internacional MP3', inicio: '22:00', fim: '06:00', dias: [0, 1, 2, 3, 4, 5, 6] },
     ],
     votos: { 'Ótimo': 1219, 'Bom': 0, 'Ruim': 0 },
     visitas: VISITAS_BASE,
@@ -77,6 +80,7 @@ try {
     if (!Array.isArray(db.videosSociais)) db.videosSociais = [];
     if (!Array.isArray(db.fotosAlbum)) db.fotosAlbum = [];
     if (!Array.isArray(db.grade) || !db.grade.length) db.grade = padrao().grade;
+    if (db.grade.length === 2 && db.grade[0].inicio === '06:00' && db.grade[0].fim === '22:00' && !db.grade[0].dias) db.grade = padrao().grade;
     if (Array.isArray(db.top10)) db.top10.forEach((m, i) => { if (!m.video && TOP10[i] && m.titulo === TOP10[i][0]) m.video = TOP10[i][2] || ''; });
     if (!Array.isArray(db.top10) || db.top10.length !== 10) db.top10 = TOP10.map(([titulo, artista, video]) => ({ titulo, artista, video: video || '' }));
     if (!db.visitas || db.visitas < VISITAS_BASE) db.visitas = VISITAS_BASE;
@@ -592,7 +596,7 @@ const servidor = http.createServer(async (req, res) => {
       if (p === '/api/area/grade') {
         const itens = Array.isArray(corpo.itens) ? corpo.itens.slice(0, 24) : [];
         const hora = (v) => { const m = String(v || '').match(/^(\d{1,2}):(\d{2})$/); if (!m) return ''; const h = +m[1], mi = +m[2]; return (h <= 23 && mi <= 59) ? String(h).padStart(2, '0') + ':' + m[2] : ''; };
-        const limpa = itens.map((it) => ({ nome: texto(it.nome, 80), estilo: texto(it.estilo, 80), inicio: hora(it.inicio), fim: hora(it.fim) })).filter((it) => it.nome && it.inicio && it.fim && it.inicio !== it.fim);
+        const limpa = itens.map((it) => ({ nome: texto(it.nome, 80), estilo: texto(it.estilo, 80), inicio: hora(it.inicio), fim: hora(it.fim), dias: Array.isArray(it.dias) ? [...new Set(it.dias.map(Number).filter((d) => d >= 0 && d <= 6))] : [0, 1, 2, 3, 4, 5, 6] })).filter((it) => it.nome && it.inicio && it.fim && it.inicio !== it.fim);
         if (!limpa.length) return responde(res, 400, { erro: 'Coloque pelo menos um locutor/programa com horário de início e fim.' });
         db.grade = limpa; salvar();
         return responde(res, 200, { ok: true, grade: db.grade });

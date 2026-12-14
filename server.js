@@ -51,6 +51,7 @@ function padrao() {
     anunciantes: [],
     ouvintes: [],
     videosSociais: [],
+    videosCelular: [],
     fotosAlbum: [],
     top10: TOP10.map(([titulo, artista, video]) => ({ titulo, artista, video: video || '' })),
     grade: [
@@ -78,6 +79,7 @@ try {
     if (!Array.isArray(db.anunciantes)) db.anunciantes = [];
     if (!Array.isArray(db.ouvintes)) db.ouvintes = [];
     if (!Array.isArray(db.videosSociais)) db.videosSociais = [];
+    if (!Array.isArray(db.videosCelular)) db.videosCelular = [];
     if (!Array.isArray(db.fotosAlbum)) db.fotosAlbum = [];
     if (!Array.isArray(db.grade) || !db.grade.length) db.grade = padrao().grade;
     if (db.grade.length === 2 && db.grade[0].inicio === '06:00' && db.grade[0].fim === '22:00' && !db.grade[0].dias) db.grade = padrao().grade;
@@ -380,6 +382,7 @@ function estadoPublico() {
     anunciantes: db.anunciantes || [],
     ouvintes: db.ouvintes || [],
     videosSociais: db.videosSociais || [],
+    videosCelular: db.videosCelular || [],
     fotosAlbum: db.fotosAlbum || [],
     enquete: { pergunta: db.config.enquetePergunta, opcoes: opcoes.map((o) => ({ nome: o, votos: db.votos[o] || 0 })) },
     visitas: db.visitas,
@@ -391,7 +394,7 @@ const servidor = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
   try {
-    if (!p.startsWith('/api/')) return serveEstatico(req, res, p);
+    if (!p.startsWith('/api/') && !p.startsWith('/videos-celular/')) return serveEstatico(req, res, p);
 
     if (req.method === 'GET' && p === '/api/site') { buscaFutebol(); return responde(res, 200, estadoPublico()); }
     if (req.method === 'GET' && p === '/api/top10-video') {
@@ -404,6 +407,49 @@ const servidor = http.createServer(async (req, res) => {
     if (req.method === 'GET' && p === '/api/agora') return responde(res, 200, await buscaAgora());
     if (req.method === 'GET' && p === '/api/saude') return responde(res, 200, { ok: true });
 
+    if (req.method === 'GET' && p.startsWith('/videos-celular/')) {
+      const nome = path.basename(decodeURIComponent(p));
+      const arquivo = path.join(DATA_DIR, 'videos', nome);
+      if (!/^[\w-]+\.(mp4|webm|mov|m4v)$/i.test(nome) || !fs.existsSync(arquivo)) { res.writeHead(404); return res.end('Vídeo não encontrado'); }
+      const tam = fs.statSync(arquivo).size;
+      const tipo = nome.endsWith('.webm') ? 'video/webm' : nome.endsWith('.mov') ? 'video/quicktime' : 'video/mp4';
+      const faixa = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+      if (faixa) {
+        let ini = faixa[1] ? parseInt(faixa[1], 10) : 0;
+        let fim = faixa[2] ? parseInt(faixa[2], 10) : tam - 1;
+        if (isNaN(ini) || ini < 0 || ini >= tam) { res.writeHead(416, { 'Content-Range': 'bytes */' + tam }); return res.end(); }
+        fim = Math.min(fim, tam - 1);
+        res.writeHead(206, { 'Content-Type': tipo, 'Content-Length': fim - ini + 1, 'Content-Range': `bytes ${ini}-${fim}/${tam}`, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400' });
+        return fs.createReadStream(arquivo, { start: ini, end: fim }).pipe(res);
+      }
+      res.writeHead(200, { 'Content-Type': tipo, 'Content-Length': tam, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400' });
+      return fs.createReadStream(arquivo).pipe(res);
+    }
+    if (req.method === 'POST' && p === '/api/area/video-celular') {
+      if (!sessaoOk(req)) return responde(res, 401, { erro: 'Entre na sua área primeiro.' });
+      const tipo = String(req.headers['content-type'] || '');
+      const ext = tipo.includes('webm') ? '.webm' : tipo.includes('quicktime') ? '.mov' : tipo.includes('mp4') || tipo.includes('m4v') ? '.mp4' : '';
+      if (!ext) return responde(res, 400, { erro: 'Escolha um vídeo do celular (MP4, MOV ou WEBM).' });
+      if (!Array.isArray(db.videosCelular)) db.videosCelular = [];
+      if (db.videosCelular.length >= 50) return responde(res, 400, { erro: 'Limite de 50 vídeos do celular. Apague um para adicionar outro.' });
+      const titulo = texto(url.searchParams.get('titulo'), 160) || 'Vídeo da rádio';
+      const id = idNovo();
+      const nome = id + ext;
+      const pasta = path.join(DATA_DIR, 'videos');
+      fs.mkdirSync(pasta, { recursive: true });
+      const destino = path.join(pasta, nome);
+      const saida = fs.createWriteStream(destino);
+      let bytes = 0; let estourou = false;
+      await new Promise((resolve) => {
+        req.on('data', (c) => { bytes += c.length; if (bytes > 150 * 1024 * 1024) { estourou = true; req.destroy(); } });
+        req.pipe(saida);
+        saida.on('finish', resolve); saida.on('error', resolve); req.on('error', resolve); req.on('close', resolve);
+      });
+      if (estourou || !bytes) { try { fs.unlinkSync(destino); } catch {} return responde(res, 413, { erro: 'O vídeo ficou muito grande (máximo 150 MB). Tente um vídeo menor.' }); }
+      db.videosCelular.unshift({ id, titulo, arquivo: nome, quando: Date.now() });
+      salvar();
+      return responde(res, 200, { ok: true, videosCelular: db.videosCelular });
+    }
     const corpo = req.method === 'POST' ? await leCorpo(req) : {};
     if (corpo.__grande) return responde(res, 413, { erro: 'A foto ficou muito grande. Tente uma foto menor.' });
 
@@ -495,7 +541,7 @@ const servidor = http.createServer(async (req, res) => {
         return responde(res, 200, {
           config: db.config, videos: db.videos, noticias: db.noticias,
           pedidos: db.pedidos, recados: db.recados,
-          anunciantes: db.anunciantes || [], ouvintes: db.ouvintes || [], videosSociais: db.videosSociais || [], fotosAlbum: db.fotosAlbum || [], top10: db.top10, grade: db.grade || [],
+          anunciantes: db.anunciantes || [], ouvintes: db.ouvintes || [], videosSociais: db.videosSociais || [], videosCelular: db.videosCelular || [], fotosAlbum: db.fotosAlbum || [], top10: db.top10, grade: db.grade || [],
           enquete: estadoPublico().enquete, visitas: db.visitas, online: onlineAgora(),
           emailRecuperacao: db.admin.emailRecuperacao,
         });
@@ -636,6 +682,12 @@ const servidor = http.createServer(async (req, res) => {
         db.videosSociais.unshift({ id: idNovo(), link, titulo, capa, embedId });
         db.videosSociais = db.videosSociais.slice(0, 24); salvar();
         return responde(res, 200, { ok: true, videosSociais: db.videosSociais });
+      }
+      if (p === '/api/area/video-celular-apagar') {
+        const alvo = (db.videosCelular || []).find((v) => v.id === corpo.id);
+        if (alvo) { try { fs.unlinkSync(path.join(DATA_DIR, 'videos', path.basename(alvo.arquivo))); } catch {} }
+        db.videosCelular = (db.videosCelular || []).filter((v) => v.id !== corpo.id); salvar();
+        return responde(res, 200, { ok: true, videosCelular: db.videosCelular });
       }
       if (p === '/api/area/video-social-apagar') {
         db.videosSociais = (db.videosSociais || []).filter((v) => v.id !== corpo.id); salvar();

@@ -52,6 +52,7 @@ function padrao() {
     ouvintes: [],
     videosSociais: [],
     videosCelular: [],
+    appsDownload: [{ id: 'app-android', nome: 'App Android', link: 'https://play.google.com/store/apps/details?id=com.shoutcast.stm.radiooliveira' }, { id: 'app-novo', nome: 'Aplicativo novo', link: '/Radiooliveira2015.apk' }],
     fotosAlbum: [],
     top10: TOP10.map(([titulo, artista, video]) => ({ titulo, artista, video: video || '' })),
     grade: [
@@ -80,6 +81,7 @@ try {
     if (!Array.isArray(db.ouvintes)) db.ouvintes = [];
     if (!Array.isArray(db.videosSociais)) db.videosSociais = [];
     if (!Array.isArray(db.videosCelular)) db.videosCelular = [];
+    if (!Array.isArray(db.appsDownload)) db.appsDownload = [{ id: 'app-android', nome: 'App Android', link: 'https://play.google.com/store/apps/details?id=com.shoutcast.stm.radiooliveira' }, { id: 'app-novo', nome: 'Aplicativo novo', link: '/Radiooliveira2015.apk' }];
     if (!Array.isArray(db.fotosAlbum)) db.fotosAlbum = [];
     if (!Array.isArray(db.grade) || !db.grade.length) db.grade = padrao().grade;
     if (db.grade.length === 2 && db.grade[0].inicio === '06:00' && db.grade[0].fim === '22:00' && !db.grade[0].dias) db.grade = padrao().grade;
@@ -383,6 +385,7 @@ function estadoPublico() {
     ouvintes: db.ouvintes || [],
     videosSociais: db.videosSociais || [],
     videosCelular: db.videosCelular || [],
+    appsDownload: db.appsDownload || [],
     fotosAlbum: db.fotosAlbum || [],
     enquete: { pergunta: db.config.enquetePergunta, opcoes: opcoes.map((o) => ({ nome: o, votos: db.votos[o] || 0 })) },
     visitas: db.visitas,
@@ -541,7 +544,7 @@ const servidor = http.createServer(async (req, res) => {
         return responde(res, 200, {
           config: db.config, videos: db.videos, noticias: db.noticias,
           pedidos: db.pedidos, recados: db.recados,
-          anunciantes: db.anunciantes || [], ouvintes: db.ouvintes || [], videosSociais: db.videosSociais || [], videosCelular: db.videosCelular || [], fotosAlbum: db.fotosAlbum || [], top10: db.top10, grade: db.grade || [],
+          anunciantes: db.anunciantes || [], ouvintes: db.ouvintes || [], videosSociais: db.videosSociais || [], videosCelular: db.videosCelular || [], appsDownload: db.appsDownload || [], fotosAlbum: db.fotosAlbum || [], top10: db.top10, grade: db.grade || [],
           enquete: estadoPublico().enquete, visitas: db.visitas, online: onlineAgora(),
           emailRecuperacao: db.admin.emailRecuperacao,
         });
@@ -589,6 +592,20 @@ const servidor = http.createServer(async (req, res) => {
       if (p === '/api/area/noticia-apagar') {
         db.noticias = db.noticias.filter((n) => n.id !== corpo.id); salvar();
         return responde(res, 200, { ok: true, noticias: db.noticias });
+      }
+      if (p === '/api/area/app-download') {
+        const nome = texto(corpo.nome, 60);
+        const link = String(corpo.link || '').trim().slice(0, 500);
+        if (!nome) return responde(res, 400, { erro: 'Escreva o nome do aplicativo (é o nome do botão).' });
+        if (!/^(https?:\/\/|\/)/.test(link)) return responde(res, 400, { erro: 'Cole o link completo do aplicativo, começando com https://' });
+        if (!Array.isArray(db.appsDownload)) db.appsDownload = [];
+        if (db.appsDownload.length >= 20) return responde(res, 400, { erro: 'Limite de 20 aplicativos. Apague um para adicionar outro.' });
+        db.appsDownload.push({ id: idNovo(), nome, link }); salvar();
+        return responde(res, 200, { ok: true, appsDownload: db.appsDownload });
+      }
+      if (p === '/api/area/app-download-apagar') {
+        db.appsDownload = (db.appsDownload || []).filter((a) => a.id !== corpo.id); salvar();
+        return responde(res, 200, { ok: true, appsDownload: db.appsDownload });
       }
       if (p === '/api/area/anunciante') {
         const nome = texto(corpo.nome, 80);

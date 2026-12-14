@@ -140,6 +140,10 @@ a{color:var(--dourado2)}
     <div class="cartao">
       <h2>🎙️ Locutor no ar (grade de horários)</h2>
       <p style="color:var(--suave)">Coloque os locutores/programas com os horários, igual era no site antigo. O site troca sozinho na hora certa, conforme a playlist.</p>
+      <label>🎙️ Nome do locutor no ar (vale para todos os horários)</label>
+      <input id="nomeLocutor" maxlength="80" placeholder="Ex.: Alex Oliveira">
+      <button class="btn" id="btnNomeLocutor">Salvar nome do locutor</button>
+      <div class="msg" id="msgNomeLocutor"></div>
       <div id="editorGrade"></div>
       <button class="btn" id="btnGradeAdd">+ Adicionar horário</button>
       <button class="btn" id="btnGrade">Salvar grade</button>
@@ -301,7 +305,7 @@ async function carregaPainel(){
   $('cfgEnquete').value=j.config.enquetePergunta;$('cfgOpcoes').value=(j.config.enqueteOpcoes||[]).join(', ');
   $('emailTrocar').value=j.emailRecuperacao;
   pintaVideos(j.videos);pintaNoticias(j.noticias);pintaPedidos(j.pedidos);pintaRecados(j.recados);pintaEnquete(j.enquete);
-  pintaAnunciantes(j.anunciantes||[]);pintaOuvintes(j.ouvintes||[]);pintaSociais(j.videosSociais||[]);pintaAlbum(j.fotosAlbum||[]);pintaTop10(j.top10||[]);pintaGrade(j.grade||[]);
+  pintaAnunciantes(j.anunciantes||[]);pintaOuvintes(j.ouvintes||[]);pintaSociais(j.videosSociais||[]);pintaAlbum(j.fotosAlbum||[]);pintaTop10(j.top10||[]);pintaGrade(j.grade||[]);$('nomeLocutor').value=(j.grade&&j.grade[0]&&j.grade[0].nome)||j.config.locutor||'';
 }
 function pintaVideos(videos){
   $('listaVideos').innerHTML=videos.map(v=>`<div class="item"><div class="info"><b>${esc(v.titulo)}</b><small>youtube.com/watch?v=${esc(v.id)}</small></div><div class="acoes"><button class="btn perigo" data-video="${esc(v.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum vídeo.</p>';
@@ -336,6 +340,10 @@ $('btnGradeAdd').onclick=()=>{leGrade();gradeAtual.push({nome:'',estilo:'',inici
 $('btnGrade').onclick=async()=>{
   const{status,j}=await api('/api/area/grade',{itens:leGrade()});
   if(status===200){ok('msgGrade','Grade salva! O locutor já troca sozinho no site.');pintaGrade(j.grade||[]);}else erro('msgGrade',j.erro||'Erro.');
+};
+$('btnNomeLocutor').onclick=async()=>{
+  const{status,j}=await api('/api/area/locutor-nome',{nome:$('nomeLocutor').value.trim()});
+  if(status===200){ok('msgNomeLocutor','Nome salvo! Já está no site: '+j.nome);pintaGrade(j.grade||[]);}else erro('msgNomeLocutor',j.erro||'Erro.');
 };
 function pintaTop10(itens){
   $('editorTop10').innerHTML=itens.map((m,i)=>`<label>${i+1}º lugar — música</label><input id="topTit${i}" maxlength="120" value="${esc(m.titulo)}"><label>Artista</label><input id="topArt${i}" maxlength="120" value="${esc(m.artista)}"><label>Link do YouTube (opcional)</label><input id="topLink${i}" placeholder="https://youtube.com/watch?v=..." value="${m.video?'https://www.youtube.com/watch?v='+esc(m.video):''}">`).join('');

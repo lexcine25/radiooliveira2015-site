@@ -79,7 +79,10 @@ input[type=text],textarea{width:100%;padding:13px;border-radius:12px;border:1px 
 .msg{min-height:1.3em;color:#8ef0a8;font-weight:600}
 .msg.erro{color:#ff9a92}
 .top10{list-style:none;display:grid;gap:8px}
-.top10 li{display:flex;gap:12px;align-items:center;background:var(--cartao);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:10px 14px}
+.top10 li{display:flex;gap:12px;align-items:center;background:var(--cartao);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:10px 14px;cursor:pointer}
+.top10 li:active,.top10 li.tocando{border-color:var(--dourado)}
+.top10 .playmini{margin-left:auto;width:42px;height:42px;flex:none;border-radius:50%;background:var(--dourado);color:#2a1500;display:flex;align-items:center;justify-content:center;font-size:1rem;padding-left:3px}
+#top10Player iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:14px;display:block;background:#000}
 .top10 .num{font-size:1.3rem;font-weight:900;color:var(--dourado);min-width:34px;text-align:center}
 .top10 .art{color:var(--suave);font-size:.88rem}
 .videos{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -200,6 +203,8 @@ footer a{color:var(--suave);font-size:.85rem}
   <section id="top10-secao">
     <h2>🏆 Top 10</h2>
     <ol class="top10" id="top10"></ol>
+    <div id="top10Player" style="margin-top:14px"></div>
+    <p style="color:var(--suave);text-align:center;margin-top:10px">Toque numa música para ouvir ▶</p>
   </section>
 
 <section id="videos-secao">
@@ -397,7 +402,16 @@ async function carregaSite(){
     $('slogan').textContent=(j.config.slogan&&j.config.slogan!=='A melhor web rádio do Brasil')?j.config.slogan:'A melhor web rádio do Brasil — sertanejo o dia todo';
     $('locutor').textContent=j.config.locutor;$('locutorEstilo').textContent=j.config.locutorEstilo;
     $('locutorHorario').textContent=j.config.locutorHorario;$('ouvinteMes').textContent=j.config.ouvinteMes;
-    $('top10').innerHTML=j.top10.map((m,i)=>`<li><span class="num">${i+1}</span><span><b>${esc(m.titulo)}</b><br><span class="art">${esc(m.artista)}</span></span></li>`).join('');
+    $('top10').innerHTML=j.top10.map((m,i)=>`<li data-top="${i}"><span class="num">${i+1}</span><span><b>${esc(m.titulo)}</b><br><span class="art">${esc(m.artista)}</span></span><span class="playmini">▶</span></li>`).join('');
+    document.querySelectorAll('[data-top]').forEach(li=>li.onclick=async()=>{
+      document.querySelectorAll('[data-top]').forEach(x=>x.classList.remove('tocando'));li.classList.add('tocando');
+      $('top10Player').innerHTML='<p style="color:var(--suave);text-align:center">Carregando a música…</p>';
+      try{
+        const r=await(await fetch('/api/top10-video?i='+li.dataset.top)).json();
+        if(r.video){$('top10Player').innerHTML=`<iframe src="https://www.youtube.com/embed/${r.video}?autoplay=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;$('top10Player').scrollIntoView({behavior:'smooth',block:'center'});}
+        else $('top10Player').innerHTML='<p style="color:var(--suave);text-align:center">Não achei essa música agora. Tenta outra.</p>';
+      }catch{$('top10Player').innerHTML='<p style="color:var(--suave);text-align:center">Não consegui carregar agora.</p>';}
+    });
     const minhas=(j.noticias||[]).map(n=>`<div class="noticia"><h3>${esc(n.titulo)}</h3><div class="data">${new Date(n.quando).toLocaleDateString('pt-BR')}</div><p>${esc(n.texto)}</p></div>`).join('');
     const fut=(j.futebol||[]).map(n=>`<div class="noticia">${n.capa?`<a href="${esc(n.link)}" target="_blank" rel="noopener"><img class="capa" src="${esc(n.capa)}" alt="" loading="lazy"></a>`:''}<h3><a href="${esc(n.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">⚽ ${esc(n.titulo)}</a></h3><div class="data">Futebol · ESPN</div>${n.resumo?`<p>${esc(n.resumo)}</p>`:''}</div>`).join('');
     if(minhas||fut)$('noticias').innerHTML=minhas+fut;

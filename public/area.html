@@ -138,6 +138,14 @@ a{color:var(--dourado2)}
     </div>
 
     <div class="cartao">
+      <h2>🏆 Top 10</h2>
+      <p style="color:var(--suave)">Troque qualquer música do Top 10. O link do YouTube é opcional: sem ele, o site acha a música sozinho quando o ouvinte clica.</p>
+      <div id="editorTop10"></div>
+      <button class="btn" id="btnTop10">Salvar Top 10</button>
+      <div class="msg" id="msgTop10"></div>
+    </div>
+
+    <div class="cartao">
       <h2>📸 Álbum de fotos</h2>
       <p style="color:var(--suave)">Coloque aqui mais fotos. Elas entram no álbum de fotos do site e nas fotos passando na página principal.</p>
       <label>Foto nova</label>
@@ -284,7 +292,7 @@ async function carregaPainel(){
   $('cfgEnquete').value=j.config.enquetePergunta;$('cfgOpcoes').value=(j.config.enqueteOpcoes||[]).join(', ');
   $('emailTrocar').value=j.emailRecuperacao;
   pintaVideos(j.videos);pintaNoticias(j.noticias);pintaPedidos(j.pedidos);pintaRecados(j.recados);pintaEnquete(j.enquete);
-  pintaAnunciantes(j.anunciantes||[]);pintaOuvintes(j.ouvintes||[]);pintaSociais(j.videosSociais||[]);pintaAlbum(j.fotosAlbum||[]);
+  pintaAnunciantes(j.anunciantes||[]);pintaOuvintes(j.ouvintes||[]);pintaSociais(j.videosSociais||[]);pintaAlbum(j.fotosAlbum||[]);pintaTop10(j.top10||[]);
 }
 function pintaVideos(videos){
   $('listaVideos').innerHTML=videos.map(v=>`<div class="item"><div class="info"><b>${esc(v.titulo)}</b><small>youtube.com/watch?v=${esc(v.id)}</small></div><div class="acoes"><button class="btn perigo" data-video="${esc(v.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum vídeo.</p>';
@@ -307,6 +315,14 @@ function pintaRecados(recados){
   $('listaRecados').innerHTML=recados.map(r=>`<div class="item"><div class="info"><b>${esc(r.nome)}</b>: ${esc(r.texto)}<small>${new Date(r.quando).toLocaleString('pt-BR')}</small></div><div class="acoes"><button class="btn perigo" data-recado="${esc(r.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum recado ainda.</p>';
   document.querySelectorAll('[data-recado]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/recado-apagar',{id:b.dataset.recado});pintaRecados(j.recados);});
 }
+function pintaTop10(itens){
+  $('editorTop10').innerHTML=itens.map((m,i)=>`<label>${i+1}º lugar — música</label><input id="topTit${i}" maxlength="120" value="${esc(m.titulo)}"><label>Artista</label><input id="topArt${i}" maxlength="120" value="${esc(m.artista)}"><label>Link do YouTube (opcional)</label><input id="topLink${i}" placeholder="https://youtube.com/watch?v=..." value="${m.video?'https://www.youtube.com/watch?v='+esc(m.video):''}">`).join('');
+}
+$('btnTop10').onclick=async()=>{
+  const itens=[];for(let i=0;i<10;i++)itens.push({titulo:$('topTit'+i).value,artista:$('topArt'+i).value,link:$('topLink'+i).value});
+  const{status,j}=await api('/api/area/top10',{itens});
+  if(status===200){ok('msgTop10','Top 10 salvo! Já está no site.');pintaTop10(j.top10||[]);}else erro('msgTop10',j.erro||'Erro.');
+};
 function pintaAlbum(fotos){
   $('listaAlbum').innerHTML=fotos.map(f=>`<div class="item"><img class="thumb" src="${esc(f.imagem)}" alt=""><div class="info"><b>Foto do álbum</b></div><div class="acoes"><button class="btn perigo" data-album="${esc(f.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhuma foto nova ainda. As 22 fotos de sempre já estão no álbum.</p>';
   document.querySelectorAll('[data-album]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/foto-album-apagar',{id:b.dataset.album});pintaAlbum(j.fotosAlbum||[]);});

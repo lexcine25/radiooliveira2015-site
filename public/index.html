@@ -208,6 +208,11 @@ footer a{color:var(--suave);font-size:.85rem}
     <p style="color:var(--suave);text-align:center;margin-top:10px">Toque numa música para ouvir ▶</p>
   </section>
 
+<section id="videos-celular-secao" hidden>
+    <h2>🎬 Vídeos da rádio</h2>
+    <div class="videos" id="videosCelular"></div>
+  </section>
+
 <section id="videos-secao">
     <h2>🎬 Últimos vídeos</h2>
     <div class="videos" id="videos"></div>
@@ -419,6 +424,8 @@ async function carregaSite(){
     $('slogan').textContent=(j.config.slogan&&j.config.slogan!=='A melhor web rádio do Brasil')?j.config.slogan:'A melhor web rádio do Brasil — sertanejo o dia todo';
     $('ouvinteMes').textContent=j.config.ouvinteMes;
     gradeLocutor=j.grade||[];configLocutor=j.config;atualizaLocutor();
+    const vc=j.videosCelular||[];
+    if(vc.length){$('videos-celular-secao').hidden=false;$('videosCelular').innerHTML=vc.slice(0,10).map(v=>`<div class="video"><video controls preload="metadata" playsinline style="width:100%;display:block;background:#000" src="/videos-celular/${esc(v.arquivo)}"></video><div class="tit">${esc(v.titulo)}</div></div>`).join('');}
     $('top10').innerHTML=j.top10.map((m,i)=>`<li data-top="${i}"><span class="num">${i+1}</span><span><b>${esc(m.titulo)}</b><br><span class="art">${esc(m.artista)}</span></span><span class="playmini">▶</span></li>`).join('');
     document.querySelectorAll('[data-top]').forEach(li=>li.onclick=async()=>{
       document.querySelectorAll('[data-top]').forEach(x=>x.classList.remove('tocando'));li.classList.add('tocando');

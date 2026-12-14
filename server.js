@@ -32,7 +32,7 @@ function padrao() {
     config: {
       aviso: 'AO VIVO — Radiooliveira2015, a melhor web rádio do Brasil!',
       slogan: 'A melhor web rádio do Brasil — sertanejo o dia todo',
-      locutor: 'Radio&oliveira2015',
+      locutor: 'Alex Oliveira',
       locutorEstilo: 'Sertanejo',
       locutorHorario: '06:00 – 22:00',
       ouvinteMes: 'Lex&cine',
@@ -54,11 +54,11 @@ function padrao() {
     fotosAlbum: [],
     top10: TOP10.map(([titulo, artista, video]) => ({ titulo, artista, video: video || '' })),
     grade: [
-      { nome: 'Radio&oliveira2015', estilo: 'Sertanejo Batidão', inicio: '04:45', fim: '18:00', dias: [1, 2, 3, 4, 5] },
-      { nome: 'Radio&oliveira2015', estilo: 'Sertanejo Batidão', inicio: '04:45', fim: '14:00', dias: [0, 6] },
-      { nome: 'Radio&oliveira2015', estilo: 'Musicas De Pagode', inicio: '14:00', fim: '18:00', dias: [0, 6] },
-      { nome: 'Radio&oliveira2015', estilo: 'Dance', inicio: '18:00', fim: '22:00', dias: [0, 1, 2, 3, 4, 5, 6] },
-      { nome: 'Radio&oliveira2015', estilo: 'Internacional MP3', inicio: '22:00', fim: '04:45', dias: [0, 1, 2, 3, 4, 5, 6] },
+      { nome: 'Alex Oliveira', estilo: 'Sertanejo Batidão', inicio: '04:45', fim: '18:00', dias: [1, 2, 3, 4, 5] },
+      { nome: 'Alex Oliveira', estilo: 'Sertanejo Batidão', inicio: '04:45', fim: '14:00', dias: [0, 6] },
+      { nome: 'Alex Oliveira', estilo: 'Musicas De Pagode', inicio: '14:00', fim: '18:00', dias: [0, 6] },
+      { nome: 'Alex Oliveira', estilo: 'Dance', inicio: '18:00', fim: '22:00', dias: [0, 1, 2, 3, 4, 5, 6] },
+      { nome: 'Alex Oliveira', estilo: 'Internacional MP3', inicio: '22:00', fim: '04:45', dias: [0, 1, 2, 3, 4, 5, 6] },
     ],
     votos: { 'Ótimo': 1219, 'Bom': 0, 'Ruim': 0 },
     visitas: VISITAS_BASE,
@@ -83,6 +83,8 @@ try {
     if (db.grade.length === 2 && db.grade[0].inicio === '06:00' && db.grade[0].fim === '22:00' && !db.grade[0].dias) db.grade = padrao().grade;
     if (db.grade.some((g) => g.estilo === 'Sertanejo Batidão' && g.inicio === '14:00')) db.grade = padrao().grade;
     if (db.grade.some((g) => g.estilo === 'Sertanejo' && g.inicio === '06:00')) db.grade = padrao().grade;
+    db.grade.forEach((g) => { if (g.nome === 'Radio&oliveira2015') g.nome = 'Alex Oliveira'; });
+    if (db.config.locutor === 'Radio&oliveira2015') db.config.locutor = 'Alex Oliveira';
     if (Array.isArray(db.top10)) db.top10.forEach((m, i) => { if (!m.video && TOP10[i] && m.titulo === TOP10[i][0]) m.video = TOP10[i][2] || ''; });
     if (!Array.isArray(db.top10) || db.top10.length !== 10) db.top10 = TOP10.map(([titulo, artista, video]) => ({ titulo, artista, video: video || '' }));
     if (!db.visitas || db.visitas < VISITAS_BASE) db.visitas = VISITAS_BASE;

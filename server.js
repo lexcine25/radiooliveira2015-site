@@ -183,6 +183,8 @@ function linkValido(v) {
   const s = String(v == null ? '' : v).trim();
   if (!s) return '';
   if (/^https?:\/\/[^\s"'<>]+$/.test(s) && s.length <= 500) return s;
+  const digitos = s.replace(/\D/g, '');
+  if (digitos.length >= 10 && digitos.length <= 13) return 'https://wa.me/' + (digitos.length <= 11 ? '55' + digitos : digitos);
   return null;
 }
 

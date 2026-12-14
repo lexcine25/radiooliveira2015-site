@@ -51,6 +51,7 @@ function padrao() {
     anunciantes: [],
     ouvintes: [],
     videosSociais: [],
+    fotosAlbum: [],
     votos: { 'Ótimo': 1219, 'Bom': 0, 'Ruim': 0 },
     visitas: VISITAS_BASE,
     admin: { pinHash: null, salt: null, emailRecuperacao: 'radiooliveira2014@gmail.com', falhas: 0, travadoAte: 0 },
@@ -69,6 +70,7 @@ try {
     if (!Array.isArray(db.anunciantes)) db.anunciantes = [];
     if (!Array.isArray(db.ouvintes)) db.ouvintes = [];
     if (!Array.isArray(db.videosSociais)) db.videosSociais = [];
+    if (!Array.isArray(db.fotosAlbum)) db.fotosAlbum = [];
     if (!db.visitas || db.visitas < VISITAS_BASE) db.visitas = VISITAS_BASE;
     // Migração única da enquete: troca a enquete antiga de estilos pela
     // enquete real do site atual ("O que achou do novo site?", 1219 votos).
@@ -269,6 +271,30 @@ function serveEstatico(req, res, urlPath) {
   });
 }
 
+// Notícias de futebol automáticas (ESPN), atualizadas a cada 30 min
+let futebolCache = { quando: 0, itens: [] };
+function buscaFutebol() {
+  if (Date.now() - futebolCache.quando < 30 * 60 * 1000) return Promise.resolve(futebolCache.itens);
+  return new Promise((resolve) => {
+    const r = httpsGet('https://www.espn.com.br/rss', (txt) => {
+      const itens = [];
+      const blocos = txt.split(/<item>/).slice(1);
+      for (const b of blocos) {
+        const tit = (b.match(/<title><!\[CDATA\[([\s\S]*?)\]\]>/) || b.match(/<title>([\s\S]*?)<\/title>/) || [])[1];
+        const link = (b.match(/<link>([\s\S]*?)<\/link>/) || [])[1];
+        if (!tit || !link) continue;
+        const t = tit.trim();
+        if (/UFC|MMA|boxe|Fórmula 1|F1|NBA|basquete|tênis|golfe|surfe/i.test(t)) continue;
+        itens.push({ titulo: t, link: link.trim() });
+        if (itens.length >= 8) break;
+      }
+      if (itens.length) futebolCache = { quando: Date.now(), itens };
+      resolve(futebolCache.itens);
+    });
+    r.on('error', () => resolve(futebolCache.itens));
+  });
+}
+
 function estadoPublico() {
   const opcoes = db.config.enqueteOpcoes || [];
   return {
@@ -277,10 +303,12 @@ function estadoPublico() {
     top10: TOP10.map(([titulo, artista]) => ({ titulo, artista })),
     videos: db.videos,
     noticias: db.noticias.slice(0, 12),
+    futebol: futebolCache.itens,
     recados: db.recados.slice(0, 30).map(({ id, nome, texto: t, quando }) => ({ id, nome, texto: t, quando })),
     anunciantes: db.anunciantes || [],
     ouvintes: db.ouvintes || [],
     videosSociais: db.videosSociais || [],
+    fotosAlbum: db.fotosAlbum || [],
     enquete: { pergunta: db.config.enquetePergunta, opcoes: opcoes.map((o) => ({ nome: o, votos: db.votos[o] || 0 })) },
     visitas: db.visitas,
     online: onlineAgora(),
@@ -293,7 +321,7 @@ const servidor = http.createServer(async (req, res) => {
   try {
     if (!p.startsWith('/api/')) return serveEstatico(req, res, p);
 
-    if (req.method === 'GET' && p === '/api/site') return responde(res, 200, estadoPublico());
+    if (req.method === 'GET' && p === '/api/site') { await buscaFutebol(); return responde(res, 200, estadoPublico()); }
     if (req.method === 'GET' && p === '/api/agora') return responde(res, 200, await buscaAgora());
     if (req.method === 'GET' && p === '/api/saude') return responde(res, 200, { ok: true });
 
@@ -388,7 +416,7 @@ const servidor = http.createServer(async (req, res) => {
         return responde(res, 200, {
           config: db.config, videos: db.videos, noticias: db.noticias,
           pedidos: db.pedidos, recados: db.recados,
-          anunciantes: db.anunciantes || [], ouvintes: db.ouvintes || [], videosSociais: db.videosSociais || [],
+          anunciantes: db.anunciantes || [], ouvintes: db.ouvintes || [], videosSociais: db.videosSociais || [], fotosAlbum: db.fotosAlbum || [],
           enquete: estadoPublico().enquete, visitas: db.visitas, online: onlineAgora(),
           emailRecuperacao: db.admin.emailRecuperacao,
         });
@@ -470,6 +498,19 @@ const servidor = http.createServer(async (req, res) => {
       if (p === '/api/area/ouvinte-apagar') {
         db.ouvintes = (db.ouvintes || []).filter((o) => o.id !== corpo.id); salvar();
         return responde(res, 200, { ok: true, ouvintes: db.ouvintes });
+      }
+      if (p === '/api/area/foto-album') {
+        const imagem = imagemValida(corpo.imagem, true);
+        if (!imagem) return responde(res, 400, { erro: 'Escolha a foto do álbum (ou cole o link da imagem).' });
+        if (!Array.isArray(db.fotosAlbum)) db.fotosAlbum = [];
+        if (db.fotosAlbum.length >= 100) return responde(res, 400, { erro: 'Limite de 100 fotos novas no álbum. Apague uma para adicionar outra.' });
+        db.fotosAlbum.unshift({ id: idNovo(), imagem });
+        salvar();
+        return responde(res, 200, { ok: true, fotosAlbum: db.fotosAlbum });
+      }
+      if (p === '/api/area/foto-album-apagar') {
+        db.fotosAlbum = (db.fotosAlbum || []).filter((f) => f.id !== corpo.id); salvar();
+        return responde(res, 200, { ok: true, fotosAlbum: db.fotosAlbum });
       }
       if (p === '/api/area/video-social') {
         const link = linkValido(corpo.link);

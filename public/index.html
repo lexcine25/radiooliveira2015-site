@@ -113,7 +113,7 @@ input[type=text],textarea{width:100%;padding:13px;border-radius:12px;border:1px 
 .anunciantes{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media(max-width:640px){.anunciantes{grid-template-columns:1fr}}
 .anunciante{background:var(--cartao);border:1px solid var(--borda);border-radius:14px;overflow:hidden;text-align:center;text-decoration:none;color:var(--texto);display:block}
-.anunciante img{width:100%;display:block;aspect-ratio:4/3;object-fit:cover;background:#000}
+.anunciante img{width:100%;height:auto;display:block;object-fit:contain;background:#000}
 .anunciante .nome{padding:12px;font-weight:800;color:var(--dourado2)}
 .ouvintes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
 .ouvinte{background:var(--cartao);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:16px 10px;text-align:center}
@@ -431,7 +431,8 @@ function pintaAnunciantes(anunciantes){
   $('chipAnunciantes').hidden=!anunciantes.length;
   $('anunciantes').innerHTML=anunciantes.map(a=>{
     const dentro=`<img src="${esc(a.imagem)}" alt="${esc(a.nome)}" loading="lazy"><div class="nome">${esc(a.nome)}</div>`;
-    return a.link?`<a class="anunciante" href="${esc(a.link)}" target="_blank" rel="noopener">${dentro}</a>`:`<div class="anunciante">${dentro}</div>`;
+    const destino=a.link||'https://wa.me/5527997086521?text='+encodeURIComponent('Olá! Vi o anúncio de '+a.nome+' na Radiooliveira2015 e quero saber mais.');
+    return `<a class="anunciante" href="${esc(destino)}" target="_blank" rel="noopener">${dentro}</a>`;
   }).join('');
 }
 function pintaOuvintes(ouvintes){

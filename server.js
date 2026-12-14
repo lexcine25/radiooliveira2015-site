@@ -273,8 +273,11 @@ function serveEstatico(req, res, urlPath) {
 
 // Notícias de futebol automáticas (ESPN), atualizadas a cada 30 min
 let futebolCache = { quando: 0, itens: [] };
+let futebolBuscando = false;
 function buscaFutebol() {
-  if (Date.now() - futebolCache.quando < 30 * 60 * 1000) return Promise.resolve(futebolCache.itens);
+  // nunca trava a página: devolve o que tem e atualiza em segundo plano
+  if (Date.now() - futebolCache.quando < 30 * 60 * 1000 || futebolBuscando) return Promise.resolve(futebolCache.itens);
+  futebolBuscando = true;
   return new Promise((resolve) => {
     const r = httpsGet('https://www.espn.com.br/rss', (txt) => {
       const itens = [];
@@ -285,13 +288,35 @@ function buscaFutebol() {
         if (!tit || !link) continue;
         const t = tit.trim();
         if (/UFC|MMA|boxe|Fórmula 1|F1|NBA|basquete|tênis|golfe|surfe/i.test(t)) continue;
-        itens.push({ titulo: t, link: link.trim() });
+        const desc = ((b.match(/<description><!\[CDATA\[([\s\S]*?)\]\]>/) || [])[1] || '').trim();
+        itens.push({ titulo: t, link: link.trim().replace(/^<!\[CDATA\[|\]\]>$/g, ''), resumo: desc, capa: '' });
         if (itens.length >= 8) break;
       }
-      if (itens.length) futebolCache = { quando: Date.now(), itens };
-      resolve(futebolCache.itens);
+      // busca a capa (og:image) de cada notícia
+      Promise.all(itens.map((n) => new Promise((ok) => {
+        let feito = false; const fim = () => { if (!feito) { feito = true; ok(); } };
+        try {
+          const rr = https.get(n.link, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Radiooliveira2015-site)' }, timeout: 8000 }, (resp) => {
+            let html = '';
+            resp.on('data', (c) => {
+              html += c;
+              const og = html.match(/property=["']og:image["'][^>]*content=["']([^"']+)["']/i)
+                || html.match(/content=["']([^"']+)["'][^>]*property=["']og:image["']/i);
+              if (og) { n.capa = og[1].replace(/&amp;/g, '&'); resp.destroy(); fim(); }
+              else if (html.length > 300000) { resp.destroy(); fim(); }
+            });
+            resp.on('end', fim); resp.on('error', fim);
+          });
+          rr.on('timeout', () => { rr.destroy(); fim(); });
+          rr.on('error', fim);
+        } catch { fim(); }
+      }))).then(() => {
+        if (itens.length) futebolCache = { quando: Date.now(), itens };
+        futebolBuscando = false;
+        resolve(futebolCache.itens);
+      });
     });
-    r.on('error', () => resolve(futebolCache.itens));
+    r.on('error', () => { futebolBuscando = false; resolve(futebolCache.itens); });
   });
 }
 
@@ -321,7 +346,7 @@ const servidor = http.createServer(async (req, res) => {
   try {
     if (!p.startsWith('/api/')) return serveEstatico(req, res, p);
 
-    if (req.method === 'GET' && p === '/api/site') { await buscaFutebol(); return responde(res, 200, estadoPublico()); }
+    if (req.method === 'GET' && p === '/api/site') { buscaFutebol(); return responde(res, 200, estadoPublico()); }
     if (req.method === 'GET' && p === '/api/agora') return responde(res, 200, await buscaAgora());
     if (req.method === 'GET' && p === '/api/saude') return responde(res, 200, { ok: true });
 
@@ -568,6 +593,8 @@ const servidor = http.createServer(async (req, res) => {
     return responde(res, 500, { erro: 'Erro no servidor.' });
   }
 });
+
+buscaFutebol(); // já busca as notícias de futebol ao ligar
 
 // Completa a capa dos vídeos sociais antigos que ficaram sem miniatura
 (async () => {

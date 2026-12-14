@@ -200,6 +200,17 @@ a{color:var(--dourado2)}
     </div>
 
     <div class="cartao">
+      <h2>📲 Aplicativos para baixar</h2>
+      <p style="color:var(--suave)">Coloque aqui o nome e o link de cada aplicativo. O botão aparece sozinho no site, na parte "Siga a rádio".</p>
+      <label>Nome do botão</label><input id="appNome" maxlength="60" placeholder="Ex.: Aplicativo novo">
+      <label>🔗 Link para baixar o aplicativo</label>
+      <input id="appLink" placeholder="Cole o link completo, começando com https://">
+      <button class="btn" id="btnApp">Adicionar aplicativo</button>
+      <div class="msg" id="msgApp"></div>
+      <div id="listaApps" style="margin-top:12px"></div>
+    </div>
+
+    <div class="cartao">
       <h2>🎧 Ouvintes</h2>
       <p style="color:var(--suave)">Coloque aqui seus ouvintes. Eles aparecem no site, na parte "Nossos ouvintes".</p>
       <label>Nome do ouvinte</label><input id="ouvinteNome" maxlength="80" placeholder="Ex.: Maria Silva">
@@ -317,7 +328,7 @@ async function carregaPainel(){
   $('cfgEnquete').value=j.config.enquetePergunta;$('cfgOpcoes').value=(j.config.enqueteOpcoes||[]).join(', ');
   $('emailTrocar').value=j.emailRecuperacao;
   pintaVideos(j.videos);pintaNoticias(j.noticias);pintaPedidos(j.pedidos);pintaRecados(j.recados);pintaEnquete(j.enquete);
-  pintaAnunciantes(j.anunciantes||[]);pintaOuvintes(j.ouvintes||[]);pintaSociais(j.videosSociais||[]);pintaCelular(j.videosCelular||[]);pintaAlbum(j.fotosAlbum||[]);pintaTop10(j.top10||[]);pintaGrade(j.grade||[]);$('nomeLocutor').value=(j.grade&&j.grade[0]&&j.grade[0].nome)||j.config.locutor||'';
+  pintaAnunciantes(j.anunciantes||[]);pintaApps(j.appsDownload||[]);pintaOuvintes(j.ouvintes||[]);pintaSociais(j.videosSociais||[]);pintaCelular(j.videosCelular||[]);pintaAlbum(j.fotosAlbum||[]);pintaTop10(j.top10||[]);pintaGrade(j.grade||[]);$('nomeLocutor').value=(j.grade&&j.grade[0]&&j.grade[0].nome)||j.config.locutor||'';
 }
 function pintaVideos(videos){
   $('listaVideos').innerHTML=videos.map(v=>`<div class="item"><div class="info"><b>${esc(v.titulo)}</b><small>youtube.com/watch?v=${esc(v.id)}</small></div><div class="acoes"><button class="btn perigo" data-video="${esc(v.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum vídeo.</p>';
@@ -403,6 +414,14 @@ function pintaAnunciantes(anunciantes){
   document.querySelectorAll('[data-anunciante]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/anunciante-apagar',{id:b.dataset.anunciante});pintaAnunciantes(j.anunciantes||[]);});
   document.querySelectorAll('[data-salvar-link]').forEach(b=>b.onclick=async()=>{const{status,j}=await api('/api/area/anunciante-link',{id:b.dataset.salvarLink,link:$('linkAnunciante-'+b.dataset.salvarLink).value.trim()});if(status===200){ok('msgAnunciante','Link do WhatsApp salvo! Clicando no anúncio vai para ele.');pintaAnunciantes(j.anunciantes||[]);}else erro('msgAnunciante',j.erro||'Erro.');});
 }
+function pintaApps(apps){
+  $('listaApps').innerHTML=apps.length?apps.map(a=>'<div class="item"><span>📲 <b>'+esc(a.nome)+'</b><br><small style="color:var(--suave);word-break:break-all">'+esc(a.link)+'</small></span><button class="apagar" data-app="'+a.id+'">Apagar</button></div>').join(''):'<p style="color:var(--suave)">Nenhum aplicativo ainda.</p>';
+  document.querySelectorAll('[data-app]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/app-download-apagar',{id:b.dataset.app});pintaApps(j.appsDownload||[]);});
+}
+$('btnApp').onclick=async()=>{
+  const{status,j}=await api('/api/area/app-download',{nome:$('appNome').value.trim(),link:$('appLink').value.trim()});
+  if(status===200){ok('msgApp','Aplicativo adicionado! O botão já está no site.');$('appNome').value='';$('appLink').value='';pintaApps(j.appsDownload||[]);}else erro('msgApp',j.erro||'Erro.');
+};
 function pintaOuvintes(ouvintes){
   $('listaOuvintes').innerHTML=ouvintes.map(o=>`<div class="item">${o.imagem?`<img class="thumb redonda" src="${esc(o.imagem)}" alt="">`:''}<div class="info"><b>${esc(o.nome)}</b>${o.cidade?`<small>${esc(o.cidade)}</small>`:''}</div><div class="acoes"><button class="btn perigo" data-ouvinte="${esc(o.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum ouvinte ainda.</p>';
   document.querySelectorAll('[data-ouvinte]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/ouvinte-apagar',{id:b.dataset.ouvinte});pintaOuvintes(j.ouvintes||[]);});

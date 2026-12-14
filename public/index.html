@@ -270,8 +270,7 @@ footer a{color:var(--suave);font-size:.85rem}
       <a href="https://www.tiktok.com/@radiooliveira2015.alex" target="_blank" rel="noopener">TikTok</a>
       <a href="https://twitter.com/Radiooliveira15" target="_blank" rel="noopener">X (Twitter)</a>
       <a href="https://api.whatsapp.com/send?phone=5527997086521" target="_blank" rel="noopener">WhatsApp</a>
-      <a href="https://play.google.com/store/apps/details?id=com.shoutcast.stm.radiooliveira" target="_blank" rel="noopener">📲 App Android</a>
-      <a href="/Radiooliveira2015.apk" download>📲 Aplicativo novo</a>
+      <span id="botoesApps" style="display:contents"></span>
     </div>
   </section>
 
@@ -446,6 +445,7 @@ async function carregaSite(){
     pintaEnquete(j.enquete);
     pintaRecados(j.recados);
     pintaAnunciantes(j.anunciantes||[]);
+    document.getElementById('botoesApps').innerHTML=(j.appsDownload||[]).map(a=>'<a href="'+esc(a.link)+'" target="_blank" rel="noopener">📲 '+esc(a.nome)+'</a>').join('');
     pintaOuvintes(j.ouvintes||[]);
     $('visitas').textContent='Visitas: '+j.visitas.toLocaleString('pt-BR')+' | Online: '+j.online;
   }catch{}

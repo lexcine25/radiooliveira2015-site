@@ -187,6 +187,7 @@ footer a{color:var(--suave);font-size:.85rem}
       <h2>🎙️ Locutor no ar</h2>
       <div class="grande" id="locutor">Radio&amp;oliveira2015</div>
       <div class="detalhe"><span id="locutorEstilo">Sertanejo</span> · <span id="locutorHorario">06:00 – 22:00</span></div>
+      <div class="detalhe" id="locutorProximo"></div>
     </div>
     <div class="cartao">
       <h2>⭐ Ouvinte do mês</h2>
@@ -394,14 +395,28 @@ function pintaEnquete(enq,mostrar){
     votar(opcaoEscolhida);
   };
 }
+let gradeLocutor=[],configLocutor=null;
+function minutosSP(){try{const p=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());const h=+p.find(x=>x.type==='hour').value%24,m=+p.find(x=>x.type==='minute').value;return h*60+m;}catch{const d=new Date();return d.getHours()*60+d.getMinutes();}}
+function hm(v){const p=String(v||'').split(':');return (+p[0]||0)*60+(+p[1]||0);}
+function atualizaLocutor(){
+  const g=(gradeLocutor||[]).filter(x=>x&&x.nome&&x.inicio&&x.fim);
+  if(!g.length){if(configLocutor){$('locutor').textContent=configLocutor.locutor;$('locutorEstilo').textContent=configLocutor.locutorEstilo;$('locutorHorario').textContent=configLocutor.locutorHorario;}return;}
+  const agora=minutosSP();
+  let atual=g.find(x=>{const i=hm(x.inicio),f=hm(x.fim);return i<f?(agora>=i&&agora<f):(agora>=i||agora<f);});
+  if(!atual)atual=g.slice().sort((a,b)=>hm(a.inicio)-hm(b.inicio))[0];
+  $('locutor').textContent=atual.nome;$('locutorEstilo').textContent=atual.estilo||'';$('locutorHorario').textContent=atual.inicio+' – '+atual.fim;
+  const prox=g.filter(x=>x!==atual).map(x=>({x,d:(hm(x.inicio)-agora+1440)%1440})).sort((a,b)=>a.d-b.d)[0];
+  $('locutorProximo').textContent=prox?('A seguir: '+prox.x.nome+' às '+prox.x.inicio):'';
+}
+setInterval(atualizaLocutor,30000);
 async function carregaSite(){
   try{
     const j=await(await fetch('/api/site')).json();
     streamUrl=j.stream||streamUrl;
     $('aviso').textContent=j.config.aviso;
     $('slogan').textContent=(j.config.slogan&&j.config.slogan!=='A melhor web rádio do Brasil')?j.config.slogan:'A melhor web rádio do Brasil — sertanejo o dia todo';
-    $('locutor').textContent=j.config.locutor;$('locutorEstilo').textContent=j.config.locutorEstilo;
-    $('locutorHorario').textContent=j.config.locutorHorario;$('ouvinteMes').textContent=j.config.ouvinteMes;
+    $('ouvinteMes').textContent=j.config.ouvinteMes;
+    gradeLocutor=j.grade||[];configLocutor=j.config;atualizaLocutor();
     $('top10').innerHTML=j.top10.map((m,i)=>`<li data-top="${i}"><span class="num">${i+1}</span><span><b>${esc(m.titulo)}</b><br><span class="art">${esc(m.artista)}</span></span><span class="playmini">▶</span></li>`).join('');
     document.querySelectorAll('[data-top]').forEach(li=>li.onclick=async()=>{
       document.querySelectorAll('[data-top]').forEach(x=>x.classList.remove('tocando'));li.classList.add('tocando');

@@ -57,11 +57,11 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 $('ano').textContent=new Date().getFullYear();
 fetch('/api/site').then(r=>r.json()).then(j=>{$('visitas').textContent='Visitas: '+j.visitas.toLocaleString('pt-BR')+' | Online: '+j.online;
-const TOTAL=22;let atual=0;
+let fontes=[];for(let i=1;i<=22;i++)fontes.push('/fotos/foto-'+String(i).padStart(2,'0')+'.jpg');(j.fotosAlbum||[]).forEach(f=>fontes.unshift(f.imagem));const TOTAL=fontes.length;let atual=0;
 const album=$('album');
-for(let i=1;i<=TOTAL;i++){const img=document.createElement('img');img.src='/fotos/foto-'+String(i).padStart(2,'0')+'.jpg';img.alt='Foto da Radiooliveira2015';img.loading='lazy';img.onclick=()=>abre(i-1);album.appendChild(img);}
+fontes.forEach((src,i)=>{const img=document.createElement('img');img.src=src;img.alt='Foto da Radiooliveira2015';img.loading='lazy';img.onclick=()=>abre(i);album.appendChild(img);});
 const amplia=$('amplia');
-function pinta(){$('ampliaImg').src='/fotos/foto-'+String(atual+1).padStart(2,'0')+'.jpg';$('ampliaContador').textContent=(atual+1)+'/'+TOTAL;}
+function pinta(){$('ampliaImg').src=fontes[atual];$('ampliaContador').textContent=(atual+1)+'/'+TOTAL;}
 function abre(n){atual=n;pinta();amplia.classList.add('aberta');document.body.style.overflow='hidden';}
 function fecha(){amplia.classList.remove('aberta');document.body.style.overflow='';}
 $('ampliaFechar').onclick=fecha;

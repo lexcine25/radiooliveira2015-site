@@ -138,6 +138,19 @@ a{color:var(--dourado2)}
     </div>
 
     <div class="cartao">
+      <h2>📸 Álbum de fotos</h2>
+      <p style="color:var(--suave)">Coloque aqui mais fotos. Elas entram no álbum de fotos do site e nas fotos passando na página principal.</p>
+      <label>Foto nova</label>
+      <input type="file" id="albumFoto" accept="image/*">
+      <img class="previa" id="albumPrevia" alt="" hidden>
+      <label>Ou cole o link da imagem</label>
+      <input id="albumImagemUrl" placeholder="https://...">
+      <button class="btn" id="btnAlbum">Adicionar foto ao álbum</button>
+      <div class="msg" id="msgAlbum"></div>
+      <div id="listaAlbum" style="margin-top:12px"></div>
+    </div>
+
+    <div class="cartao">
       <h2>📣 Anunciantes (propaganda)</h2>
       <p style="color:var(--suave)">Coloque aqui a foto da propaganda. Ela aparece no site, na parte "Anunciantes".</p>
       <label>Nome do anunciante</label><input id="anuncianteNome" maxlength="80" placeholder="Ex.: Mercado do João">
@@ -271,7 +284,7 @@ async function carregaPainel(){
   $('cfgEnquete').value=j.config.enquetePergunta;$('cfgOpcoes').value=(j.config.enqueteOpcoes||[]).join(', ');
   $('emailTrocar').value=j.emailRecuperacao;
   pintaVideos(j.videos);pintaNoticias(j.noticias);pintaPedidos(j.pedidos);pintaRecados(j.recados);pintaEnquete(j.enquete);
-  pintaAnunciantes(j.anunciantes||[]);pintaOuvintes(j.ouvintes||[]);pintaSociais(j.videosSociais||[]);
+  pintaAnunciantes(j.anunciantes||[]);pintaOuvintes(j.ouvintes||[]);pintaSociais(j.videosSociais||[]);pintaAlbum(j.fotosAlbum||[]);
 }
 function pintaVideos(videos){
   $('listaVideos').innerHTML=videos.map(v=>`<div class="item"><div class="info"><b>${esc(v.titulo)}</b><small>youtube.com/watch?v=${esc(v.id)}</small></div><div class="acoes"><button class="btn perigo" data-video="${esc(v.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum vídeo.</p>';
@@ -279,7 +292,7 @@ function pintaVideos(videos){
 }
 function pintaSociais(lista){
   $('listaSociais').innerHTML=lista.map(v=>`<div class="item"><div class="info"><b>${esc(v.titulo)}</b><small>${esc(v.link)}</small></div><div class="acoes"><button class="btn perigo" data-social="${esc(v.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum vídeo do TikTok ou Kwai ainda.</p>';
-  document.querySelectorAll('[data-social]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/video-social-apagar',{id:b.dataset.social});pintaSociais(j.videosSociais||[]);});
+  document.querySelectorAll('[data-social]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/video-social-apagar',{id:b.dataset.social});pintaSociais(j.videosSociais||[]);pintaAlbum(j.fotosAlbum||[]);});
 }
 function pintaNoticias(noticias){
   $('listaNoticias').innerHTML=noticias.map(n=>`<div class="item"><div class="info"><b>${esc(n.titulo)}</b><small>${new Date(n.quando).toLocaleDateString('pt-BR')}</small></div><div class="acoes"><button class="btn perigo" data-noticia="${esc(n.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhuma notícia publicada.</p>';
@@ -294,6 +307,17 @@ function pintaRecados(recados){
   $('listaRecados').innerHTML=recados.map(r=>`<div class="item"><div class="info"><b>${esc(r.nome)}</b>: ${esc(r.texto)}<small>${new Date(r.quando).toLocaleString('pt-BR')}</small></div><div class="acoes"><button class="btn perigo" data-recado="${esc(r.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum recado ainda.</p>';
   document.querySelectorAll('[data-recado]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/recado-apagar',{id:b.dataset.recado});pintaRecados(j.recados);});
 }
+function pintaAlbum(fotos){
+  $('listaAlbum').innerHTML=fotos.map(f=>`<div class="item"><img class="thumb" src="${esc(f.imagem)}" alt=""><div class="info"><b>Foto do álbum</b></div><div class="acoes"><button class="btn perigo" data-album="${esc(f.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhuma foto nova ainda. As 22 fotos de sempre já estão no álbum.</p>';
+  document.querySelectorAll('[data-album]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/foto-album-apagar',{id:b.dataset.album});pintaAlbum(j.fotosAlbum||[]);});
+}
+$('btnAlbum').onclick=async()=>{
+  let imagem=$('albumImagemUrl').value.trim();
+  try{const foto=await leFoto($('albumFoto'),1000);if(foto)imagem=foto;}catch{}
+  if(!imagem)return erro('msgAlbum','Escolha a foto primeiro.');
+  const{status,j}=await api('/api/area/foto-album',{imagem});
+  if(status===200){ok('msgAlbum','Foto adicionada! Já está no álbum do site.');$('albumFoto').value='';$('albumPrevia').hidden=true;$('albumImagemUrl').value='';pintaAlbum(j.fotosAlbum||[]);}else erro('msgAlbum',j.erro||'Erro.');
+};
 function pintaAnunciantes(anunciantes){
   $('listaAnunciantes').innerHTML=anunciantes.map(a=>`<div class="item"><img class="thumb" src="${esc(a.imagem)}" alt=""><div class="info"><b>${esc(a.nome)}</b>${a.link?`<small>${esc(a.link)}</small>`:''}</div><div class="acoes"><button class="btn perigo" data-anunciante="${esc(a.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum anunciante ainda.</p>';
   document.querySelectorAll('[data-anunciante]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/anunciante-apagar',{id:b.dataset.anunciante});pintaAnunciantes(j.anunciantes||[]);});
@@ -327,6 +351,7 @@ function previaFoto(inputId,previaId,larguraMax){
   });
 }
 previaFoto('anuncianteFoto','anunciantePrevia',800);
+previaFoto('albumFoto','albumPrevia',1000);
 previaFoto('ouvinteFoto','ouvintePrevia',400);
 function pintaEnquete(enq){
   $('resumoEnquete').innerHTML='<p style="margin-bottom:8px"><b>'+esc(enq.pergunta)+'</b></p>'+enq.opcoes.map(o=>`<div class="item"><div class="info">${esc(o.nome)}</div><b>${o.votos} voto(s)</b></div>`).join('');
@@ -345,7 +370,7 @@ $('btnVideo').onclick=async()=>{
 };
 $('btnSocial').onclick=async()=>{
   const{status,j}=await api('/api/area/video-social',{link:$('socialLink').value,titulo:$('socialTitulo').value});
-  if(status===200){ok('msgSocial','Vídeo adicionado ao site!');$('socialLink').value='';$('socialTitulo').value='';pintaSociais(j.videosSociais||[]);}else erro('msgSocial',j.erro||'Erro.');
+  if(status===200){ok('msgSocial','Vídeo adicionado ao site!');$('socialLink').value='';$('socialTitulo').value='';pintaSociais(j.videosSociais||[]);pintaAlbum(j.fotosAlbum||[]);}else erro('msgSocial',j.erro||'Erro.');
 };
 $('btnNoticia').onclick=async()=>{
   const{status,j}=await api('/api/area/noticia',{titulo:$('noticiaTitulo').value,texto:$('noticiaTexto').value});

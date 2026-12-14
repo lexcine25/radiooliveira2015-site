@@ -167,8 +167,8 @@ a{color:var(--dourado2)}
       <img class="previa" id="anunciantePrevia" alt="" hidden>
       <label>Ou cole o link da imagem</label>
       <input id="anuncianteImagemUrl" placeholder="https://...">
-      <label>WhatsApp do anunciante (número ou link, opcional)</label>
-      <input id="anuncianteLink" placeholder="Ex.: 27 99708-6521">
+      <label>🔗 Link do WhatsApp do anunciante (ao clicar no anúncio vai para ele)</label>
+      <input id="anuncianteLink" placeholder="Cole o link do WhatsApp ou o número com DDD">
       <button class="btn" id="btnAnunciante">Adicionar anunciante</button>
       <div class="msg" id="msgAnunciante"></div>
       <div id="listaAnunciantes" style="margin-top:12px"></div>
@@ -335,8 +335,9 @@ $('btnAlbum').onclick=async()=>{
   if(status===200){ok('msgAlbum','Foto adicionada! Já está no álbum do site.');$('albumFoto').value='';$('albumPrevia').hidden=true;$('albumImagemUrl').value='';pintaAlbum(j.fotosAlbum||[]);}else erro('msgAlbum',j.erro||'Erro.');
 };
 function pintaAnunciantes(anunciantes){
-  $('listaAnunciantes').innerHTML=anunciantes.map(a=>`<div class="item"><img class="thumb" src="${esc(a.imagem)}" alt=""><div class="info"><b>${esc(a.nome)}</b>${a.link?`<small>${esc(a.link)}</small>`:''}</div><div class="acoes"><button class="btn perigo" data-anunciante="${esc(a.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum anunciante ainda.</p>';
+  $('listaAnunciantes').innerHTML=anunciantes.map(a=>`<div class="item"><img class="thumb" src="${esc(a.imagem)}" alt=""><div class="info"><b>${esc(a.nome)}</b><label>🔗 Link do WhatsApp deste anunciante</label><input id="linkAnunciante-${esc(a.id)}" placeholder="Cole o link do WhatsApp ou o número com DDD" value="${esc(a.link||'')}"><button class="btn" data-salvar-link="${esc(a.id)}">Salvar link do WhatsApp</button></div><div class="acoes"><button class="btn perigo" data-anunciante="${esc(a.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum anunciante ainda.</p>';
   document.querySelectorAll('[data-anunciante]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/anunciante-apagar',{id:b.dataset.anunciante});pintaAnunciantes(j.anunciantes||[]);});
+  document.querySelectorAll('[data-salvar-link]').forEach(b=>b.onclick=async()=>{const{status,j}=await api('/api/area/anunciante-link',{id:b.dataset.salvarLink,link:$('linkAnunciante-'+b.dataset.salvarLink).value.trim()});if(status===200){ok('msgAnunciante','Link do WhatsApp salvo! Clicando no anúncio vai para ele.');pintaAnunciantes(j.anunciantes||[]);}else erro('msgAnunciante',j.erro||'Erro.');});
 }
 function pintaOuvintes(ouvintes){
   $('listaOuvintes').innerHTML=ouvintes.map(o=>`<div class="item">${o.imagem?`<img class="thumb redonda" src="${esc(o.imagem)}" alt="">`:''}<div class="info"><b>${esc(o.nome)}</b>${o.cidade?`<small>${esc(o.cidade)}</small>`:''}</div><div class="acoes"><button class="btn perigo" data-ouvinte="${esc(o.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum ouvinte ainda.</p>';

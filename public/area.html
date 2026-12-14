@@ -327,10 +327,11 @@ function pintaRecados(recados){
 let gradeAtual=[];
 function pintaGrade(itens){
   gradeAtual=(itens&&itens.length)?itens.map(x=>({...x})):[{nome:'',estilo:'',inicio:'06:00',fim:'22:00'}];
-  $('editorGrade').innerHTML=gradeAtual.map((g,i)=>`<label>Locutor / programa ${i+1}</label><input id="gradeNome${i}" maxlength="80" placeholder="Ex.: Alex Oliveira" value="${esc(g.nome||'')}"><label>Estilo / playlist</label><input id="gradeEstilo${i}" maxlength="80" placeholder="Ex.: Sertanejo" value="${esc(g.estilo||'')}"><label>Começa às</label><input id="gradeInicio${i}" type="time" value="${esc(g.inicio||'')}"><label>Termina às</label><input id="gradeFim${i}" type="time" value="${esc(g.fim||'')}"><button class="btn perigo" data-grade-apagar="${i}">Apagar este horário</button>`).join('');
+  const nomesDias=['DOM','SEG','TER','QUA','QUI','SEX','SAB'];
+  $('editorGrade').innerHTML=gradeAtual.map((g,i)=>`<label>Locutor / programa ${i+1}</label><input id="gradeNome${i}" maxlength="80" placeholder="Ex.: Alex Oliveira" value="${esc(g.nome||'')}"><label>Estilo / playlist</label><input id="gradeEstilo${i}" maxlength="80" placeholder="Ex.: Sertanejo" value="${esc(g.estilo||'')}"><label>Começa às</label><input id="gradeInicio${i}" type="time" value="${esc(g.inicio||'')}"><label>Termina às</label><input id="gradeFim${i}" type="time" value="${esc(g.fim||'')}"><label>Dias da semana</label><div style="display:flex;gap:8px;flex-wrap:wrap">${nomesDias.map((n,d)=>`<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="gradeDia${i}-${d}" ${(!g.dias||g.dias.includes(d))?'checked':''}>${n}</label>`).join('')}</div><button class="btn perigo" data-grade-apagar="${i}">Apagar este horário</button>`).join('');
   document.querySelectorAll('[data-grade-apagar]').forEach(b=>b.onclick=()=>{leGrade();gradeAtual.splice(+b.dataset.gradeApagar,1);pintaGrade(gradeAtual);});
 }
-function leGrade(){gradeAtual=gradeAtual.map((g,i)=>({nome:$('gradeNome'+i).value,estilo:$('gradeEstilo'+i).value,inicio:$('gradeInicio'+i).value,fim:$('gradeFim'+i).value}));return gradeAtual;}
+function leGrade(){gradeAtual=gradeAtual.map((g,i)=>({nome:$('gradeNome'+i).value,estilo:$('gradeEstilo'+i).value,inicio:$('gradeInicio'+i).value,fim:$('gradeFim'+i).value,dias:[0,1,2,3,4,5,6].filter(d=>$('gradeDia'+i+'-'+d)&&$('gradeDia'+i+'-'+d).checked)}));return gradeAtual;}
 $('btnGradeAdd').onclick=()=>{leGrade();gradeAtual.push({nome:'',estilo:'',inicio:'',fim:''});pintaGrade(gradeAtual);};
 $('btnGrade').onclick=async()=>{
   const{status,j}=await api('/api/area/grade',{itens:leGrade()});

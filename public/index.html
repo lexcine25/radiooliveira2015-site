@@ -396,17 +396,19 @@ function pintaEnquete(enq,mostrar){
   };
 }
 let gradeLocutor=[],configLocutor=null;
-function minutosSP(){try{const p=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());const h=+p.find(x=>x.type==='hour').value%24,m=+p.find(x=>x.type==='minute').value;return h*60+m;}catch{const d=new Date();return d.getHours()*60+d.getMinutes();}}
+function agoraSP(){try{const p=new Intl.DateTimeFormat('en-US',{timeZone:'America/Sao_Paulo',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());const dias={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6};const h=+p.find(x=>x.type==='hour').value%24,m=+p.find(x=>x.type==='minute').value;return{min:h*60+m,dia:dias[p.find(x=>x.type==='weekday').value]};}catch{const d=new Date();return{min:d.getHours()*60+d.getMinutes(),dia:d.getDay()};}}
 function hm(v){const p=String(v||'').split(':');return (+p[0]||0)*60+(+p[1]||0);}
 function atualizaLocutor(){
   const g=(gradeLocutor||[]).filter(x=>x&&x.nome&&x.inicio&&x.fim);
   if(!g.length){if(configLocutor){$('locutor').textContent=configLocutor.locutor;$('locutorEstilo').textContent=configLocutor.locutorEstilo;$('locutorHorario').textContent=configLocutor.locutorHorario;}return;}
-  const agora=minutosSP();
-  let atual=g.find(x=>{const i=hm(x.inicio),f=hm(x.fim);return i<f?(agora>=i&&agora<f):(agora>=i||agora<f);});
+  const {min:agora,dia}=agoraSP();
+  const vale=(x,d)=>!Array.isArray(x.dias)||!x.dias.length||x.dias.includes(d);
+  const candidatos=g.filter(x=>{const i=hm(x.inicio),f=hm(x.fim);if(i<f)return agora>=i&&agora<f&&vale(x,dia);return (agora>=i&&vale(x,dia))||(agora<f&&vale(x,(dia+6)%7));});
+  let atual=candidatos.sort((a,b)=>((a.dias||[]).length||7)-((b.dias||[]).length||7))[0];
   if(!atual)atual=g.slice().sort((a,b)=>hm(a.inicio)-hm(b.inicio))[0];
   $('locutor').textContent=atual.nome;$('locutorEstilo').textContent=atual.estilo||'';$('locutorHorario').textContent=atual.inicio+' – '+atual.fim;
-  const prox=g.filter(x=>x!==atual).map(x=>({x,d:(hm(x.inicio)-agora+1440)%1440})).sort((a,b)=>a.d-b.d)[0];
-  $('locutorProximo').textContent=prox?('A seguir: '+prox.x.nome+' às '+prox.x.inicio):'';
+  const prox=g.filter(x=>x!==atual&&(vale(x,dia)||vale(x,(dia+1)%7))).map(x=>({x,d:(hm(x.inicio)-agora+1440)%1440})).sort((a,b)=>a.d-b.d)[0];
+  $('locutorProximo').textContent=prox?('A seguir: '+(prox.x.estilo||prox.x.nome)+' às '+prox.x.inicio):'';
 }
 setInterval(atualizaLocutor,30000);
 async function carregaSite(){

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Álbum de fotos — Radiooliveira2015</title>
+<link rel="icon" href="/logo.png">
+<style>
+:root{--dourado:#ffc21c;--dourado2:#ffd75e;--texto:#fff;--suave:#c9a8f2;--cartao:rgba(255,255,255,.06);--borda:rgba(255,194,28,.35)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#5b16a8 0%,#3b0a6d 32%,#24054a 62%,#1a0533 100%);color:var(--texto);min-height:100vh}
+a{color:var(--dourado2)}
+.wrap{max-width:980px;margin:0 auto;padding:0 14px 60px}
+header{text-align:center;padding:28px 10px 4px}
+.logo-anel{width:96px;height:96px;margin:0 auto;border-radius:50%;border:4px solid var(--dourado);box-shadow:0 0 28px rgba(255,194,28,.5);overflow:hidden;background:#2a0a4a}
+.logo-anel img{width:100%;height:100%;object-fit:cover;display:block}
+header h1{font-size:clamp(1.5rem,6vw,2.4rem);font-weight:900;text-transform:uppercase;margin-top:10px}
+header h1 .ouro{color:var(--dourado)}
+.chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:18px 0 8px}
+.chips a{background:rgba(16,2,36,.65);border:1px solid rgba(255,255,255,.14);color:var(--texto);padding:12px 20px;border-radius:40px;text-decoration:none;font-weight:700}
+.chips a.ativo{background:var(--dourado);color:#2a1500}
+h2.titulo{font-size:1.4rem;text-transform:uppercase;letter-spacing:1px;color:var(--dourado2);border-left:5px solid var(--dourado);padding-left:10px;margin:26px 0 16px}
+footer{text-align:center;color:var(--suave);padding:30px 10px 10px;font-size:.92rem}
+.vazio{color:var(--suave);text-align:center;padding:30px 0}
+
+.album{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.album img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;border:2px solid var(--borda);cursor:zoom-in;display:block;background:#000}
+.amplia{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:200;display:none;align-items:center;justify-content:center}
+.amplia.aberta{display:flex}
+.amplia img{max-width:100vw;max-height:100dvh;object-fit:contain}
+.amplia button{position:absolute;background:rgba(0,0,0,.55);color:#fff;border:none;width:48px;height:48px;border-radius:50%;font-size:1.5rem;cursor:pointer;z-index:2}
+.amplia .fechar{top:14px;right:14px}
+.amplia .ant{left:10px;top:50%;transform:translateY(-50%)}
+.amplia .prox{right:10px;top:50%;transform:translateY(-50%)}
+.amplia .contador{position:absolute;left:50%;transform:translateX(-50%);bottom:16px;background:rgba(0,0,0,.6);padding:4px 12px;border-radius:20px;font-size:.9rem;z-index:2}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a href="/"><div class="logo-anel"><img src="/logo.png" alt="Radiooliveira2015"></div></a>
+  <h1>RADIO<span class="ouro">OLIVEIRA</span>2015</h1>
+  <nav class="chips"><a href="/">🏠 Início</a><a href="/videos">🎬 Vídeos</a><a href="/tiktok-kwai">📱 TikTok e Kwai</a><a href="/fotos" class=ativo>📸 Álbum de fotos</a></nav>
+</header>
+<h2 class="titulo">📸 Álbum de fotos</h2><div class="album" id="album"></div>
+<div class="amplia" id="amplia" role="dialog" aria-label="Foto ampliada">
+  <img id="ampliaImg" alt="Foto da Radiooliveira2015 ampliada">
+  <button class="fechar" id="ampliaFechar" aria-label="Fechar foto">✕</button>
+  <button class="ant" id="ampliaAnt" aria-label="Foto anterior">‹</button>
+  <button class="prox" id="ampliaProx" aria-label="Próxima foto">›</button>
+  <div class="contador" id="ampliaContador">1/22</div>
+</div>
+<footer><div id="visitas"></div><p style="margin-top:6px">© <span id="ano"></span> Radiooliveira2015 — A melhor web rádio do Brasil</p></footer>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('ano').textContent=new Date().getFullYear();
+fetch('/api/site').then(r=>r.json()).then(j=>{$('visitas').textContent='Visitas: '+j.visitas.toLocaleString('pt-BR')+' | Online: '+j.online;
+const TOTAL=22;let atual=0;
+const album=$('album');
+for(let i=1;i<=TOTAL;i++){const img=document.createElement('img');img.src='/fotos/foto-'+String(i).padStart(2,'0')+'.jpg';img.alt='Foto da Radiooliveira2015';img.loading='lazy';img.onclick=()=>abre(i-1);album.appendChild(img);}
+const amplia=$('amplia');
+function pinta(){$('ampliaImg').src='/fotos/foto-'+String(atual+1).padStart(2,'0')+'.jpg';$('ampliaContador').textContent=(atual+1)+'/'+TOTAL;}
+function abre(n){atual=n;pinta();amplia.classList.add('aberta');document.body.style.overflow='hidden';}
+function fecha(){amplia.classList.remove('aberta');document.body.style.overflow='';}
+$('ampliaFechar').onclick=fecha;
+$('ampliaAnt').onclick=()=>{atual=(atual-1+TOTAL)%TOTAL;pinta();};
+$('ampliaProx').onclick=()=>{atual=(atual+1)%TOTAL;pinta();};
+amplia.addEventListener('click',e=>{if(e.target===amplia)fecha();});
+document.addEventListener('keydown',e=>{if(!amplia.classList.contains('aberta'))return;if(e.key==='Escape')fecha();if(e.key==='ArrowLeft')$('ampliaAnt').click();if(e.key==='ArrowRight')$('ampliaProx').click();});
+let tx=null;
+amplia.addEventListener('touchstart',e=>tx=e.touches[0].clientX,{passive:true});
+amplia.addEventListener('touchend',e=>{if(tx===null)return;const dx=e.changedTouches[0].clientX-tx;if(Math.abs(dx)>40){atual=(atual+(dx<0?1:-1)+TOTAL)%TOTAL;pinta();}tx=null;},{passive:true});
+}).catch(()=>{});
+</script>
+</body>
+</html>

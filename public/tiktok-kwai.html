@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TikTok e Kwai — Radiooliveira2015</title>
+<link rel="icon" href="/logo.png">
+<style>
+:root{--dourado:#ffc21c;--dourado2:#ffd75e;--texto:#fff;--suave:#c9a8f2;--cartao:rgba(255,255,255,.06);--borda:rgba(255,194,28,.35)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#5b16a8 0%,#3b0a6d 32%,#24054a 62%,#1a0533 100%);color:var(--texto);min-height:100vh}
+a{color:var(--dourado2)}
+.wrap{max-width:980px;margin:0 auto;padding:0 14px 60px}
+header{text-align:center;padding:28px 10px 4px}
+.logo-anel{width:96px;height:96px;margin:0 auto;border-radius:50%;border:4px solid var(--dourado);box-shadow:0 0 28px rgba(255,194,28,.5);overflow:hidden;background:#2a0a4a}
+.logo-anel img{width:100%;height:100%;object-fit:cover;display:block}
+header h1{font-size:clamp(1.5rem,6vw,2.4rem);font-weight:900;text-transform:uppercase;margin-top:10px}
+header h1 .ouro{color:var(--dourado)}
+.chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:18px 0 8px}
+.chips a{background:rgba(16,2,36,.65);border:1px solid rgba(255,255,255,.14);color:var(--texto);padding:12px 20px;border-radius:40px;text-decoration:none;font-weight:700}
+.chips a.ativo{background:var(--dourado);color:#2a1500}
+h2.titulo{font-size:1.4rem;text-transform:uppercase;letter-spacing:1px;color:var(--dourado2);border-left:5px solid var(--dourado);padding-left:10px;margin:26px 0 16px}
+footer{text-align:center;color:var(--suave);padding:30px 10px 10px;font-size:.92rem}
+.vazio{color:var(--suave);text-align:center;padding:30px 0}
+
+.videos-sociais{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:640px){.videos-sociais{grid-template-columns:1fr}}
+.video-social{background:var(--cartao);border:1px solid rgba(255,255,255,.12);border-radius:14px;overflow:hidden}
+.video-social iframe{width:100%;height:560px;border:0;display:block;background:#000}
+.video-social a.abrir{display:flex;flex-direction:column;align-items:center;gap:10px;padding:34px 16px;text-decoration:none;color:var(--texto);text-align:center}
+.video-social .play{width:70px;height:70px;border-radius:50%;background:var(--dourado);color:#2a1500;font-size:1.8rem;display:flex;align-items:center;justify-content:center;padding-left:5px}
+.video-social .tit{padding:10px 12px;font-size:.92rem;font-weight:700}
+.video-social .rede{color:var(--dourado2);font-size:.82rem;text-transform:uppercase;letter-spacing:1px}
+.video-social .capa{position:relative;cursor:pointer;background:#000}
+.video-social .capa img{width:100%;aspect-ratio:9/12;object-fit:cover;display:block}
+.video-social .capa .play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);box-shadow:0 4px 24px rgba(0,0,0,.55)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a href="/"><div class="logo-anel"><img src="/logo.png" alt="Radiooliveira2015"></div></a>
+  <h1>RADIO<span class="ouro">OLIVEIRA</span>2015</h1>
+  <nav class="chips"><a href="/">🏠 Início</a><a href="/videos">🎬 Vídeos</a><a href="/tiktok-kwai" class=ativo>📱 TikTok e Kwai</a><a href="/fotos">📸 Álbum de fotos</a></nav>
+</header>
+<h2 class="titulo">📱 TikTok e Kwai</h2><div class="videos-sociais" id="videosSociais"><p class="vazio">Carregando…</p></div>
+<footer><div id="visitas"></div><p style="margin-top:6px">© <span id="ano"></span> Radiooliveira2015 — A melhor web rádio do Brasil</p></footer>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('ano').textContent=new Date().getFullYear();
+fetch('/api/site').then(r=>r.json()).then(j=>{$('visitas').textContent='Visitas: '+j.visitas.toLocaleString('pt-BR')+' | Online: '+j.online;
+const lista=j.videosSociais||[];
+$('videosSociais').innerHTML=lista.map(v=>{
+  const m=String(v.link).match(/tiktok\.com\/(?:@[^/]+\/video\/|v\/)(\d+)/);
+  const embedId=v.embedId||(m?m[1]:'');
+  const rede=/tiktok/i.test(v.link)?'TikTok':'Kwai';
+  if(v.capa)return `<div class="video-social"><div class="capa" data-embed="${esc(embedId)}" data-link="${esc(v.link)}"><img src="${esc(v.capa)}" alt="${esc(v.titulo)}" loading="lazy"><span class="play">▶</span></div><div class="tit"><span class="rede">${rede}</span><br>${esc(v.titulo)}</div></div>`;
+  if(embedId)return `<div class="video-social"><iframe src="https://www.tiktok.com/embed/v2/${esc(embedId)}" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe><div class="tit"><span class="rede">${rede}</span><br>${esc(v.titulo)}</div></div>`;
+  return `<div class="video-social"><a class="abrir" href="${esc(v.link)}" target="_blank" rel="noopener"><span class="play">▶</span><span class="rede">${rede}</span><b>${esc(v.titulo)}</b><span>Toque para assistir</span></a></div>`;
+}).join('')||'<p class="vazio">Nenhum vídeo ainda.</p>';
+document.querySelectorAll('.video-social .capa').forEach(el=>el.onclick=()=>{
+  if(el.dataset.embed){el.outerHTML=`<iframe src="https://www.tiktok.com/embed/v2/${el.dataset.embed}?autoplay=1" allow="autoplay; encrypted-media" allowfullscreen style="width:100%;height:560px;border:0;display:block;background:#000"></iframe>`;}
+  else window.open(el.dataset.link,'_blank','noopener');
+});
+}).catch(()=>{});
+</script>
+</body>
+</html>

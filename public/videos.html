@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vídeos — Radiooliveira2015</title>
+<link rel="icon" href="/logo.png">
+<style>
+:root{--dourado:#ffc21c;--dourado2:#ffd75e;--texto:#fff;--suave:#c9a8f2;--cartao:rgba(255,255,255,.06);--borda:rgba(255,194,28,.35)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#5b16a8 0%,#3b0a6d 32%,#24054a 62%,#1a0533 100%);color:var(--texto);min-height:100vh}
+a{color:var(--dourado2)}
+.wrap{max-width:980px;margin:0 auto;padding:0 14px 60px}
+header{text-align:center;padding:28px 10px 4px}
+.logo-anel{width:96px;height:96px;margin:0 auto;border-radius:50%;border:4px solid var(--dourado);box-shadow:0 0 28px rgba(255,194,28,.5);overflow:hidden;background:#2a0a4a}
+.logo-anel img{width:100%;height:100%;object-fit:cover;display:block}
+header h1{font-size:clamp(1.5rem,6vw,2.4rem);font-weight:900;text-transform:uppercase;margin-top:10px}
+header h1 .ouro{color:var(--dourado)}
+.chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:18px 0 8px}
+.chips a{background:rgba(16,2,36,.65);border:1px solid rgba(255,255,255,.14);color:var(--texto);padding:12px 20px;border-radius:40px;text-decoration:none;font-weight:700}
+.chips a.ativo{background:var(--dourado);color:#2a1500}
+h2.titulo{font-size:1.4rem;text-transform:uppercase;letter-spacing:1px;color:var(--dourado2);border-left:5px solid var(--dourado);padding-left:10px;margin:26px 0 16px}
+footer{text-align:center;color:var(--suave);padding:30px 10px 10px;font-size:.92rem}
+.vazio{color:var(--suave);text-align:center;padding:30px 0}
+
+.videos{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:640px){.videos{grid-template-columns:1fr}}
+.video{border-radius:14px;overflow:hidden;background:#000;border:1px solid rgba(255,255,255,.12);cursor:pointer}
+.video img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover}
+.video .tit{padding:10px 12px;font-size:.92rem;background:var(--cartao)}
+.video iframe{width:100%;aspect-ratio:16/9;border:0;display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a href="/"><div class="logo-anel"><img src="/logo.png" alt="Radiooliveira2015"></div></a>
+  <h1>RADIO<span class="ouro">OLIVEIRA</span>2015</h1>
+  <nav class="chips"><a href="/">🏠 Início</a><a href="/videos" class=ativo>🎬 Vídeos</a><a href="/tiktok-kwai">📱 TikTok e Kwai</a><a href="/fotos">📸 Álbum de fotos</a></nav>
+</header>
+<h2 class="titulo">🎬 Vídeos</h2><div class="videos" id="videos"><p class="vazio">Carregando…</p></div>
+<footer><div id="visitas"></div><p style="margin-top:6px">© <span id="ano"></span> Radiooliveira2015 — A melhor web rádio do Brasil</p></footer>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('ano').textContent=new Date().getFullYear();
+fetch('/api/site').then(r=>r.json()).then(j=>{$('visitas').textContent='Visitas: '+j.visitas.toLocaleString('pt-BR')+' | Online: '+j.online;
+$('videos').innerHTML=j.videos.map(v=>`<div class="video" data-id="${esc(v.id)}"><img src="https://img.youtube.com/vi/${esc(v.id)}/hqdefault.jpg" alt="${esc(v.titulo)}" loading="lazy"><div class="tit">▶ ${esc(v.titulo)}</div></div>`).join('')||'<p class="vazio">Nenhum vídeo ainda.</p>';
+document.querySelectorAll('.video').forEach(el=>el.onclick=()=>{el.innerHTML=`<iframe src="https://www.youtube.com/embed/${el.dataset.id}?autoplay=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;});
+}).catch(()=>{});
+</script>
+</body>
+</html>

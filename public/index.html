@@ -162,19 +162,16 @@ footer a{color:var(--suave);font-size:.85rem}
   <nav class="chips">
     <a href="#top10-secao">Top 10</a>
     <a href="#noticias-secao">Notícias</a>
-    <a href="#videos-secao">Vídeos</a>
+    <a href="/videos">🎬 Vídeos</a>
     <a href="#pedido-secao">Peça sua música</a>
     <a href="#enquete-secao">Enquete</a>
     <a href="#recados-secao">Recados</a>
     <a href="#anunciantes-secao" id="chipAnunciantes" hidden>Anunciantes</a>
     <a href="#ouvintes-secao" id="chipOuvintes" hidden>Ouvintes</a>
-    <a href="#sociais-secao" id="chipSociais" hidden>TikTok e Kwai</a>
+    <a href="/tiktok-kwai">📱 TikTok e Kwai</a>
+    <a href="/fotos">📸 Álbum de fotos</a>
   </nav>
 
-  <div class="slides" id="slides" aria-label="Fotos da rádio">
-    <button class="ant" id="fotoAnt" aria-label="Foto anterior">‹</button>
-    <button class="prox" id="fotoProx" aria-label="Próxima foto">›</button>
-    <div class="contador" id="fotoContador">1/22</div>
   </div>
 
   <div class="grade">
@@ -205,15 +202,7 @@ footer a{color:var(--suave);font-size:.85rem}
     <div id="noticias"><p style="color:var(--suave)">Nenhuma notícia ainda. Fique ligado!</p></div>
   </section>
 
-  <section id="videos-secao">
-    <h2>🎬 Últimos vídeos</h2>
-    <div class="videos" id="videos"></div>
-  </section>
 
-  <section id="sociais-secao" hidden>
-    <h2>📱 TikTok e Kwai</h2>
-    <div class="videos-sociais" id="videosSociais"></div>
-  </section>
 
   <section id="pedido-secao">
     <h2>🎵 Peça sua música</h2>
@@ -280,47 +269,11 @@ footer a{color:var(--suave);font-size:.85rem}
 </div>
 
 <audio id="audio" preload="none"></audio>
-<div class="amplia" id="amplia" role="dialog" aria-label="Foto ampliada">
-  <img id="ampliaImg" alt="Foto da Radiooliveira2015 ampliada">
-  <button class="fechar" id="ampliaFechar" aria-label="Fechar foto">✕</button>
-  <button class="ant" id="ampliaAnt" aria-label="Foto anterior">‹</button>
-  <button class="prox" id="ampliaProx" aria-label="Próxima foto">›</button>
-  <div class="contador" id="ampliaContador">1/22</div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 $('ano').textContent=new Date().getFullYear();
-
-// ---- fotos passando sozinhas ----
-const TOTAL_FOTOS=22;let fotoAtual=0,fotoTimer=null;
-const slides=$('slides');
-for(let i=1;i<=TOTAL_FOTOS;i++){const img=document.createElement('img');img.src='/fotos/foto-'+String(i).padStart(2,'0')+'.jpg';img.alt='Foto da Radiooliveira2015';img.loading=i<=2?'eager':'lazy';if(i===1)img.className='ativa';slides.appendChild(img);}
-const imgs=slides.querySelectorAll('img');
-function mostraFoto(n){fotoAtual=(n+TOTAL_FOTOS)%TOTAL_FOTOS;imgs.forEach((im,i)=>im.classList.toggle('ativa',i===fotoAtual));$('fotoContador').textContent=(fotoAtual+1)+'/'+TOTAL_FOTOS;}
-function giraFotos(){clearInterval(fotoTimer);fotoTimer=setInterval(()=>mostraFoto(fotoAtual+1),5000);}
-$('fotoAnt').onclick=()=>{mostraFoto(fotoAtual-1);giraFotos();
-};
-$('fotoProx').onclick=()=>{mostraFoto(fotoAtual+1);giraFotos();};
-let toqueX=null;
-slides.addEventListener('touchstart',e=>toqueX=e.touches[0].clientX,{passive:true});
-slides.addEventListener('touchend',e=>{if(toqueX===null)return;const dx=e.changedTouches[0].clientX-toqueX;if(Math.abs(dx)>40){mostraFoto(fotoAtual+(dx<0?1:-1));giraFotos();}toqueX=null;},{passive:true});
-
-// ---- clicar na foto amplia ----
-const amplia=$('amplia');
-function pintaAmplia(){$('ampliaImg').src=imgs[fotoAtual].src;$('ampliaContador').textContent=(fotoAtual+1)+'/'+TOTAL_FOTOS;}
-function abreAmplia(){pintaAmplia();amplia.classList.add('aberta');clearInterval(fotoTimer);document.body.style.overflow='hidden';}
-function fechaAmplia(){amplia.classList.remove('aberta');document.body.style.overflow='';giraFotos();}
-slides.addEventListener('click',e=>{if(e.target.closest('button'))return;abreAmplia();});
-$('ampliaFechar').onclick=fechaAmplia;
-$('ampliaAnt').onclick=()=>{mostraFoto(fotoAtual-1);pintaAmplia();};
-$('ampliaProx').onclick=()=>{mostraFoto(fotoAtual+1);pintaAmplia();};
-amplia.addEventListener('click',e=>{if(e.target===amplia)fechaAmplia();});
-document.addEventListener('keydown',e=>{if(!amplia.classList.contains('aberta'))return;if(e.key==='Escape')fechaAmplia();if(e.key==='ArrowLeft')$('ampliaAnt').click();if(e.key==='ArrowRight')$('ampliaProx').click();});
-let ampliaX=null;
-amplia.addEventListener('touchstart',e=>ampliaX=e.touches[0].clientX,{passive:true});
-amplia.addEventListener('touchend',e=>{if(ampliaX===null)return;const dx=e.changedTouches[0].clientX-ampliaX;if(Math.abs(dx)>40){mostraFoto(fotoAtual+(dx<0?1:-1));pintaAmplia();}ampliaX=null;},{passive:true});
-giraFotos();
 
 // ---- player ao vivo ----
 const audio=$('audio');let streamUrl='https://stm9.xcast.com.br:9880/stream',tocando=false;
@@ -390,23 +343,6 @@ function pintaEnquete(enq,mostrar){
     votar(opcaoEscolhida);
   };
 }
-function pintaVideosSociais(lista){
-  const secao=$('sociais-secao'),chip=$('chipSociais');
-  if(!lista.length){secao.hidden=true;chip.hidden=true;return;}
-  secao.hidden=false;chip.hidden=false;
-  $('videosSociais').innerHTML=lista.map(v=>{
-    const m=String(v.link).match(/tiktok\.com\/(?:@[^/]+\/video\/|v\/)(\d+)/);
-    const embedId=v.embedId||(m?m[1]:'');
-    const rede=/tiktok/i.test(v.link)?'TikTok':'Kwai';
-    if(v.capa)return `<div class="video-social"><div class="capa" data-embed="${esc(embedId)}" data-link="${esc(v.link)}"><img src="${esc(v.capa)}" alt="${esc(v.titulo)}" loading="lazy"><span class="play">▶</span></div><div class="tit"><span class="rede">${rede}</span><br>${esc(v.titulo)}</div></div>`;
-    if(embedId)return `<div class="video-social"><iframe src="https://www.tiktok.com/embed/v2/${esc(embedId)}" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe><div class="tit"><span class="rede">${rede}</span><br>${esc(v.titulo)}</div></div>`;
-    return `<div class="video-social"><a class="abrir" href="${esc(v.link)}" target="_blank" rel="noopener"><span class="play">▶</span><span class="rede">${rede}</span><b>${esc(v.titulo)}</b><span>Toque para assistir</span></a></div>`;
-  }).join('');
-  document.querySelectorAll('.video-social .capa').forEach(el=>el.onclick=()=>{
-    if(el.dataset.embed){el.outerHTML=`<iframe src="https://www.tiktok.com/embed/v2/${el.dataset.embed}?autoplay=1" allow="autoplay; encrypted-media" allowfullscreen style="width:100%;height:560px;border:0;display:block;background:#000"></iframe>`;}
-    else window.open(el.dataset.link,'_blank','noopener');
-  });
-}
 async function carregaSite(){
   try{
     const j=await(await fetch('/api/site')).json();
@@ -416,15 +352,12 @@ async function carregaSite(){
     $('locutor').textContent=j.config.locutor;$('locutorEstilo').textContent=j.config.locutorEstilo;
     $('locutorHorario').textContent=j.config.locutorHorario;$('ouvinteMes').textContent=j.config.ouvinteMes;
     $('top10').innerHTML=j.top10.map((m,i)=>`<li><span class="num">${i+1}</span><span><b>${esc(m.titulo)}</b><br><span class="art">${esc(m.artista)}</span></span></li>`).join('');
-    $('videos').innerHTML=j.videos.map(v=>`<div class="video" data-id="${esc(v.id)}"><img src="https://img.youtube.com/vi/${esc(v.id)}/hqdefault.jpg" alt="${esc(v.titulo)}" loading="lazy"><div class="tit">▶ ${esc(v.titulo)}</div></div>`).join('')||'<p>Nenhum vídeo ainda.</p>';
-    document.querySelectorAll('.video').forEach(el=>el.onclick=()=>{el.innerHTML=`<iframe src="https://www.youtube.com/embed/${el.dataset.id}?autoplay=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;});
     if(j.noticias.length){
       $('noticias').innerHTML=j.noticias.map(n=>`<div class="noticia"><h3>${esc(n.titulo)}</h3><div class="data">${new Date(n.quando).toLocaleDateString('pt-BR')}</div><p>${esc(n.texto)}</p></div>`).join('');}
     pintaEnquete(j.enquete);
     pintaRecados(j.recados);
     pintaAnunciantes(j.anunciantes||[]);
     pintaOuvintes(j.ouvintes||[]);
-    pintaVideosSociais(j.videosSociais||[]);
     $('visitas').textContent='Visitas: '+j.visitas.toLocaleString('pt-BR')+' | Online: '+j.online;
   }catch{}
 }

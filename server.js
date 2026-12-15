@@ -6,6 +6,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+let FFMPEG = 'ffmpeg';
+try { FFMPEG = require('ffmpeg-static') || 'ffmpeg'; } catch {}
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -402,7 +404,7 @@ const servidor = http.createServer(async (req, res) => {
     if (req.method === 'GET' && p === '/radio.mp3') {
       // O stream da XCast é AAC, que alguns celulares não tocam direto.
       // Aqui ele é convertido para MP3 na hora, que toca em qualquer lugar.
-      const ff = spawn('ffmpeg', ['-nostdin', '-loglevel', 'error',
+      const ff = spawn(FFMPEG, ['-nostdin', '-loglevel', 'error',
         '-i', STREAM_URL, '-vn', '-c:a', 'libmp3lame', '-b:a', '96k',
         '-flush_packets', '1', '-f', 'mp3', 'pipe:1']);
       let cabecalho = false;

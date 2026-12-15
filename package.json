@@ -1,1 +1,16 @@
-{"description":"Site da web rádio Radiooliveira2015 (player XCast, fotos, pedidos, enquete, recados e Área do Alex)","engines":{"node":">=18"},"main":"server.js","name":"radiooliveira2015-site","private":true,"scripts":{"start":"node server.js"},"version":"1.0.0"}
+{
+  "description": "Site da web rádio Radiooliveira2015 (player XCast, fotos, pedidos, enquete, recados e Área do Alex)",
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "server.js",
+  "name": "radiooliveira2015-site",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "version": "1.0.0",
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0"
+  }
+}

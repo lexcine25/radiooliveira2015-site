@@ -333,7 +333,7 @@ amplia.addEventListener('touchstart',e=>ampX=e.touches[0].clientX,{passive:true}
 amplia.addEventListener('touchend',e=>{if(ampX===null)return;const dx=e.changedTouches[0].clientX-ampX;if(Math.abs(dx)>40){ampliaAtual=(ampliaAtual+(dx<0?1:-1)+TOTAL_FOTOS)%TOTAL_FOTOS;pintaAmplia();}ampX=null;},{passive:true});
 
 // ---- player ao vivo ----
-const audio=$('audio');let streamUrl='https://stm9.xcast.com.br:9880/stream',tocando=false;
+const audio=$('audio');let streamUrl='https://stm9.xcast.com.br:9880/stream',tocando=false,querTocar=true;
 function pintaVolume(){$('volume').style.setProperty('--vol',$('volume').value+'%');}
 pintaVolume();
 function atualizaBotoes(){
@@ -343,12 +343,22 @@ function atualizaBotoes(){
   $('estadoPlayer').textContent=tocando?'Você está ouvindo a Radiooliveira2015 🎶':'Toque no play e ouça onde estiver';
 }
 function alternaPlay(){
-  if(tocando){audio.pause();audio.removeAttribute('src');audio.load();tocando=false;atualizaBotoes();}
-  else{audio.src=streamUrl+'?t='+Date.now();audio.volume=$('volume').value/100;$('estadoPlayer').textContent='Conectando…';audio.play().then(()=>{tocando=true;atualizaBotoes();}).catch(()=>{$('estadoPlayer').textContent='Não consegui conectar. Tente de novo.';});}
+  if(tocando){querTocar=false;audio.pause();audio.removeAttribute('src');audio.load();tocando=false;atualizaBotoes();}
+  else{audio.src=streamUrl+'?t='+Date.now();audio.volume=$('volume').value/100;$('estadoPlayer').textContent='Conectando…';audio.play().then(()=>{tocando=true;atualizaBotoes();}).catch(()=>{$('estadoPlayer').textContent='Toque em qualquer lugar da tela para ouvir ▶';});}
 }
 $('btnPlay').onclick=alternaPlay;$('btnPlayBarra').onclick=alternaPlay;
 $('volume').oninput=e=>{audio.volume=e.target.value/100;pintaVolume();};
 audio.addEventListener('error',()=>{if(tocando){tocando=false;atualizaBotoes();$('estadoPlayer').textContent='A conexão caiu. Toque no play de novo.';}});
+
+// Toca sozinho ao entrar (no aplicativo quem liga é o app). Se o navegador
+// bloquear o som automático, o primeiro toque em qualquer lugar liga.
+// Se a pessoa pausar, não liga de novo sozinho.
+if(!window.RadioApp){
+  setTimeout(()=>{if(querTocar&&!tocando)alternaPlay();},600);
+  document.addEventListener('pointerdown',e=>{
+    if(querTocar&&!tocando&&!e.target.closest('#btnPlay,#btnPlayBarra'))alternaPlay();
+  });
+}
 
 async function atualizaAgora(){
   try{const j=await(await fetch('/api/agora')).json();

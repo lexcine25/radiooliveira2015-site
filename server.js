@@ -431,6 +431,17 @@ const servidor = http.createServer(async (req, res) => {
       ff.on('close', (codigo) => responde(res, 200, { ok: codigo === 0, ffmpeg: String(FFMPEG), versao: saida.split('\n')[0] || '', erro: erro.slice(0, 300) }));
       return;
     }
+    if (req.method === 'GET' && p === '/api/diag-conversao') {
+      const ff = spawn(FFMPEG, ['-nostdin', '-i', STREAM_URL, '-t', '2', '-vn',
+        '-c:a', 'libmp3lame', '-b:a', '96k', '-f', 'mp3', 'pipe:1']);
+      let bytes = 0, erro = '';
+      ff.stdout.on('data', (d) => { bytes += d.length; });
+      ff.stderr.on('data', (d) => { erro += d; });
+      ff.on('error', (e) => responde(res, 200, { ok: false, erro: String(e && e.message || e) }));
+      ff.on('close', (codigo) => responde(res, 200, { ok: bytes > 0, codigo, bytes, erro: erro.slice(-800) }));
+      setTimeout(() => { try { ff.kill('SIGKILL'); } catch {} }, 20000);
+      return;
+    }
     if (req.method === 'GET' && p === '/api/site') { buscaFutebol(); return responde(res, 200, estadoPublico()); }
     if (req.method === 'GET' && p === '/api/top10-video') {
       const i = parseInt(url.searchParams.get('i') || '-1', 10);

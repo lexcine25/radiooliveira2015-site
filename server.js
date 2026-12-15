@@ -405,7 +405,7 @@ const servidor = http.createServer(async (req, res) => {
       // O stream da XCast é AAC, que alguns celulares não tocam direto.
       // Aqui ele é convertido para MP3 na hora, que toca em qualquer lugar.
       const ff = spawn(FFMPEG, ['-nostdin', '-loglevel', 'error',
-        '-i', STREAM_URL, '-vn', '-c:a', 'libmp3lame', '-b:a', '96k',
+        '-user_agent', 'Radiooliveira2015', '-rw_timeout', '15000000', '-i', STREAM_URL.replace('https://', 'http://'), '-vn', '-c:a', 'libmp3lame', '-b:a', '96k',
         '-flush_packets', '1', '-f', 'mp3', 'pipe:1']);
       let cabecalho = false;
       ff.stdout.on('data', (d) => {
@@ -432,7 +432,7 @@ const servidor = http.createServer(async (req, res) => {
       return;
     }
     if (req.method === 'GET' && p === '/api/diag-conversao') {
-      const ff = spawn(FFMPEG, ['-nostdin', '-i', STREAM_URL, '-t', '2', '-vn',
+      const ff = spawn(FFMPEG, ['-nostdin', '-user_agent', 'Radiooliveira2015', '-rw_timeout', '15000000', '-i', STREAM_URL.replace('https://', 'http://'), '-t', '2', '-vn',
         '-c:a', 'libmp3lame', '-b:a', '96k', '-f', 'mp3', 'pipe:1']);
       let bytes = 0, erro = '';
       ff.stdout.on('data', (d) => { bytes += d.length; });

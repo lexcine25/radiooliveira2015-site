@@ -422,6 +422,15 @@ const servidor = http.createServer(async (req, res) => {
     }
     if (!p.startsWith('/api/') && !p.startsWith('/videos-celular/')) return serveEstatico(req, res, p);
 
+    if (req.method === 'GET' && p === '/api/diag-audio') {
+      const ff = spawn(FFMPEG, ['-version']);
+      let saida = '', erro = '';
+      ff.stdout.on('data', (d) => { saida += d; });
+      ff.stderr.on('data', (d) => { erro += d; });
+      ff.on('error', (e) => responde(res, 200, { ok: false, ffmpeg: String(FFMPEG), erro: String(e && e.message || e) }));
+      ff.on('close', (codigo) => responde(res, 200, { ok: codigo === 0, ffmpeg: String(FFMPEG), versao: saida.split('\n')[0] || '', erro: erro.slice(0, 300) }));
+      return;
+    }
     if (req.method === 'GET' && p === '/api/site') { buscaFutebol(); return responde(res, 200, estadoPublico()); }
     if (req.method === 'GET' && p === '/api/top10-video') {
       const i = parseInt(url.searchParams.get('i') || '-1', 10);

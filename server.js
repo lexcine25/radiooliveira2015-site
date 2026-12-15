@@ -279,6 +279,7 @@ function serveEstatico(req, res, urlPath) {
   if (rel === '/videos' || rel === '/videos/') rel = '/videos.html';
   if (rel === '/tiktok-kwai' || rel === '/tiktok-kwai/') rel = '/tiktok-kwai.html';
   if (rel === '/fotos' || rel === '/fotos/') rel = '/fotos.html';
+  if (rel === '/privacidade' || rel === '/privacidade/') rel = '/privacidade.html';
   const arquivo = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!arquivo.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end('Proibido'); }
   fs.readFile(arquivo, (err, dados) => {

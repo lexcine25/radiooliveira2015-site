@@ -343,11 +343,17 @@ function atualizaBotoes(){
   $('estadoPlayer').textContent=tocando?'Você está ouvindo a Radiooliveira2015 🎶':'Toque no play e ouça onde estiver';
 }
 function alternaPlay(){
+  if(window.RadioApp){ // dentro do aplicativo: quem toca é o app, sem conflito
+    if(RadioApp.isPlaying()){RadioApp.pause();tocando=false;}
+    else{RadioApp.play();tocando=true;$('estadoPlayer').textContent='Conectando…';}
+    atualizaBotosSeguro();return;
+  }
   if(tocando){audio.pause();audio.removeAttribute('src');audio.load();tocando=false;atualizaBotoes();}
   else{audio.src=streamUrl+'?t='+Date.now();audio.volume=$('volume').value/100;$('estadoPlayer').textContent='Conectando…';audio.play().then(()=>{tocando=true;atualizaBotoes();}).catch(()=>{$('estadoPlayer').textContent='Não consegui conectar. Tente de novo.';});}
 }
+function atualizaBotosSeguro(){try{atualizaBotoes();}catch(e){}}
 $('btnPlay').onclick=alternaPlay;$('btnPlayBarra').onclick=alternaPlay;
-$('volume').oninput=e=>{audio.volume=e.target.value/100;pintaVolume();};
+$('volume').oninput=e=>{if(window.RadioApp&&RadioApp.isPlaying())RadioApp.setVolume(e.target.value/100);audio.volume=e.target.value/100;pintaVolume();};
 audio.addEventListener('error',()=>{if(tocando){tocando=false;atualizaBotoes();$('estadoPlayer').textContent='A conexão caiu. Toque no play de novo.';}});
 
 

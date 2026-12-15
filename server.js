@@ -5,6 +5,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { spawn } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -398,6 +399,25 @@ const servidor = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
   try {
+    if (req.method === 'GET' && p === '/radio.mp3') {
+      // O stream da XCast é AAC, que alguns celulares não tocam direto.
+      // Aqui ele é convertido para MP3 na hora, que toca em qualquer lugar.
+      const ff = spawn('ffmpeg', ['-nostdin', '-loglevel', 'error',
+        '-i', STREAM_URL, '-vn', '-c:a', 'libmp3lame', '-b:a', '96k',
+        '-flush_packets', '1', '-f', 'mp3', 'pipe:1']);
+      let cabecalho = false;
+      ff.stdout.on('data', (d) => {
+        if (!cabecalho) {
+          cabecalho = true;
+          res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' });
+        }
+        res.write(d);
+      });
+      ff.on('error', () => { if (!cabecalho) { res.writeHead(502); res.end(); } });
+      ff.on('close', () => { try { res.end(); } catch {} });
+      req.on('close', () => { try { ff.kill('SIGKILL'); } catch {} });
+      return;
+    }
     if (!p.startsWith('/api/') && !p.startsWith('/videos-celular/')) return serveEstatico(req, res, p);
 
     if (req.method === 'GET' && p === '/api/site') { buscaFutebol(); return responde(res, 200, estadoPublico()); }

@@ -422,26 +422,6 @@ const servidor = http.createServer(async (req, res) => {
     }
     if (!p.startsWith('/api/') && !p.startsWith('/videos-celular/')) return serveEstatico(req, res, p);
 
-    if (req.method === 'GET' && p === '/api/diag-audio') {
-      const ff = spawn(FFMPEG, ['-version']);
-      let saida = '', erro = '';
-      ff.stdout.on('data', (d) => { saida += d; });
-      ff.stderr.on('data', (d) => { erro += d; });
-      ff.on('error', (e) => responde(res, 200, { ok: false, ffmpeg: String(FFMPEG), erro: String(e && e.message || e) }));
-      ff.on('close', (codigo) => responde(res, 200, { ok: codigo === 0, ffmpeg: String(FFMPEG), versao: saida.split('\n')[0] || '', erro: erro.slice(0, 300) }));
-      return;
-    }
-    if (req.method === 'GET' && p === '/api/diag-conversao') {
-      const ff = spawn(FFMPEG, ['-nostdin', '-user_agent', 'Radiooliveira2015', '-rw_timeout', '15000000', '-i', STREAM_URL.replace('https://', 'http://'), '-t', '2', '-vn',
-        '-c:a', 'libmp3lame', '-b:a', '96k', '-f', 'mp3', 'pipe:1']);
-      let bytes = 0, erro = '';
-      ff.stdout.on('data', (d) => { bytes += d.length; });
-      ff.stderr.on('data', (d) => { erro += d; });
-      ff.on('error', (e) => responde(res, 200, { ok: false, erro: String(e && e.message || e) }));
-      ff.on('close', (codigo) => responde(res, 200, { ok: bytes > 0, codigo, bytes, erro: erro.slice(-800) }));
-      setTimeout(() => { try { ff.kill('SIGKILL'); } catch {} }, 20000);
-      return;
-    }
     if (req.method === 'GET' && p === '/api/site') { buscaFutebol(); return responde(res, 200, estadoPublico()); }
     if (req.method === 'GET' && p === '/api/top10-video') {
       const i = parseInt(url.searchParams.get('i') || '-1', 10);

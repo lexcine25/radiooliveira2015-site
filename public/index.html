@@ -353,7 +353,10 @@ audio.addEventListener('error',()=>{if(tocando){tocando=false;atualizaBotoes();$
 // Toca sozinho ao entrar (no aplicativo quem liga é o app). Se o navegador
 // bloquear o som automático, o primeiro toque em qualquer lugar liga.
 // Se a pessoa pausar, não liga de novo sozinho.
-if(!window.RadioApp){
+if(window.RadioApp){
+  // Dentro do aplicativo: liga pelo player do app (toca com tela apagada).
+  setTimeout(()=>{try{if(!RadioApp.isPlaying())RadioApp.play();tocando=true;atualizaBotoes();}catch(e){}},800);
+}else{
   setTimeout(()=>{if(querTocar&&!tocando)alternaPlay();},600);
   document.addEventListener('pointerdown',e=>{
     if(querTocar&&!tocando&&!e.target.closest('#btnPlay,#btnPlayBarra'))alternaPlay();

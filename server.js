@@ -8,6 +8,8 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 let FFMPEG = 'ffmpeg';
 try { FFMPEG = require('ffmpeg-static') || 'ffmpeg'; } catch {}
+// Painel RO2015 STREAMING em /painel (separado, sem link público, só o Alex)
+const painel = require('./painel');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -401,6 +403,7 @@ const servidor = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
   try {
+    if (p === '/painel' || p.startsWith('/painel/')) return await painel.tratar(req, res, url);
     if (req.method === 'GET' && p === '/radio.mp3') {
       // O stream da XCast é AAC, que alguns celulares não tocam direto.
       // Aqui ele é convertido para MP3 na hora, que toca em qualquer lugar.

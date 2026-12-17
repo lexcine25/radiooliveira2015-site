@@ -843,6 +843,10 @@ async function passoVigia() {
     vigia.contadas++;
     const frequencia = Math.min(100, Math.max(1, Number(cfg.frequencia) || 5));
     if (vigia.contadas < frequencia) return;
+    /* Não embola com a vinheta: se a próxima já é vinheta, espera a
+       música seguinte para falar a hora (pedido do Alex em 17/12/2026). */
+    const proxima = d && d.playing_next;
+    if (proxima && ehJingle(proxima)) return;
     vigia.contadas = 0;
     try {
       const alvo = await dispararHoraMinutos(np);

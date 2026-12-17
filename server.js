@@ -403,7 +403,31 @@ const servidor = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
   try {
+    // Pedidos e recados do site dentro do painel RO2015 (sessão do painel)
+    if (p.startsWith('/painel/api/pedidos-recados') || p.startsWith('/painel/api/pedido-') || p.startsWith('/painel/api/recado-')) {
+      if (!painel.sessaoValida(req)) return responde(res, 401, { erro: 'Entre no painel para usar esta função.' });
+      if (req.method === 'GET' && p === '/painel/api/pedidos-recados') {
+        return responde(res, 200, { pedidos: db.pedidos, recados: db.recados });
+      }
+      const corpoPainel = req.method === 'POST' ? await leCorpo(req) : {};
+      if (p === '/painel/api/pedido-tocado') {
+        const ped = db.pedidos.find((x) => x.id === corpoPainel.id);
+        if (ped) { ped.tocado = !ped.tocado; salvar(); }
+        return responde(res, 200, { ok: true, pedidos: db.pedidos });
+      }
+      if (p === '/painel/api/pedido-apagar') {
+        db.pedidos = db.pedidos.filter((x) => x.id !== corpoPainel.id); salvar();
+        return responde(res, 200, { ok: true, pedidos: db.pedidos });
+      }
+      if (p === '/painel/api/recado-apagar') {
+        db.recados = db.recados.filter((x) => x.id !== corpoPainel.id); salvar();
+        return responde(res, 200, { ok: true, recados: db.recados });
+      }
+      return responde(res, 404, { erro: 'Rota não encontrada.' });
+    }
     if (p === '/painel' || p.startsWith('/painel/')) return await painel.tratar(req, res, url);
+    // Página pública do app (link de instalação + QR), editada no painel
+    if (p === '/app' || p.startsWith('/app/')) return await painel.tratarApp(req, res, url);
     if (req.method === 'GET' && p === '/radio.mp3') {
       // O stream da XCast é AAC, que alguns celulares não tocam direto.
       // Aqui ele é convertido para MP3 na hora, que toca em qualquer lugar.

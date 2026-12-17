@@ -4514,8 +4514,10 @@ async function telaHoraCertaPassos(){
       '<div class="card"><h3 style="font-size:19px">Hora certa com minutos</h3>'+
       '<p class="mut" style="line-height:1.6;margin-top:8px">Falando <b>hora e minutos</b> de verdade, na voz escolhida. O painel conta as músicas e dispara a hora certa no minuto certo.</p>'+
       ((d.minutos&&d.minutos.playlistExiste)
-        ? '<div class="kv"><span>Playlist Hora Certa Minutos</span><b>pronta no servidor ✓</b></div>'
-        : '<p class="note" style="margin-top:10px">⏳ Ainda falta um passo no servidor: subir a pasta <b>hora-certa-minutos</b> e criar a playlist <b>Hora Certa Minutos</b>. Me chama que eu te guio — sem ela, não ligo pra não fingir.</p>')+
+        ? '<div class="kv"><span>Playlist Hora Certa Minutos</span><b>pronta no servidor ✓'+((d.minutos.playlistArquivos)?" ("+d.minutos.playlistArquivos+" áudios)":"")+'</b></div>'
+        : '<p class="note" style="margin-top:10px">⏳ Ainda falta instalar: depois de subir a pasta <b>hora-certa-minutos</b> pelo WinSCP, aperte o botão aqui embaixo que eu crio a playlist <b>Hora Certa Minutos</b> e coloco os 1.440 áudios nela — sem você adicionar um a um.</p>')+
+      '<button class="darkbtn" id="hcInstalarHomem1" style="width:100%;margin-top:12px" onclick="instalarHomem1()">⬆ '+((d.minutos&&d.minutos.playlistExiste&&d.minutos.playlistArquivos)?"Conferir/atualizar áudios da voz Homem 1":"Instalar os áudios da voz Homem 1")+'</button>'+
+      '<p class="mut" id="hcInstalarStatus" style="margin-top:8px"></p>'+
       '<div class="row" style="margin-top:12px"><span style="font-weight:700">Falar hora e minutos</span>'+
       '<input type="checkbox" id="hcMinLigado" '+((d.minutos&&d.minutos.ligado)?"checked":"")+' style="width:26px;height:26px"></div>'+
       '<div class="row" style="margin-top:12px"><label for="hcMinFreq" style="font-weight:700">Fala a cada</label>'+
@@ -4549,6 +4551,25 @@ async function testarHoraMinutos(){
   try{ const d=await chamar("/painel/api/hora-certa/minutos/testar",{method:"POST",body:"{}"});
     sucesso(d.mensagem||"Tudo certo! Hora certa na fila.");
   }catch(e){ aviso(e.message); }
+}
+async function instalarHomem1(){
+  const sim=await confirmarJanela("Instalar a voz Homem 1?",
+    "Eu crio a playlist Hora Certa Minutos (se ainda não existir) e coloco nela todos os áudios da pasta hora-certa-minutos que você subiu. Não apaga nada, não mexe na hora certa antiga nem nas vinhetas, e pode apertar de novo sem duplicar. Pode demorar um pouquinho na primeira vez.",
+    "Sim, instalar");
+  if(!sim) return;
+  const btn=$("hcInstalarHomem1"), status=$("hcInstalarStatus");
+  if(btn){ btn.disabled=true; btn.textContent="⏳ Instalando os áudios… não feche esta tela"; }
+  if(status) status.textContent="Colocando os áudios na playlist… na primeira vez pode levar de alguns segundos a poucos minutos.";
+  try{
+    const d=await chamar("/painel/api/hora-certa/instalar-homem1",
+      {method:"POST",body:JSON.stringify({confirmar:true})});
+    if(d.falhas) aviso(d.mensagem); else sucesso(d.mensagem||"Tudo certo! Voz Homem 1 instalada.");
+    telaHoraCertaPassos();
+  }catch(e){
+    aviso(e.message);
+    if(status) status.textContent="⚠️ "+e.message;
+    if(btn){ btn.disabled=false; btn.textContent="⬆ Instalar os áudios da voz Homem 1"; }
+  }
 }
 async function ativarHoraCertaPassos(){
   try{ const d=await chamar("/painel/api/hora-certa",{method:"POST",body:JSON.stringify({

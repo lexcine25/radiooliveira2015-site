@@ -943,6 +943,8 @@ body.escuro .chave-nova{background:#1d2752}
       <input type="checkbox" id="vinLigada" checked style="width:26px;height:26px">
     </div>
     <button class="darkbtn" style="width:100%" id="btnSalvarVin" onclick="salvarVinhetas()">Salvar vinhetas</button>
+    <button class="pillbtn" style="width:100%;justify-content:center;margin-top:10px" id="btnVinHomem1" onclick="trocarVinhetasHomem1()">🎙️ Trocar vinhetas para a voz Homem 1</button>
+    <p class="mut" id="vinHomem1Status" style="margin-top:8px;font-weight:700"></p>
   </div>
   <div class="card plist">
     <h3 style="font-size:20px">Suas playlists</h3>
@@ -2041,6 +2043,18 @@ async function salvarVinhetas(){
     carregarHoraVinhetas(); carregarPlaylists();
   }catch(e){ aviso(e.message); }
   btn.disabled=false; btn.textContent="Salvar vinhetas";
+}
+
+async function trocarVinhetasHomem1(){
+  const btn=$("btnVinHomem1"), status=$("vinHomem1Status");
+  if(btn){ btn.disabled=true; btn.textContent="⏳ Trocando as vinhetas…"; }
+  if(status) status.textContent="⏳ Clicou! Colocando as vinhetas do Homem 1…";
+  try{
+    const d=await chamar("/painel/api/vinhetas/trocar-homem1",{method:"POST",body:JSON.stringify({confirmar:true})});
+    if(status) status.textContent="✅ "+(d.mensagem||"Vinhetas trocadas.");
+    sucesso(d.mensagem||"Vinhetas trocadas para a voz Homem 1.");
+  }catch(e){ if(status) status.textContent="⚠️ "+e.message; aviso(e.message); }
+  if(btn){ btn.disabled=false; btn.textContent="🎙️ Trocar vinhetas para a voz Homem 1"; }
 }
 function montarPlaylists(filtro){
   const q=(filtro||"").toLowerCase();

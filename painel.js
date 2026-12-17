@@ -2,13 +2,15 @@
 /* Painel RO2015 STREAMING — módulo dentro do site (radiooliveira2015.com.br/painel).
    Serve o painel, guarda o login do Alex (hash em DATA_DIR/painel.json,
    separado da Área do Alex) e faz proxy autenticado para a API do
-   AzuraCast. A chave da API NUNCA fica no código nem no navegador: ela
+   servidor da rádio. A chave da API NUNCA fica no código nem no navegador: ela
    vem só da variável de ambiente AZURACAST_API_KEY. O código de
    segurança do primeiro acesso/recuperação vem de PAINEL_CODIGO.
    Sem link público no site: só o Alex entra, igual à Área. */
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const net = require("net");
+const dns = require("dns");
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
 const PAINEL_CODIGO = process.env.PAINEL_CODIGO || "";
@@ -20,6 +22,10 @@ const DB_FILE = path.join(DATA_DIR, "painel.json");
 const APP_FILE = path.join(DATA_DIR, "app.json");
 const LOG_FILE = path.join(DATA_DIR, "painel-log.json");
 const STREAMING_FILE = path.join(DATA_DIR, "streaming.json");
+const SESSOES_FILE = path.join(DATA_DIR, "painel-sessoes.json");
+const API_FILE = path.join(DATA_DIR, "painel-api.json");
+const AVISOS_FILE = path.join(DATA_DIR, "painel-avisos.json");
+const SITE_HOME_FILE = path.join(DATA_DIR, "site-home.json");
 const MAX_UPLOAD = 60 * 1024 * 1024; // 60 MB por música
 const STREAM_URL = AZURA_URL + "/listen/" + SHORT_NAME + "/radio.mp3";
 let cacheBuscaBiblioteca = { quando: 0, itens: [] };
@@ -72,13 +78,52 @@ const APP_PADRAO = {
   logoUrl: "",
   whatsapp: "",
   textoBotao: "Baixar o aplicativo",
+  anuncio: { ligado: false, texto: "", link: "" },
+  menus: [
+    { id: "pedidos", nome: "🎵 Pedir música", link: "/app/widget/pedidos", ordem: 1, mostrar: true },
+    { id: "grade", nome: "🗓 Grade de programação", link: "/app/widget/grade", ordem: 2, mostrar: true },
+    { id: "chat", nome: "💬 Chat com a rádio", link: "/app/widget/chat", ordem: 3, mostrar: true },
+    { id: "site", nome: "🌐 Site da rádio", link: "/", ordem: 4, mostrar: true }
+  ],
+  pushCampanhas: [],
   atualizadoEm: null
 };
+function linkSeguroApp(v) {
+  const t = textoLimpo(v, 500);
+  if (!t) return "";
+  if (/^\/(?!\/)/.test(t)) return t;
+  const u = urlPublicaSegura(t);
+  return u ? u.toString() : null;
+}
+function normalizarMenusApp(lista) {
+  if (!Array.isArray(lista)) return null;
+  const menus = [];
+  for (const m of lista.slice(0, 12)) {
+    if (!m || typeof m !== "object") continue;
+    const nome = textoLimpo(m.nome, 40);
+    const link = linkSeguroApp(m.link);
+    if (!nome || link === null || !link) continue;
+    menus.push({ id: textoLimpo(m.id, 40) || novoId(), nome, link,
+      ordem: Math.min(99, Math.max(0, Number(m.ordem) || 0)), mostrar: m.mostrar !== false });
+  }
+  return menus.sort((a, b) => a.ordem - b.ordem);
+}
+function normalizarAnuncioApp(a) {
+  if (!a || typeof a !== "object") return { ligado: false, texto: "", link: "" };
+  const link = linkSeguroApp(a.link);
+  return { ligado: a.ligado === true, texto: textoLimpo(a.texto, 160), link: link || "" };
+}
 function lerApp() {
   try {
     const lido = JSON.parse(fs.readFileSync(APP_FILE, "utf8"));
     const app = Object.assign({}, APP_PADRAO, lido);
     if (!LAYOUTS_APP.some(l => l.id === app.layout)) app.layout = "classico";
+    app.anuncio = normalizarAnuncioApp(lido.anuncio);
+    const menus = normalizarMenusApp(lido.menus);
+    app.menus = menus && menus.length ? menus
+      : JSON.parse(JSON.stringify(APP_PADRAO.menus));
+    app.pushCampanhas = Array.isArray(lido.pushCampanhas)
+      ? lido.pushCampanhas.filter(x => x && typeof x === "object").slice(0, 50) : [];
     return app;
   } catch { return Object.assign({}, APP_PADRAO); }
 }
@@ -103,7 +148,7 @@ function origemDoPedido(req) {
 
 /* ---------- Geo-Blocking e Proteção ----------
    A regra que o Alex escolhe fica em DATA_DIR/streaming.json. A aplicação
-   real é no perfil da estação do AzuraCast: frontend_config.banned_countries
+   real é no perfil da estação no servidor: frontend_config.banned_countries
    (países bloqueados), banned_ips/banned_user_agents e enable_streamers.
    No modo "só estes países ouvem", banned_countries recebe todos os códigos
    ISO menos os escolhidos. Se a API recusar, salvamos a escolha e avisamos
@@ -121,7 +166,9 @@ const STREAMING_PADRAO = {
   disparos: [],
   spots: [],
   projetos: [],
-  preferencias: { telaInicial: "inicio", mostrarAtalho: true, idioma: "pt-BR", fuso: "America/Sao_Paulo" },
+  preferencias: { telaInicial: "inicio", mostrarAtalho: true, idioma: "pt-BR", fuso: "America/Sao_Paulo",
+    notificacoes: { pedidos: true, recados: true },
+    personalizacao: { tema: "claro", compacto: false } },
   player: { modelo: "classico", cor: "#5b2a86", popup: false, responsivo: true, autoplay: false, redes: true },
   widgets: { cor: "#5b2a86", mostrar: { chat: true, pedidos: true, top: true, historico: true, grade: true, recados: true } },
   reacoes: {},
@@ -142,6 +189,10 @@ function lerStreaming() {
     const dados = Object.assign(base, lido);
     for (const k of ["geo", "protecao", "flood", "sala", "configRadio", "relay", "preferencias", "player", "widgets", "autodj", "opcoesIntervalo", "horaMinutos"])
       dados[k] = Object.assign({}, STREAMING_PADRAO[k], lido[k] || {});
+    dados.preferencias.notificacoes = Object.assign({}, STREAMING_PADRAO.preferencias.notificacoes,
+      (lido.preferencias && lido.preferencias.notificacoes) || {});
+    dados.preferencias.personalizacao = Object.assign({}, STREAMING_PADRAO.preferencias.personalizacao,
+      (lido.preferencias && lido.preferencias.personalizacao) || {});
     dados.horaCertaVoz = Object.assign({}, STREAMING_PADRAO.horaCertaVoz,
       typeof lido.horaCertaVoz === "string" ? { escolhida: lido.horaCertaVoz, aplicada: lido.horaCertaVoz }
         : (lido.horaCertaVoz || {}));
@@ -350,10 +401,93 @@ function conferirSenha(senha, guardado) {
 function novoToken() { return crypto.randomBytes(32).toString("hex"); }
 function hashToken(t) { return crypto.createHash("sha256").update(t).digest("hex"); }
 
+/* ---------- Aparelhos conectados (sessões do painel) ----------
+   A validade continua em db.sessoes (hash do cookie, em painel.json).
+   O registro de aparelhos fica em DATA_DIR/painel-sessoes.json, ligado
+   pelo mesmo hash (o hash nunca sai para a tela; cada sessão tem um id
+   público próprio). Sessão antiga, de antes deste registro, NÃO é
+   expulsa: na primeira vez que ela aparece, ganha registro na hora
+   (migração suave), com primeiro acesso = quando ela foi criada.
+   Encerrar um aparelho apaga a sessão de verdade: o cookie dele passa
+   a receber 401 na próxima chamada. */
+function lerRegistroSessoes() {
+  try {
+    const d = JSON.parse(fs.readFileSync(SESSOES_FILE, "utf8"));
+    if (d && typeof d === "object" && d.sessoes && typeof d.sessoes === "object") return d;
+  } catch {}
+  return { sessoes: {} };
+}
+function salvarRegistroSessoes(reg) {
+  try {
+    const tmp = SESSOES_FILE + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(reg, null, 2));
+    fs.renameSync(tmp, SESSOES_FILE);
+  } catch {}
+}
+function descreverAparelho(ua) {
+  const u = String(ua || "");
+  let aparelho = "Computador";
+  if (/iPhone/i.test(u)) aparelho = "iPhone";
+  else if (/iPad/i.test(u)) aparelho = "iPad";
+  else if (/Android/i.test(u)) aparelho = /Mobile/i.test(u) ? "Celular Android" : "Tablet Android";
+  else if (/Windows/i.test(u)) aparelho = "Computador Windows";
+  else if (/Macintosh|Mac OS/i.test(u)) aparelho = "Computador Mac";
+  else if (/Linux/i.test(u)) aparelho = "Computador Linux";
+  let navegador = "Navegador";
+  if (/Edg\//i.test(u)) navegador = "Edge";
+  else if (/OPR\/|Opera/i.test(u)) navegador = "Opera";
+  else if (/SamsungBrowser/i.test(u)) navegador = "Samsung Internet";
+  else if (/CriOS|Chrome\//i.test(u)) navegador = "Chrome";
+  else if (/FxiOS|Firefox\//i.test(u)) navegador = "Firefox";
+  else if (/Safari\//i.test(u)) navegador = "Safari";
+  return { aparelho, navegador };
+}
+function ipMascarado(req) {
+  let ip = String((req.headers && req.headers["x-forwarded-for"]) || "").split(",")[0].trim()
+    || String((req.socket && req.socket.remoteAddress) || "");
+  ip = ip.replace(/^::ffff:/i, "");
+  const v4 = ip.match(/^(\d+)\.(\d+)\.(\d+)\.\d+$/);
+  if (v4) return v4[1] + "." + v4[2] + "." + v4[3] + ".•••";
+  if (ip.includes(":")) return ip.split(":").slice(0, 3).join(":") + ":•••";
+  return ip ? "•••" : "";
+}
+function registrarSessao(req, hash, criado) {
+  const reg = lerRegistroSessoes();
+  const agora = new Date().toISOString();
+  const atual = reg.sessoes[hash];
+  if (atual) {
+    atual.ultimoAcesso = agora;
+    if (!atual.ip) atual.ip = ipMascarado(req);
+  } else {
+    const d = descreverAparelho(req.headers && req.headers["user-agent"]);
+    reg.sessoes[hash] = {
+      id: crypto.randomBytes(9).toString("hex"),
+      aparelho: d.aparelho, navegador: d.navegador, ip: ipMascarado(req),
+      primeiroAcesso: new Date(criado || Date.now()).toISOString(),
+      ultimoAcesso: agora
+    };
+  }
+  salvarRegistroSessoes(reg);
+  return reg.sessoes[hash];
+}
+function hashDaSessao(req) {
+  const m = String((req.headers && req.headers.cookie) || "").match(/painel_sessao=([a-f0-9]{64})/);
+  return m ? hashToken(m[1]) : null;
+}
+function apagarSessao(hash) {
+  if (!hash) return false;
+  const tinha = !!db.sessoes[hash];
+  delete db.sessoes[hash];
+  salvarDB(db);
+  const reg = lerRegistroSessoes();
+  if (reg.sessoes[hash]) { delete reg.sessoes[hash]; salvarRegistroSessoes(reg); }
+  return tinha;
+}
 function criarSessao(req, res) {
   const token = novoToken();
   db.sessoes[hashToken(token)] = { criado: Date.now() };
   salvarDB(db);
+  registrarSessao(req, hashToken(token), Date.now());
   const https = process.env.NODE_ENV === "production" ||
     String(req.headers["x-forwarded-proto"] || "").includes("https");
   res.setHeader("Set-Cookie",
@@ -361,11 +495,20 @@ function criarSessao(req, res) {
     (https ? "; Secure" : ""));
 }
 function sessaoValida(req) {
-  const cookie = req.headers.cookie || "";
-  const m = cookie.match(/painel_sessao=([a-f0-9]{64})/);
-  if (!m) return false;
-  const s = db.sessoes[hashToken(m[1])];
-  return !!(s && Date.now() - s.criado < 30 * 24 * 3600 * 1000);
+  const hash = hashDaSessao(req);
+  if (!hash) return false;
+  const s = db.sessoes[hash];
+  if (!(s && Date.now() - s.criado < 30 * 24 * 3600 * 1000)) return false;
+  /* Migração suave + último acesso: registra/atualiza no máximo a cada
+     5 minutos para não gravar arquivo a cada chamada. Nunca expulsa
+     sessão antiga só por faltar registro. */
+  try {
+    const reg = lerRegistroSessoes();
+    const atual = reg.sessoes[hash];
+    if (!atual || Date.now() - Date.parse(atual.ultimoAcesso || 0) > 5 * 60 * 1000)
+      registrarSessao(req, hash, s.criado);
+  } catch {}
+  return true;
 }
 
 /* ---------- respostas ---------- */
@@ -392,7 +535,7 @@ async function lerJSON(req) {
   return JSON.parse(buf.toString("utf8"));
 }
 
-/* ---------- proxy AzuraCast ---------- */
+/* ---------- proxy do servidor da rádio ---------- */
 async function azura(metodo, rota, corpo) {
   if (!AZURA_KEY) {
     const e = new Error("A chave de ligação com o servidor ainda não foi colocada. Cole a chave AZURACAST_API_KEY no Railway para ativar esta função.");
@@ -450,7 +593,7 @@ function resumoVozHoraCerta(dados) {
 }
 const RE_HORA_CERTA = /^hora certa (\d{2})h$/i;
 const RE_VINHETAS = /^vinhetas$/i;
-/* Campos editáveis da playlist (formulário/API do AzuraCast). Ao atualizar,
+/* Campos editáveis da playlist (formulário/API do servidor). Ao atualizar,
    buscamos a playlist e devolvemos estes campos como estão, mudando só o
    necessário — assim agendamento, tipo e opções nunca se perdem. */
 const CAMPOS_PLAYLIST = [
@@ -590,6 +733,403 @@ async function passoVigia() {
 }
 setInterval(passoVigia, 20000).unref();
 
+
+/* ---------- Avisos do sino: pedidos e recados novos ----------
+   Os dados são os reais do site (DATA_DIR/db.json, lidos na hora).
+   "Novo" = chegou depois da última vez que o Alex abriu o sino; essa
+   marca fica em DATA_DIR/painel-avisos.json. Pedido já tocado não
+   conta como novo. Nada de número inventado. */
+function lerAvisos() {
+  try {
+    const d = JSON.parse(fs.readFileSync(AVISOS_FILE, "utf8"));
+    return { pedidosVistosAte: Number(d.pedidosVistosAte) || 0,
+      recadosVistosAte: Number(d.recadosVistosAte) || 0 };
+  } catch { return { pedidosVistosAte: 0, recadosVistosAte: 0 }; }
+}
+function salvarAvisos(a) {
+  try {
+    const tmp = AVISOS_FILE + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(a, null, 2));
+    fs.renameSync(tmp, AVISOS_FILE);
+  } catch {}
+}
+function resumoAvisos() {
+  const site = lerSiteDB();
+  const marca = lerAvisos();
+  const notif = (lerStreaming().preferencias || {}).notificacoes || {};
+  const pedidos = notif.pedidos === false ? [] : (Array.isArray(site.pedidos) ? site.pedidos : [])
+    .filter(x => x && !x.tocado && Number(x.quando) > marca.pedidosVistosAte);
+  const recados = notif.recados === false ? [] : (Array.isArray(site.recados) ? site.recados : [])
+    .filter(x => x && Number(x.quando) > marca.recadosVistosAte);
+  const itens = [
+    ...pedidos.slice(0, 8).map(x => ({ tipo: "pedido", id: String(x.id || ""),
+      nome: textoLimpo(x.nome, 60), texto: textoLimpo(x.pedido, 200),
+      quando: Number(x.quando) || 0 })),
+    ...recados.slice(0, 8).map(x => ({ tipo: "recado", id: String(x.id || ""),
+      nome: textoLimpo(x.nome, 60), texto: textoLimpo(x.texto, 200),
+      quando: Number(x.quando) || 0 }))
+  ].sort((a, b) => b.quando - a.quando).slice(0, 10);
+  return { pedidosNovos: pedidos.length, recadosNovos: recados.length,
+    total: pedidos.length + recados.length, itens };
+}
+
+/* ---------- API do próprio painel: chaves e webhooks ----------
+   Chaves do painel (para controle remoto) ficam em DATA_DIR/
+   painel-api.json só com hash: o texto da chave aparece uma única
+   vez, na criação. A chave que comanda o servidor da rádio nunca
+   entra aqui nem sai para a tela. */
+const EVENTOS_WEBHOOK = ["musica-tocou", "pedido-novo", "recado-novo"];
+function lerApiPainel() {
+  try {
+    const d = JSON.parse(fs.readFileSync(API_FILE, "utf8"));
+    return { chaves: Array.isArray(d.chaves) ? d.chaves : [],
+      webhooks: Array.isArray(d.webhooks) ? d.webhooks : [] };
+  } catch { return { chaves: [], webhooks: [] }; }
+}
+function salvarApiPainel(d) {
+  const tmp = API_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(d, null, 2));
+  fs.renameSync(tmp, API_FILE);
+}
+function chaveDoPedido(req) {
+  const direta = String((req.headers && req.headers["x-ro2015-chave"]) || "").trim();
+  if (direta) return direta;
+  const auth = String((req.headers && req.headers.authorization) || "");
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  return m ? m[1].trim() : "";
+}
+function chaveValida(req) {
+  const chave = chaveDoPedido(req);
+  if (!chave) return null;
+  const hash = hashToken(chave);
+  const dados = lerApiPainel();
+  const achada = dados.chaves.find(c => c.hash === hash && !c.revogadaEm);
+  if (!achada) return null;
+  achada.ultimoUso = new Date().toISOString();
+  try { salvarApiPainel(dados); } catch {}
+  return achada;
+}
+async function enviarWebhook(hook, evento, dadosEvento) {
+  const corpo = { evento, radio: "Radiooliveira2015",
+    quando: new Date().toISOString(), dados: dadosEvento || {} };
+  try {
+    const r = await fetch(hook.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "User-Agent": "RO2015-Painel/1.0" },
+      body: JSON.stringify(corpo),
+      signal: AbortSignal.timeout(8000)
+    });
+    try { await r.body.cancel(); } catch {}
+    return { ok: r.ok, status: r.status,
+      texto: r.ok ? "O endereço respondeu " + r.status + " (recebeu o aviso)."
+        : "O endereço respondeu com erro " + r.status + "." };
+  } catch (e) {
+    return { ok: false, status: null,
+      texto: "Não consegui entregar o aviso: " +
+        (e && e.name === "TimeoutError" ? "o endereço demorou demais para responder."
+          : "o endereço não respondeu (confira se ele está certo e no ar).") };
+  }
+}
+async function dispararWebhooks(evento, dadosEvento) {
+  const dados = lerApiPainel();
+  const alvos = dados.webhooks.filter(w => w.evento === evento);
+  for (const hook of alvos) {
+    const resultado = await enviarWebhook(hook, evento, dadosEvento);
+    hook.ultimoEnvio = { quando: new Date().toISOString(), ok: resultado.ok,
+      status: resultado.status, texto: resultado.texto };
+  }
+  if (alvos.length) { try { salvarApiPainel(dados); } catch {} }
+  return alvos.length;
+}
+/* Vigia dos webhooks: a cada 30s confere pedidos/recados novos do
+   site e a música que está tocando; se mudou, avisa os endereços
+   cadastrados. Na primeira leitura ele só marca o ponto de partida
+   (não dispara aviso do que já existia). Se o painel estiver fora do
+   ar, o aviso daquele momento não sai — a tela diz isso. */
+const vigiaWebhooks = { pronto: false, ultimoPedido: 0, ultimoRecado: 0, ultimaMusica: null, rodando: false };
+async function passoWebhooks() {
+  if (vigiaWebhooks.rodando) return;
+  const dados = lerApiPainel();
+  if (!dados.webhooks.length) { vigiaWebhooks.pronto = false; return; }
+  vigiaWebhooks.rodando = true;
+  try {
+    const site = lerSiteDB();
+    const pedidos = Array.isArray(site.pedidos) ? site.pedidos : [];
+    const recados = Array.isArray(site.recados) ? site.recados : [];
+    const maiorPedido = pedidos.reduce((m, x) => Math.max(m, Number(x && x.quando) || 0), 0);
+    const maiorRecado = recados.reduce((m, x) => Math.max(m, Number(x && x.quando) || 0), 0);
+    let musica = vigiaWebhooks.ultimaMusica, dadosMusica = null;
+    try {
+      const r = await fetch(AZURA_URL + "/api/nowplaying/" + encodeURIComponent(SHORT_NAME),
+        { signal: AbortSignal.timeout(10000) });
+      if (r.ok) {
+        const d = await r.json();
+        const np = d && d.now_playing;
+        if (np && np.song && np.song.title) {
+          musica = (np.song.id || "") + "|" + np.song.title + "|" + (np.played_at || "");
+          dadosMusica = { titulo: np.song.title, artista: np.song.artist || "",
+            ouvintes: (d.listeners && d.listeners.current) || 0 };
+        }
+      }
+    } catch {}
+    if (!vigiaWebhooks.pronto) {
+      vigiaWebhooks.ultimoPedido = maiorPedido;
+      vigiaWebhooks.ultimoRecado = maiorRecado;
+      vigiaWebhooks.ultimaMusica = musica;
+      vigiaWebhooks.pronto = true;
+      return;
+    }
+    for (const x of pedidos.filter(x => Number(x && x.quando) > vigiaWebhooks.ultimoPedido).slice(0, 5))
+      await dispararWebhooks("pedido-novo",
+        { nome: textoLimpo(x.nome, 60), pedido: textoLimpo(x.pedido, 200) });
+    for (const x of recados.filter(x => Number(x && x.quando) > vigiaWebhooks.ultimoRecado).slice(0, 5))
+      await dispararWebhooks("recado-novo",
+        { nome: textoLimpo(x.nome, 60), texto: textoLimpo(x.texto, 300) });
+    if (musica && musica !== vigiaWebhooks.ultimaMusica && dadosMusica)
+      await dispararWebhooks("musica-tocou", dadosMusica);
+    vigiaWebhooks.ultimoPedido = Math.max(vigiaWebhooks.ultimoPedido, maiorPedido);
+    vigiaWebhooks.ultimoRecado = Math.max(vigiaWebhooks.ultimoRecado, maiorRecado);
+    if (musica) vigiaWebhooks.ultimaMusica = musica;
+  } catch {} finally { vigiaWebhooks.rodando = false; }
+}
+setInterval(passoWebhooks, 30000).unref();
+
+
+/* ---------- Rodada C: utilitários seguros (link MP3, FTP, massa) ----------
+   Link MP3 e FTP só falam com endereço público: nome que resolve para
+   endereço interno/privado é recusado, redirecionamento é conferido de
+   novo a cada passo e o download tem limite de tamanho e de tempo.
+   Senha de FTP vive só no pedido: nunca é salva, registrada ou devolvida. */
+function ipPrivado(ip) {
+  let t = String(ip || "").toLowerCase().replace(/^\[|\]$/g, "");
+  if (t.startsWith("::ffff:")) t = t.slice(7);
+  const m = t.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (m) {
+    const a = Number(m[1]), b = Number(m[2]);
+    return a === 0 || a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 169 && b === 254) ||
+      (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  return t === "::1" || t === "::" || t.startsWith("fe8") || t.startsWith("fe9") ||
+    t.startsWith("fea") || t.startsWith("feb") || t.startsWith("fc") || t.startsWith("fd");
+}
+async function conferirHostPublico(host) {
+  const h = String(host || "").toLowerCase().replace(/^\[|\]$/g, "");
+  if (!h || h === "localhost" || h.endsWith(".local") || h.endsWith(".internal"))
+    throw new Error("Esse endereço é interno e foi recusado por segurança. Use um endereço público da internet.");
+  if (net.isIP(h)) {
+    if (ipPrivado(h))
+      throw new Error("Esse endereço é interno/privado e foi recusado por segurança. Use um endereço público da internet.");
+    return [h];
+  }
+  let enderecos;
+  try { enderecos = await dns.promises.lookup(h, { all: true }); }
+  catch { throw new Error("Não achei esse servidor na internet. Confira o endereço digitado."); }
+  if (!enderecos.length || enderecos.some(e => ipPrivado(e.address)))
+    throw new Error("Esse endereço aponta para rede interna e foi recusado por segurança.");
+  return enderecos.map(e => e.address);
+}
+async function lerRespostaLimitada(r, limite) {
+  const declarado = Number(r.headers.get("content-length") || 0);
+  if (declarado > limite) throw new Error("Arquivo maior que " + Math.round(limite / 1048576) + " MB. Não importei.");
+  if (!r.body) { const b = Buffer.from(await r.arrayBuffer());
+    if (b.length > limite) throw new Error("Arquivo maior que o limite. Não importei."); return b; }
+  const leitor = r.body.getReader(); const partes = []; let total = 0;
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    total += value.length;
+    if (total > limite) { try { await leitor.cancel(); } catch {}
+      throw new Error("Arquivo maior que " + Math.round(limite / 1048576) + " MB. Não importei."); }
+    partes.push(Buffer.from(value));
+  }
+  return Buffer.concat(partes);
+}
+async function baixarUrlPublica(urlTxt, limite) {
+  let u = urlPublicaSegura(urlTxt);
+  if (!u) throw new Error("Cole um link público começando com http:// ou https://. Endereço interno é recusado.");
+  const controle = new AbortController();
+  const relogio = setTimeout(() => controle.abort(), 60000);
+  try {
+    for (let passo = 0; passo <= 5; passo++) {
+      await conferirHostPublico(u.hostname);
+      const r = await fetch(u, { redirect: "manual", signal: controle.signal,
+        headers: { "User-Agent": "RO2015-Painel/1.0" } });
+      if ([301, 302, 303, 307, 308].includes(r.status)) {
+        const destino = r.headers.get("location");
+        try { await r.body.cancel(); } catch {}
+        if (!destino || passo === 5) throw new Error("O link redirecionou demais e não entregou o arquivo.");
+        const proxima = urlPublicaSegura(new URL(destino, u).toString());
+        if (!proxima) throw new Error("O link tentou redirecionar para um endereço interno e foi recusado.");
+        u = proxima; continue;
+      }
+      if (!r.ok) throw new Error("O link respondeu com erro " + r.status + ". Confira se o arquivo está no ar.");
+      const buf = await lerRespostaLimitada(r, limite);
+      return { buf, urlFinal: u };
+    }
+    throw new Error("O link redirecionou demais e não entregou o arquivo.");
+  } catch (e) {
+    if (e && e.name === "AbortError") throw new Error("O download demorou mais de 60 segundos e foi cancelado.");
+    throw e;
+  } finally { clearTimeout(relogio); }
+}
+function pastaSegura(v) {
+  return textoLimpo(v, 160).replace(/\\/g, "/").split("/")
+    .map(x => x.trim()).filter(x => x && x !== "." && x !== "..").join("/");
+}
+async function aplicarMetadados(id, campos) {
+  const atual = await azura("GET", S + "/file/" + id);
+  const corpo = {};
+  for (const campo of ["title", "artist", "album", "genre", "isrc", "lyrics", "playlists", "art"])
+    if (atual && atual[campo] !== undefined) corpo[campo] = atual[campo];
+  Object.assign(corpo, campos);
+  await azura("PUT", S + "/file/" + id, corpo);
+  return azura("GET", S + "/file/" + id).catch(() => corpo);
+}
+
+/* Cliente FTP simples (modo passivo), só para testar/listar/baixar do
+   servidor que o Alex indicar. Sem biblioteca externa. */
+function ftpSessao(opcoes) {
+  const servidor = textoLimpo(opcoes.servidor, 200);
+  const porta = Number(opcoes.porta) || 21;
+  const usuario = textoLimpo(opcoes.usuario, 120) || "anonymous";
+  const senha = String(opcoes.senha || "");
+  const pasta = textoLimpo(opcoes.pasta, 300);
+  const limparErro = msg => {
+    let t = String(msg || "Não consegui falar com o FTP.");
+    if (senha) t = t.split(senha).join("••••");
+    return new Error(t);
+  };
+  let sock = null, resto = "", espera = null, fechado = false;
+  const filaLinhas = [];
+  function entregarLinhas() {
+    let idx;
+    while ((idx = resto.indexOf("\n")) >= 0) {
+      filaLinhas.push(resto.slice(0, idx).replace(/\r$/, ""));
+      resto = resto.slice(idx + 1);
+    }
+    if (espera && filaLinhas.length) { const e = espera; espera = null; e(); }
+  }
+  function proximaLinha(timeoutMs) {
+    return new Promise((resolve, reject) => {
+      const tentar = () => {
+        if (filaLinhas.length) { clearTimeout(relogio); resolve(filaLinhas.shift()); return; }
+        if (fechado) { clearTimeout(relogio); reject(limparErro("O FTP fechou a conexão.")); return; }
+        espera = tentar;
+      };
+      const relogio = setTimeout(() => { espera = null;
+        reject(limparErro("O FTP demorou demais para responder (tempo esgotado).")); }, timeoutMs || 10000);
+      tentar();
+    });
+  }
+  async function lerResposta() {
+    const primeira = await proximaLinha(10000);
+    const codigo = Number(primeira.slice(0, 3)) || 0;
+    const linhas = [primeira];
+    if (primeira[3] === "-") {
+      for (;;) {
+        const l = await proximaLinha(10000);
+        linhas.push(l);
+        if (Number(l.slice(0, 3)) === codigo && l[3] === " ") break;
+      }
+    }
+    return { codigo, texto: linhas.join(" ") };
+  }
+  async function comando(cmd, codigosOk) {
+    sock.write(cmd + "\r\n");
+    const r = await lerResposta();
+    if (codigosOk && !codigosOk.includes(r.codigo))
+      throw limparErro("O FTP respondeu " + r.codigo + ": " +
+        r.texto.replace(/^\d{3}[ -]?/, "").slice(0, 180));
+    return r;
+  }
+  async function abrirDados() {
+    const r = await comando("PASV", [227]);
+    const m = r.texto.match(/\((\d+),(\d+),(\d+),(\d+),(\d+),(\d+)\)/);
+    if (!m) throw limparErro("O FTP não aceitou o modo passivo de transferência.");
+    const portaDados = Number(m[5]) * 256 + Number(m[6]);
+    /* Conecta no mesmo servidor indicado (não no IP que ele anunciar),
+       para nunca ser desviado para endereço interno. */
+    return new Promise((resolve, reject) => {
+      const dados = net.connect({ host: servidor, port: portaDados });
+      const relogio = setTimeout(() => { dados.destroy();
+        reject(limparErro("A conexão de dados do FTP demorou demais.")); }, 10000);
+      dados.once("connect", () => { clearTimeout(relogio); resolve(dados); });
+      dados.once("error", () => { clearTimeout(relogio);
+        reject(limparErro("Não consegui abrir a conexão de dados do FTP. Confira porta e firewall do servidor de origem.")); });
+    });
+  }
+  async function transferir(cmd, limite) {
+    const dados = await abrirDados();
+    const partes = []; let total = 0, estourou = false;
+    const fim = new Promise((resolve, reject) => {
+      dados.on("data", c => { total += c.length;
+        if (total > limite) { estourou = true; dados.destroy(); }
+        else partes.push(c); });
+      dados.on("end", resolve); dados.on("close", resolve);
+      dados.on("error", () => resolve());
+      setTimeout(() => { dados.destroy(); resolve(); }, 60000).unref();
+    });
+    const r = await comando(cmd, [150, 125]);
+    await fim;
+    const fimCmd = await lerResposta().catch(() => ({ codigo: 226 }));
+    if (estourou) throw limparErro("Arquivo maior que " + Math.round(limite / 1048576) + " MB. Não importei.");
+    if (fimCmd.codigo >= 400) throw limparErro("O FTP não completou a transferência (resposta " + fimCmd.codigo + ").");
+    return Buffer.concat(partes);
+  }
+  return {
+    async conectar() {
+      if (!servidor) throw limparErro("Preencha o endereço do servidor FTP de origem.");
+      if (!Number.isInteger(porta) || porta < 1 || porta > 65535)
+        throw limparErro("Confira a porta do FTP (normalmente 21).");
+      await conferirHostPublico(servidor);
+      await new Promise((resolve, reject) => {
+        sock = net.connect({ host: servidor, port: porta });
+        const relogio = setTimeout(() => { sock.destroy();
+          reject(limparErro("Não consegui conectar no FTP: tempo esgotado. Confira servidor e porta.")); }, 10000);
+        sock.once("connect", () => { clearTimeout(relogio); resolve(); });
+        sock.once("error", () => { clearTimeout(relogio);
+          reject(limparErro("Não consegui conectar no FTP. Confira servidor, porta e se ele está no ar.")); });
+        sock.on("data", c => { resto += c.toString("utf8"); entregarLinhas(); });
+        sock.on("close", () => { fechado = true; entregarLinhas(); });
+        sock.on("error", () => {});
+      });
+      const saudacao = await lerResposta();
+      if (saudacao.codigo !== 220)
+        throw limparErro("Esse endereço respondeu, mas não parece um FTP (resposta " + saudacao.codigo + ").");
+      const u = await comando("USER " + usuario, [230, 331]);
+      if (u.codigo === 331) await comando("PASS " + senha, [230]);
+      await comando("TYPE I", [200]).catch(() => {});
+      if (pasta) await comando("CWD " + pasta, [250]);
+    },
+    async listar() {
+      const buf = await transferir("LIST", 2 * 1024 * 1024);
+      const itens = [];
+      for (const linha of buf.toString("utf8").split(/\r?\n/)) {
+        const t = linha.trim(); if (!t) continue;
+        let nome = null, ehPasta = false, tamanho = null;
+        const unix = t.match(/^([d-])[rwx-]{9}\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\w{3}\s+\d+\s+[\d:]+\s+(.+)$/);
+        const win = t.match(/^\d{2}-\d{2}-\d{2}\s+\d{2}:\d{2}[AP]M\s+(<DIR>|\d+)\s+(.+)$/i);
+        if (unix) { ehPasta = unix[1] === "d"; tamanho = Number(unix[2]); nome = unix[3]; }
+        else if (win) { ehPasta = /<DIR>/i.test(win[1]); tamanho = ehPasta ? null : Number(win[1]); nome = win[2]; }
+        else continue;
+        nome = nome.trim();
+        if (!nome || nome === "." || nome === "..") continue;
+        itens.push({ nome, pasta: ehPasta, tamanho,
+          audio: !ehPasta && /\.(mp3|m4a|aac|ogg|flac|wav)$/i.test(nome) });
+      }
+      return itens.slice(0, 500);
+    },
+    async baixar(nome, limite) {
+      const limpo = String(nome || "").replace(/\\/g, "/");
+      if (!limpo || limpo.split("/").some(x => x === "..") || /[\r\n]/.test(limpo))
+        throw limparErro("Nome de arquivo inválido para importar.");
+      return transferir("RETR " + limpo, limite);
+    },
+    fechar() { try { if (sock) { sock.write("QUIT\r\n"); sock.destroy(); } } catch {} }
+  };
+}
+
 /* ---------- rotas da API do painel ---------- */
 async function api(req, res, url) {
   const rota = url.pathname;
@@ -651,18 +1191,18 @@ async function api(req, res, url) {
     db.conta.senhaHash = hashSenha(senha);
     db.sessoes = {};
     salvarDB(db);
+    salvarRegistroSessoes({ sessoes: {} });
     criarSessao(req, res);
     return json(res, 200, { ok: true, mensagem: "Senha trocada. Você já está dentro do painel." });
   }
 
   if (rota === "/painel/api/sair" && req.method === "POST") {
-    const m = (req.headers.cookie || "").match(/painel_sessao=([a-f0-9]{64})/);
-    if (m) { delete db.sessoes[hashToken(m[1])]; salvarDB(db); }
+    apagarSessao(hashDaSessao(req));
     res.setHeader("Set-Cookie", "painel_sessao=; HttpOnly; Path=/painel; Max-Age=0");
     return json(res, 200, { ok: true });
   }
 
-  /* Now playing é público no AzuraCast; passa pelo proxy sem chave */
+  /* Now playing é público no servidor; passa pelo proxy sem chave */
   if (rota === "/painel/api/agora" && req.method === "GET") {
     try {
       const r = await fetch(AZURA_URL + "/api/nowplaying/" + encodeURIComponent(SHORT_NAME),
@@ -736,10 +1276,188 @@ async function api(req, res, url) {
       estado: conversa.estado, mensagens: conversa.mensagens } });
   }
 
+
+  /* Controle remoto com chave do painel (ou sessão logada): endpoints
+     reais e enxutos para outro programa seu comandar a rádio. Sem
+     chave válida e sem login: 401. */
+  if (rota.startsWith("/painel/api/remoto/")) {
+    if (!sessaoValida(req) && !chaveValida(req))
+      return json(res, 401, { erro: "Chave do painel inválida ou revogada. Gere uma chave em Painel de Controle → API → Chaves." });
+    try {
+      if (rota === "/painel/api/remoto/agora" && req.method === "GET") {
+        const r = await fetch(AZURA_URL + "/api/nowplaying/" + encodeURIComponent(SHORT_NAME),
+          { signal: AbortSignal.timeout(15000) });
+        if (!r.ok) return json(res, 502, { erro: "O servidor da rádio não respondeu agora (" + r.status + ")." });
+        const d = await r.json();
+        const np = d && d.now_playing;
+        return json(res, 200, { ok: true, noAr: d.is_online !== false,
+          ouvintes: (d.listeners && d.listeners.current) || 0,
+          tocando: np && np.song ? { titulo: np.song.title || "", artista: np.song.artist || "" } : null,
+          proxima: d.playing_next && d.playing_next.song
+            ? { titulo: d.playing_next.song.title || "", artista: d.playing_next.song.artist || "" } : null });
+      }
+      if (rota === "/painel/api/remoto/pular" && req.method === "POST") {
+        await azura("POST", S + "/backend/skip");
+        logPainel("Música pulada pelo controle remoto (chave do painel).");
+        return json(res, 200, { ok: true, mensagem: "Música pulada." });
+      }
+      if (rota === "/painel/api/remoto/avisos" && req.method === "GET")
+        return json(res, 200, Object.assign({ ok: true }, resumoAvisos()));
+      return json(res, 404, { erro: "Endpoint de controle remoto não encontrado. Use /agora, /pular ou /avisos." });
+    } catch (err) {
+      return json(res, err.status || 500, { erro: err.message || "Erro inesperado." });
+    }
+  }
+
   /* Daqui pra baixo: só logado */
   if (!sessaoValida(req)) return json(res, 401, { erro: "Entre no painel para usar esta função." });
 
   try {
+
+    /* ===== Aparelhos conectados, sino, chaves e webhooks ===== */
+    if (rota === "/painel/api/sessoes" && req.method === "GET") {
+      const meuHash = hashDaSessao(req);
+      const reg = lerRegistroSessoes();
+      let mudou = false;
+      const lista = [];
+      for (const [hash, sessao] of Object.entries(db.sessoes)) {
+        if (Date.now() - sessao.criado >= 30 * 24 * 3600 * 1000) {
+          delete db.sessoes[hash];
+          if (reg.sessoes[hash]) delete reg.sessoes[hash];
+          mudou = true;
+          continue;
+        }
+        if (!reg.sessoes[hash]) {
+          registrarSessao(req, hash, sessao.criado);
+          Object.assign(reg, lerRegistroSessoes());
+        }
+        const r = reg.sessoes[hash];
+        if (r) lista.push({ id: r.id, aparelho: r.aparelho, navegador: r.navegador,
+          ip: r.ip || "", primeiroAcesso: r.primeiroAcesso,
+          ultimoAcesso: r.ultimoAcesso, esteAparelho: hash === meuHash });
+      }
+      if (mudou) { salvarDB(db); salvarRegistroSessoes(reg); }
+      lista.sort((a, b) => (b.esteAparelho - a.esteAparelho) ||
+        String(b.ultimoAcesso).localeCompare(String(a.ultimoAcesso)));
+      return json(res, 200, { sessoes: lista });
+    }
+    if (rota === "/painel/api/sessoes/encerrar" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const reg = lerRegistroSessoes();
+      const alvo = Object.entries(reg.sessoes).find(([, r]) => r.id === String(b.id || ""));
+      if (!alvo) return json(res, 404, { erro: "Este aparelho não está mais conectado. Atualize a lista." });
+      const propria = alvo[0] === hashDaSessao(req);
+      apagarSessao(alvo[0]);
+      logPainel(propria ? "Sessão encerrada neste aparelho (saiu do painel)."
+        : "Sessão de outro aparelho encerrada pelo painel (" +
+          (alvo[1].aparelho || "aparelho") + ").");
+      if (propria)
+        res.setHeader("Set-Cookie", "painel_sessao=; HttpOnly; Path=/painel; Max-Age=0");
+      return json(res, 200, { ok: true, propria,
+        mensagem: propria ? "Você saiu do painel neste aparelho."
+          : "Aparelho desconectado. Ele vai precisar entrar de novo com a senha." });
+    }
+    if (rota === "/painel/api/avisos" && req.method === "GET")
+      return json(res, 200, resumoAvisos());
+    if (rota === "/painel/api/avisos/visto" && req.method === "POST") {
+      const site = lerSiteDB();
+      const marca = lerAvisos();
+      const maior = lista => (Array.isArray(lista) ? lista : [])
+        .reduce((m, x) => Math.max(m, Number(x && x.quando) || 0), 0);
+      marca.pedidosVistosAte = Math.max(marca.pedidosVistosAte, maior(site.pedidos));
+      marca.recadosVistosAte = Math.max(marca.recadosVistosAte, maior(site.recados));
+      salvarAvisos(marca);
+      return json(res, 200, Object.assign({ ok: true }, resumoAvisos()));
+    }
+    if (rota === "/painel/api/chaves" && req.method === "GET") {
+      const dados = lerApiPainel();
+      return json(res, 200, { chaves: dados.chaves.map(c => ({
+        id: c.id, nome: c.nome, prefixo: c.prefixo, criadaEm: c.criadaEm,
+        ultimoUso: c.ultimoUso || null, revogadaEm: c.revogadaEm || null })) });
+    }
+    if (rota === "/painel/api/chaves" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const nome = textoLimpo(b.nome, 60) || "Chave do painel";
+      const dados = lerApiPainel();
+      if (dados.chaves.filter(c => !c.revogadaEm).length >= 10)
+        return json(res, 400, { erro: "Você já tem 10 chaves ativas. Revogue uma que não usa antes de gerar outra." });
+      const chave = "ro2015_" + crypto.randomBytes(24).toString("hex");
+      const registro = { id: novoId(), nome, hash: hashToken(chave),
+        prefixo: chave.slice(0, 13) + "…", criadaEm: new Date().toISOString(),
+        ultimoUso: null, revogadaEm: null };
+      dados.chaves.unshift(registro);
+      salvarApiPainel(dados);
+      logPainel("Chave do painel \"" + nome + "\" gerada.");
+      return json(res, 201, { ok: true, chave,
+        registro: { id: registro.id, nome, prefixo: registro.prefixo,
+          criadaEm: registro.criadaEm },
+        mensagem: "Copie a chave agora: ela só aparece esta vez. No painel fica guardado só o código dela embaralhado." });
+    }
+    if (rota === "/painel/api/chaves/revogar" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const dados = lerApiPainel();
+      const alvo = dados.chaves.find(c => c.id === String(b.id || ""));
+      if (!alvo) return json(res, 404, { erro: "Chave não encontrada. Atualize a lista." });
+      if (!alvo.revogadaEm) {
+        alvo.revogadaEm = new Date().toISOString();
+        salvarApiPainel(dados);
+        logPainel("Chave do painel \"" + alvo.nome + "\" revogada.");
+      }
+      return json(res, 200, { ok: true,
+        mensagem: "Chave \"" + alvo.nome + "\" revogada. Quem usava ela não entra mais." });
+    }
+    if (rota === "/painel/api/webhooks" && req.method === "GET") {
+      const dados = lerApiPainel();
+      return json(res, 200, { webhooks: dados.webhooks, eventos: EVENTOS_WEBHOOK });
+    }
+    if (rota === "/painel/api/webhooks" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const evento = String(b.evento || "");
+      if (!EVENTOS_WEBHOOK.includes(evento))
+        return json(res, 400, { erro: "Escolha o aviso: música tocou, pedido novo ou recado novo." });
+      const url = urlPublicaSegura(textoLimpo(b.url, 500));
+      if (!url)
+        return json(res, 400, { erro: "Endereço inválido. Cole um endereço público começando com https:// (endereço interno ou do próprio computador não é aceito, por segurança)." });
+      const dados = lerApiPainel();
+      if (dados.webhooks.length >= 10)
+        return json(res, 400, { erro: "Você já tem 10 avisos automáticos. Apague um que não usa antes de criar outro." });
+      if (dados.webhooks.some(w => w.evento === evento && w.url === url.toString()))
+        return json(res, 409, { erro: "Este endereço já recebe este aviso." });
+      const hook = { id: novoId(), evento, url: url.toString(),
+        criadoEm: new Date().toISOString(), ultimoEnvio: null };
+      dados.webhooks.unshift(hook);
+      salvarApiPainel(dados);
+      vigiaWebhooks.pronto = false;
+      logPainel("Aviso automático (webhook) criado para " + evento + ".");
+      return json(res, 201, { ok: true, webhook: hook,
+        mensagem: "Aviso salvo. Use o botão Testar para conferir se o endereço recebe." });
+    }
+    if (rota === "/painel/api/webhooks/apagar" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const dados = lerApiPainel();
+      const antes = dados.webhooks.length;
+      dados.webhooks = dados.webhooks.filter(w => w.id !== String(b.id || ""));
+      if (dados.webhooks.length === antes)
+        return json(res, 404, { erro: "Aviso não encontrado. Atualize a lista." });
+      salvarApiPainel(dados);
+      return json(res, 200, { ok: true, mensagem: "Aviso automático apagado." });
+    }
+    if (rota === "/painel/api/webhooks/testar" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const dados = lerApiPainel();
+      const hook = dados.webhooks.find(w => w.id === String(b.id || ""));
+      if (!hook) return json(res, 404, { erro: "Aviso não encontrado. Atualize a lista." });
+      const resultado = await enviarWebhook(hook, "teste",
+        { mensagem: "Teste do painel RO2015: se você recebeu, o aviso está funcionando." });
+      hook.ultimoEnvio = { quando: new Date().toISOString(), ok: resultado.ok,
+        status: resultado.status, texto: resultado.texto };
+      salvarApiPainel(dados);
+      return json(res, 200, { ok: resultado.ok, status: resultado.status,
+        mensagem: resultado.ok
+          ? "Teste entregue! " + resultado.texto
+          : "O teste não foi entregue. " + resultado.texto });
+    }
+
     if (rota === "/painel/api/pular" && req.method === "POST") {
       const resultado = await azura("POST", S + "/backend/skip");
       logPainel("Música pulada pelo painel.");
@@ -1220,6 +1938,21 @@ async function api(req, res, url) {
       const logoUrl = textoLimpo(b.logoUrl, 500);
       if (logoUrl && !/^(https:\/\/|\/)/.test(logoUrl))
         return json(res, 400, { erro: "A logo precisa ser uma foto enviada aqui ou um endereço começando com https://" });
+      let anuncio = atual.anuncio, menus = atual.menus;
+      if (b.anuncio !== undefined) {
+        anuncio = normalizarAnuncioApp(b.anuncio);
+        if (b.anuncio && textoLimpo(b.anuncio.link, 500) && !anuncio.link)
+          return json(res, 400, { erro: "O link do anúncio precisa começar com https:// (ou ser uma página do próprio site, começando com /)." });
+        if (anuncio.ligado && !anuncio.texto)
+          return json(res, 400, { erro: "Escreva o texto do anúncio ou desligue o anúncio." });
+      }
+      if (b.menus !== undefined) {
+        menus = normalizarMenusApp(b.menus);
+        if (!menus) return json(res, 400, { erro: "Os menus do app vieram de um jeito errado." });
+        const enviados = Array.isArray(b.menus) ? b.menus.filter(m => m && textoLimpo(m.nome, 40)) : [];
+        if (enviados.length !== menus.length)
+          return json(res, 400, { erro: "Confira os menus: cada item precisa de nome e de um link válido (https:// ou página do site começando com /)." });
+      }
       const app = {
         nome,
         slogan: textoLimpo(b.slogan, 140),
@@ -1230,6 +1963,8 @@ async function api(req, res, url) {
         logoUrl,
         whatsapp: textoLimpo(b.whatsapp, 20).replace(/\D/g, ""),
         textoBotao: textoLimpo(b.textoBotao, 40) || APP_PADRAO.textoBotao,
+        anuncio, menus,
+        pushCampanhas: atual.pushCampanhas || [],
         atualizadoEm: new Date().toISOString()
       };
       salvarApp(app);
@@ -1239,6 +1974,78 @@ async function api(req, res, url) {
         mensagem: "App salvo! A página de instalação já está com as suas mudanças."
       });
     }
+    /* Notificacoes push: registra a campanha no historico. O envio de
+       verdade precisa do app publicado com servico de push; a tela diz
+       isso e aqui nada finge envio. */
+    if (rota === "/painel/api/app/push" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const app = lerApp();
+      if (b.apagar) {
+        app.pushCampanhas = (app.pushCampanhas || []).filter(c => c.id !== b.apagar);
+        app.atualizadoEm = new Date().toISOString();
+        salvarApp(app);
+        return json(res, 200, { ok: true, app, mensagem: "Campanha de push apagada do histórico." });
+      }
+      const titulo = textoLimpo(b.titulo, 80), texto = textoLimpo(b.texto, 240);
+      if (!titulo || !texto)
+        return json(res, 400, { erro: "Escreva o título e o texto da notificação." });
+      const campanha = { id: novoId(), titulo, texto,
+        criadoEm: new Date().toISOString(), estado: "registrada" };
+      app.pushCampanhas = [campanha, ...(app.pushCampanhas || [])].slice(0, 50);
+      app.atualizadoEm = new Date().toISOString();
+      salvarApp(app);
+      logPainel("Campanha de push registrada: \"" + titulo + "\" (envio depende do app publicado com push).");
+      return json(res, 201, { ok: true, app, campanha,
+        mensagem: "Campanha registrada no histórico. O envio push de verdade só funciona com o app publicado e o serviço de push ligado — por enquanto nada foi enviado aos celulares." });
+    }
+
+    /* Site Home Page: ler e salvar/publicar */
+    if (rota === "/painel/api/site-home" && req.method === "GET") {
+      return json(res, 200, { home: lerSiteHome(),
+        enderecoSite: "https://radiooliveira2015.com.br",
+        enderecoPagina: origemDoPedido(req) + "/painel/home" });
+    }
+    if (rota === "/painel/api/site-home" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const atual = lerSiteHome();
+      const titulo = textoLimpo(b.titulo, 80);
+      if (!titulo) return json(res, 400, { erro: "Dê um título para a página." });
+      const logoUrl = textoLimpo(b.logoUrl, 500);
+      if (logoUrl && !/^(https:\/\/|\/)/.test(logoUrl))
+        return json(res, 400, { erro: "A logo precisa ser um endereço começando com https:// ou uma página do próprio site." });
+      const redes = {};
+      for (const k of ["instagram", "facebook", "youtube", "tiktok", "kwai", "whatsapp"]) {
+        const v = textoLimpo(b.redes && b.redes[k], 500);
+        if (v && !urlPublicaSegura(v))
+          return json(res, 400, { erro: "Confira o link de " + k + ": precisa começar com https://" });
+        redes[k] = v;
+      }
+      const home = {
+        ativa: b.ativa !== false,
+        titulo,
+        slogan: textoLimpo(b.slogan, 160),
+        aviso: textoLimpo(b.aviso, 200),
+        descricao: textoLimpo(b.descricao, 500),
+        cor: corValida(b.cor, atual.cor),
+        cor2: corValida(b.cor2, atual.cor2),
+        logoUrl, redes,
+        blocos: {
+          player: !(b.blocos && b.blocos.player === false),
+          grade: !(b.blocos && b.blocos.grade === false),
+          pedidos: !(b.blocos && b.blocos.pedidos === false),
+          chat: !(b.blocos && b.blocos.chat === false)
+        },
+        publicadoEm: new Date().toISOString()
+      };
+      salvarSiteHome(home);
+      logPainel("Site Home Page salva/publicada (página " + (home.ativa ? "ativa" : "em pausa") + ").");
+      return json(res, 200, { ok: true, home,
+        enderecoPagina: origemDoPedido(req) + "/painel/home",
+        mensagem: home.ativa
+          ? "Publicado! Slogan e aviso já valem também na homepage principal; cores, logo, redes e blocos valem na página /painel/home."
+          : "Salvo com a página em pausa: /painel/home mostra o aviso de pausa. A homepage principal continua no ar, sem mudança." });
+    }
+
     /* Logo do app: foto enviada pelo Alex, guardada no volume */
     if (rota === "/painel/api/app/logo" && req.method === "POST") {
       const buf = await lerCorpo(req, 3 * 1024 * 1024);
@@ -1406,10 +2213,82 @@ async function api(req, res, url) {
        dele; nunca fica guardada aqui nem volta na resposta. */
     if (rota === "/painel/api/locutores" && req.method === "GET") {
       const lista = await azura("GET", S + "/streamers");
+      let aoVivo = null;
+      try {
+        const r = await fetch(AZURA_URL + "/api/nowplaying/" + encodeURIComponent(SHORT_NAME),
+          { signal: AbortSignal.timeout(10000) });
+        if (r.ok) { const d = await r.json();
+          if (d.live && d.live.is_live) aoVivo = d.live.streamer_name || "locutor"; }
+      } catch {}
       const locutores = (Array.isArray(lista) ? lista : []).map(l => ({
-        id: l.id, usuario: l.username, nome: l.display_name, ativo: !!l.is_active
+        id: l.id, usuario: l.username, nome: l.display_name, ativo: !!l.is_active,
+        horarios: Array.isArray(l.schedule_items) ? l.schedule_items : [],
+        aoVivo: !!(aoVivo && (aoVivo === l.display_name || aoVivo === l.username))
       }));
-      return json(res, 200, { locutores, porta: 8005, servidor: AZURA_URL.replace(/^https?:\/\//, "") });
+      return json(res, 200, { locutores, porta: 8005, aoVivo,
+        servidor: AZURA_URL.replace(/^https?:\/\//, "") });
+    }
+    /* Editar locutor: nome, permissão de entrar (ativo), senha nova e
+       horário. Horário só é dado como aplicado se voltar confirmado na
+       leitura do servidor; senão a tela avisa a limitação. */
+    if (rota === "/painel/api/locutores/editar" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const id = Number(b.id);
+      if (!id) return json(res, 400, { erro: "Escolha o locutor." });
+      let atual;
+      try { atual = await azura("GET", S + "/streamer/" + id); }
+      catch {
+        const lista = await azura("GET", S + "/streamers");
+        atual = (Array.isArray(lista) ? lista : []).find(l => Number(l.id) === id);
+        if (!atual) return json(res, 404, { erro: "Locutor não encontrado no servidor." });
+      }
+      const corpo = Object.assign({}, atual);
+      delete corpo.links; delete corpo.id;
+      if (b.nome !== undefined) {
+        corpo.display_name = textoLimpo(b.nome, 60);
+        if (!corpo.display_name) return json(res, 400, { erro: "O nome do locutor não pode ficar vazio." });
+      }
+      if (b.ativo !== undefined) corpo.is_active = b.ativo === true;
+      if (b.senhaNova) {
+        if (String(b.senhaNova).length < 6)
+          return json(res, 400, { erro: "A senha nova do locutor precisa de pelo menos 6 caracteres." });
+        corpo.password = String(b.senhaNova);
+      }
+      let horarioPedido = null;
+      if (b.horario !== undefined) {
+        if (b.horario === null) { corpo.schedule_items = []; horarioPedido = []; }
+        else {
+          const dias = (Array.isArray(b.horario.dias) ? b.horario.dias : [])
+            .map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6);
+          const hhmm = t => { const m = String(t || "").match(/^(\d{2}):(\d{2})$/);
+            return m && Number(m[1]) <= 23 && Number(m[2]) <= 59 ? Number(m[1]) * 100 + Number(m[2]) : null; };
+          const ini = hhmm(b.horario.inicio), fim = hhmm(b.horario.fim);
+          if (!dias.length || ini === null || fim === null)
+            return json(res, 400, { erro: "Para o horário, escolha os dias e os horários de início e fim." });
+          horarioPedido = [{ start_time: ini, end_time: fim, days: [...new Set(dias)], loop_once: false }];
+          corpo.schedule_items = horarioPedido;
+        }
+      }
+      await azura("PUT", S + "/streamer/" + id, corpo);
+      let conferido = null;
+      try { conferido = await azura("GET", S + "/streamer/" + id); } catch {}
+      const horarioAplicado = horarioPedido === null ? null
+        : !!(conferido && JSON.stringify(conferido.schedule_items || []) ===
+            JSON.stringify(horarioPedido));
+      logPainel("Locutor editado (id " + id + ").");
+      return json(res, 200, { ok: true, horarioAplicado,
+        mensagem: "Locutor salvo no servidor." +
+          (horarioPedido === null ? "" : horarioAplicado
+            ? " Horário confirmado no servidor."
+            : " Sendo honesto: o servidor não confirmou o horário, então ele pode não barrar entrada fora dele. Guarde o combinado na restrição da tela de Locutores.") });
+    }
+    if (rota === "/painel/api/locutores/apagar" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const id = Number(b.id);
+      if (!id || b.confirmar !== true) return json(res, 400, { erro: "Confirme para apagar o locutor." });
+      await azura("DELETE", S + "/streamer/" + id);
+      logPainel("Locutor apagado (id " + id + ").");
+      return json(res, 200, { ok: true, mensagem: "Locutor apagado. Ele não entra mais ao vivo." });
     }
     if (rota === "/painel/api/locutores" && req.method === "POST") {
       const b = await lerJSON(req);
@@ -1435,7 +2314,7 @@ async function api(req, res, url) {
     }
 
     /* Upload: navegador manda o arquivo cru; aqui vira o JSON que o
-       AzuraCast espera em POST /station/{id}/files {path, file(base64)} */
+       o servidor espera em POST /station/{id}/files {path, file(base64)} */
     if (rota === "/painel/api/enviar-musica" && req.method === "POST") {
       const nome = path.basename(String(url.searchParams.get("nome") || "musica.mp3"));
       const pasta = String(url.searchParams.get("pasta") || "").replace(/\.\./g, "").replace(/^\/+|\/+$/g, "");
@@ -1924,17 +2803,32 @@ async function api(req, res, url) {
     /* Preferências do painel, player e widgets (salvos de verdade) */
     if (rota === "/painel/api/preferencias" && req.method === "GET") {
       const dados = lerStreaming();
-      return json(res, 200, { preferencias: dados.preferencias, player: dados.player, widgets: dados.widgets });
+      return json(res, 200, { preferencias: dados.preferencias, player: dados.player,
+        widgets: dados.widgets,
+        conta: db.conta ? { porta: db.conta.porta, criadaEm: db.conta.criadaEm || null } : null });
     }
     if (rota === "/painel/api/preferencias" && req.method === "POST") {
       const b = await lerJSON(req);
       const dados = lerStreaming();
-      if (b.preferencias) dados.preferencias = Object.assign({}, dados.preferencias, {
-        telaInicial: b.preferencias.telaInicial === "ouvintes" ? "ouvintes"
-          : ["inicio", "dashboard"].includes(b.preferencias.telaInicial) ? "inicio" : dados.preferencias.telaInicial,
-        mostrarAtalho: (b.preferencias.mostrarAtalho ?? b.preferencias.atalho) !== false,
-        idioma: "pt-BR", fuso: "America/Sao_Paulo"
-      });
+      if (b.preferencias) {
+        const p = b.preferencias;
+        dados.preferencias = Object.assign({}, dados.preferencias, {
+          telaInicial: p.telaInicial === "ouvintes" ? "ouvintes"
+            : ["inicio", "dashboard"].includes(p.telaInicial) ? "inicio" : dados.preferencias.telaInicial,
+          mostrarAtalho: (p.mostrarAtalho ?? p.atalho) !== false,
+          idioma: "pt-BR", fuso: "America/Sao_Paulo",
+          notificacoes: Object.assign({}, dados.preferencias.notificacoes,
+            p.notificacoes && typeof p.notificacoes === "object" ? {
+              pedidos: p.notificacoes.pedidos !== false,
+              recados: p.notificacoes.recados !== false
+            } : {}),
+          personalizacao: Object.assign({}, dados.preferencias.personalizacao,
+            p.personalizacao && typeof p.personalizacao === "object" ? {
+              tema: p.personalizacao.tema === "escuro" ? "escuro" : "claro",
+              compacto: p.personalizacao.compacto === true
+            } : {})
+        });
+      }
       if (b.player) dados.player = Object.assign({}, dados.player, {
         modelo: textoLimpo(b.player.modelo, 30) || dados.player.modelo,
         cor: corValida(b.player.cor, dados.player.cor),
@@ -1950,6 +2844,20 @@ async function api(req, res, url) {
       salvarStreaming(dados);
       return json(res, 200, { ok: true, preferencias: dados.preferencias, player: dados.player,
         widgets: dados.widgets, mensagem: "Tudo certo! Preferências salvas." });
+    }
+    /* Trocar o e-mail/porta de entrada do painel (com a senha atual) */
+    if (rota === "/painel/api/conta-email" && req.method === "POST") {
+      const b = await lerJSON(req);
+      if (!db.conta || !conferirSenha(String(b.senhaAtual || ""), db.conta.senhaHash))
+        return json(res, 403, { erro: "Senha atual errada. Confira e tente de novo." });
+      const email = textoLimpo(b.email, 120).toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+        return json(res, 400, { erro: "Escreva um e-mail válido para entrar no painel." });
+      db.conta.porta = email;
+      salvarDB(db);
+      logPainel("E-mail de entrada do painel trocado.");
+      return json(res, 200, { ok: true, conta: { porta: email },
+        mensagem: "E-mail de entrada trocado. Na próxima vez, entre com " + email + " e a mesma senha." });
     }
 
     /* Analytics dos players: reações reais + pedidos + audiência */
@@ -1968,35 +2876,187 @@ async function api(req, res, url) {
         paises: ouvintes.paises, ouvintesAgora: ouvintes.total });
     }
 
-    /* Utilitários: link MP3 direto, renomear na biblioteca */
+    /* Utilitários: link MP3 direto, FTP, renomear e operações em massa */
     if (rota === "/painel/api/utilitario-link-mp3" && req.method === "POST") {
       const b = await lerJSON(req);
       const u = urlPublicaSegura(b.url);
-      if (!u || !/\.(mp3|m4a|aac|ogg|wav)(\?|$)/i.test(u.pathname + u.search))
-        return json(res, 400, { erro: "Cole o link direto de um arquivo de áudio seu (terminando em .mp3, .m4a, .aac, .ogg ou .wav)." });
-      const r = await fetch(u, { signal: AbortSignal.timeout(60000) });
-      if (!r.ok) return json(res, 502, { erro: "O link respondeu com erro " + r.status + "." });
-      const buf = Buffer.from(await r.arrayBuffer());
-      if (!buf.length || buf.length > MAX_UPLOAD)
-        return json(res, 400, { erro: "Arquivo vazio ou maior que 60 MB." });
-      const nome = path.basename(decodeURIComponent(u.pathname)) || "musica.mp3";
-      const resultado = await azura("POST", S + "/files", { path: nome, file: buf.toString("base64") });
+      if (!u || !/\.(mp3|m4a|aac|ogg|flac|wav)$/i.test(u.pathname))
+        return json(res, 400, { erro: "Cole o link direto de um arquivo de áudio seu, terminando em .mp3, .m4a, .aac, .ogg, .flac ou .wav. Link de página de vídeo/streaming não entrega o arquivo." });
+      let baixado;
+      try { baixado = await baixarUrlPublica(b.url, MAX_UPLOAD); }
+      catch (e) { return json(res, 400, { erro: e.message }); }
+      if (!baixado.buf.length) return json(res, 400, { erro: "O link entregou um arquivo vazio." });
+      let nome = "musica.mp3";
+      try { nome = path.basename(decodeURIComponent(baixado.urlFinal.pathname)) || nome; } catch {}
+      nome = nome.replace(/[\u0000-\u001f\/\\]/g, "_").slice(0, 160);
+      const pasta = pastaSegura(b.pasta);
+      const destino = pasta ? pasta + "/" + nome : nome;
+      const resultado = await azura("POST", S + "/files",
+        { path: destino, file: baixado.buf.toString("base64") });
+      let avisoMeta = "";
+      const titulo = textoLimpo(b.titulo, 200), artista = textoLimpo(b.artista, 200);
+      if ((titulo || artista) && resultado && resultado.id) {
+        try {
+          const campos = {};
+          if (titulo) campos.title = titulo;
+          if (artista) campos.artist = artista;
+          await aplicarMetadados(resultado.id, campos);
+        } catch { avisoMeta = " O arquivo entrou, mas título/artista não salvaram agora: corrija no Gestor de Faixas."; }
+      }
       logPainel("Música importada por link direto: " + nome + ".");
       return json(res, 201, { ok: true, arquivo: resultado,
-        mensagem: "Tudo certo! \"" + nome + "\" entrou na sua biblioteca. Coloque numa playlist para tocar." });
+        mensagem: "Tudo certo! \"" + nome + "\" entrou na sua biblioteca" +
+          (pasta ? " na pasta \"" + pasta + "\"" : "") + ". Coloque numa playlist para tocar." + avisoMeta });
+    }
+    if (rota === "/painel/api/utilitario-ftp" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const acao = b.acao === "importar" ? "importar" : "testar";
+      const ftp = ftpSessao(b);
+      try {
+        await ftp.conectar();
+        if (acao === "testar") {
+          const itens = await ftp.listar();
+          return json(res, 200, { ok: true, itens,
+            mensagem: "Conexão deu certo! Achei " + itens.length + " item(ns) nessa pasta. Marque os áudios e toque em Importar marcados." });
+        }
+        const nomes = (Array.isArray(b.arquivos) ? b.arquivos : [])
+          .map(x => textoLimpo(x, 300)).filter(Boolean).slice(0, 20);
+        if (!nomes.length) return json(res, 400, { erro: "Marque pelo menos um áudio da lista para importar." });
+        if (!nomes.every(n => /\.(mp3|m4a|aac|ogg|flac|wav)$/i.test(n)))
+          return json(res, 400, { erro: "Só importo arquivos de áudio (MP3, M4A, AAC, OGG, FLAC ou WAV)." });
+        const pastaDestino = pastaSegura(b.pastaDestino);
+        const resultados = [];
+        for (const nome of nomes) {
+          try {
+            const buf = await ftp.baixar(nome, MAX_UPLOAD);
+            if (!buf.length) throw new Error("arquivo vazio no FTP de origem");
+            const base = path.basename(nome);
+            const destino = pastaDestino ? pastaDestino + "/" + base : base;
+            await azura("POST", S + "/files", { path: destino, file: buf.toString("base64") });
+            resultados.push({ nome, ok: true });
+          } catch (e) { resultados.push({ nome, ok: false, erro: e.message }); }
+        }
+        const okQtd = resultados.filter(r => r.ok).length;
+        logPainel("Importação de FTP: " + okQtd + " de " + nomes.length + " arquivo(s).");
+        return json(res, 200, { ok: okQtd > 0, resultados,
+          mensagem: okQtd + " de " + nomes.length + " arquivo(s) importado(s) para a sua biblioteca" +
+            (pastaDestino ? " na pasta \"" + pastaDestino + "\"" : "") + "." +
+            (okQtd < nomes.length ? " Veja o erro de cada um na lista." : "") });
+      } catch (e) {
+        return json(res, 400, { erro: e.message });
+      } finally { ftp.fechar(); }
+    }
+    /* Renomear em massa: aplica o título (metadado) de cada faixa e
+       devolve o resultado item a item. O nome do arquivo no servidor
+       não muda por esta rota — a tela diz isso. */
+    if (rota === "/painel/api/renomear-massa" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const itens = (Array.isArray(b.itens) ? b.itens : []).slice(0, 200);
+      if (!itens.length) return json(res, 400, { erro: "Nenhuma música marcada para renomear." });
+      const resultados = [];
+      for (const item of itens) {
+        const id = Number(item && item.id);
+        const titulo = textoLimpo(item && item.titulo, 200);
+        if (!id || !titulo) { resultados.push({ id: id || null, ok: false, erro: "título vazio" }); continue; }
+        try {
+          const campos = { title: titulo };
+          if (item.artista !== undefined) campos.artist = textoLimpo(item.artista, 200);
+          const conferido = await aplicarMetadados(id, campos);
+          const ok = !conferido || conferido.title === titulo;
+          resultados.push({ id, ok, titulo, erro: ok ? null : "o servidor não confirmou o novo título" });
+        } catch (e) { resultados.push({ id, ok: false, titulo, erro: e.message }); }
+      }
+      const okQtd = resultados.filter(r => r.ok).length;
+      logPainel("Renomear em massa: " + okQtd + " de " + resultados.length + " título(s).");
+      return json(res, 200, { ok: okQtd > 0, resultados,
+        mensagem: okQtd + " de " + resultados.length + " título(s) atualizado(s) na biblioteca." });
+    }
+    /* Operações em massa da Gerenciar Músicas: excluir, adicionar à
+       playlist e mover de pasta. Mover usa só operações reais já usadas
+       no painel (baixar o arquivo, enviar para a pasta nova com os
+       mesmos dados/playlists e apagar o antigo); se alguma etapa falhar,
+       o item volta como erro/parcial, nunca como sucesso fingido. */
+    if (rota === "/painel/api/arquivos-massa" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const acao = textoLimpo(b.acao, 20);
+      const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(Number).filter(n => n > 0))].slice(0, 100);
+      if (!ids.length) return json(res, 400, { erro: "Marque pelo menos uma música." });
+      if (acao === "excluir" && b.confirmar !== true)
+        return json(res, 400, { erro: "Confirme para apagar as músicas marcadas." });
+      const playlistId = Number(b.playlistId) || 0;
+      if (acao === "playlist" && !playlistId)
+        return json(res, 400, { erro: "Escolha a playlist de destino." });
+      const pastaDestino = pastaSegura(b.pastaDestino);
+      const resultados = [];
+      for (const id of ids) {
+        try {
+          if (acao === "excluir") {
+            await azura("DELETE", S + "/file/" + id);
+            resultados.push({ id, ok: true });
+          } else if (acao === "playlist") {
+            const atual = await azura("GET", S + "/file/" + id);
+            const atuais = (atual.playlists || []).map(x => typeof x === "object" ? x.id : x);
+            await azura("PUT", S + "/file/" + id,
+              { playlists: [...new Set([...atuais, playlistId])] });
+            resultados.push({ id, ok: true });
+          } else if (acao === "mover") {
+            const atual = await azura("GET", S + "/file/" + id);
+            const caminhoAtual = String(atual.path || "");
+            const base = path.basename(caminhoAtual);
+            if (!base) throw new Error("o servidor não mostrou o caminho deste arquivo");
+            const pastaAtual = caminhoAtual.includes("/")
+              ? caminhoAtual.slice(0, caminhoAtual.lastIndexOf("/")) : "";
+            if (pastaAtual === pastaDestino) {
+              resultados.push({ id, ok: true, nota: "já estava nessa pasta" }); continue;
+            }
+            if (!AZURA_KEY) throw new Error("a chave de ligação com o servidor ainda não foi colocada");
+            const r = await fetch(AZURA_URL + S + "/file/" + id + "/play",
+              { headers: { "X-API-Key": AZURA_KEY }, signal: AbortSignal.timeout(60000) });
+            if (!r.ok) throw new Error("o servidor não entregou o áudio para mover (erro " + r.status + ")");
+            const buf = await lerRespostaLimitada(r, MAX_UPLOAD);
+            const destino = pastaDestino ? pastaDestino + "/" + base : base;
+            const enviado = await azura("POST", S + "/files",
+              { path: destino, file: buf.toString("base64") });
+            if (enviado && enviado.id) {
+              const campos = {};
+              for (const [de, para] of [["title","title"],["artist","artist"],["album","album"],
+                  ["genre","genre"],["isrc","isrc"]])
+                if (atual[de] !== undefined && atual[de] !== null) campos[para] = atual[de];
+              const pls = (atual.playlists || []).map(x => typeof x === "object" ? x.id : x);
+              if (pls.length) campos.playlists = pls;
+              if (Object.keys(campos).length)
+                await aplicarMetadados(enviado.id, campos).catch(() => {});
+            }
+            try {
+              await azura("DELETE", S + "/file/" + id);
+              resultados.push({ id, ok: true });
+            } catch (e) {
+              resultados.push({ id, ok: false,
+                erro: "copiei para a pasta nova, mas não consegui apagar o antigo: " + e.message });
+            }
+          } else {
+            return json(res, 400, { erro: "Ação desconhecida." });
+          }
+        } catch (e) { resultados.push({ id, ok: false, erro: e.message }); }
+      }
+      const okQtd = resultados.filter(r => r.ok).length;
+      const rotulo = acao === "excluir" ? "apagada(s)" : acao === "playlist"
+        ? "colocada(s) na playlist" : "movida(s) de pasta";
+      logPainel("Operação em massa (" + acao + "): " + okQtd + " de " + ids.length + ".");
+      return json(res, 200, { ok: okQtd > 0, resultados,
+        mensagem: okQtd + " de " + ids.length + " música(s) " + rotulo + "." +
+          (okQtd < ids.length ? " As que falharam estão marcadas na lista." : "") });
     }
     if (rota === "/painel/api/renomear-arquivo" && req.method === "POST") {
       const b = await lerJSON(req);
       const id = Number(b.id);
       const novoNome = textoLimpo(b.novoNome, 160);
       if (!id || !novoNome) return json(res, 400, { erro: "Escolha o arquivo e o novo nome." });
-      const atual = await azura("GET", S + "/file/" + id);
-      const resultado = await azura("PUT", S + "/file/" + id, { title: novoNome });
+      const resultado = await aplicarMetadados(id, { title: novoNome });
       logPainel("Arquivo renomeado para \"" + novoNome + "\".");
       return json(res, 200, { ok: true, arquivo: resultado,
         mensagem: "Tudo certo! Título atualizado para \"" + novoNome + "\" na biblioteca." });
     }
-
 
     /* ===== Vídeo meio: músicas, faixas, playlists, agendamentos ===== */
     if (rota === "/painel/api/biblioteca" && req.method === "GET") {
@@ -2291,6 +3351,24 @@ async function api(req, res, url) {
       const site = lerSiteDB();
       const pedidosPeriodo = (site.pedidos || []).filter(p =>
         p.quando >= Date.now() - dias * 86400000).length;
+      let grade = null;
+      try {
+        const lista = await listarPlaylists();
+        grade = lista.filter(p => !RE_HORA_CERTA.test(String(p.name || "").trim()) &&
+            !RE_VINHETAS.test(String(p.name || "").trim()))
+          .map(p => ({ nome: p.name, faixas: p.num_songs || 0, ligada: !!p.is_enabled,
+            horarios: (p.schedule_items || []).length }));
+      } catch {}
+      const campanhasResumo = (lerStreaming().campanhas || []).map(c => ({
+        nome: c.nome, ativa: c.ativa !== false, frequencia: c.frequencia || null,
+        inicio: c.inicio || "", fim: c.fim || "", metaInsercoes: c.metaInsercoes || 0 }));
+      const historicoRecente = hist.slice(-20).reverse().map(h => ({
+        musica: h.song && h.song.title
+          ? ((h.song.artist ? h.song.artist + " – " : "") + h.song.title) : "—",
+        playlist: String(h.playlist || ""),
+        quando: h.played_at ? new Date(h.played_at * 1000).toISOString() : null,
+        ouvintes: Math.max(Number(h.listeners_start) || 0, Number(h.listeners_end) || 0)
+      }));
       return json(res, 200, {
         dias, conexoes,
         ouvintesUnicos: conexoes,
@@ -2305,6 +3383,7 @@ async function api(req, res, url) {
         maisTocadas: [...contagemMusicas.entries()].map(([musica, vezes]) => ({ musica, vezes }))
           .sort((a, b) => b.vezes - a.vezes).slice(0, 20),
         paises: ouvintes.paises, ouvintesAgora: ouvintes.total,
+        grade, campanhas: campanhasResumo, historicoRecente,
         avisos: [historico, porStream].filter(r => !r.ok).map(r => r.erro)
       });
     }
@@ -2338,6 +3417,51 @@ async function api(req, res, url) {
     if (rota === "/painel/api/recados-aprovados" && req.method === "GET") {
       const dados = lerStreaming();
       return json(res, 200, { aprovados: dados.recadosAprovados });
+    }
+    /* Campanhas: periodo/horarios/meta reais. A playlist Comerciais e
+       uma so: a ultima campanha salva manda na frequencia e no
+       agendamento (schedule_items com datas e horarios) dela. */
+    function lerCamposCampanha(b, base) {
+      const dataOk = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : "";
+      const horaOk = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || "")) ? String(v) : "";
+      const c = Object.assign({}, base || {});
+      if (b.nome !== undefined) c.nome = textoLimpo(b.nome, 80);
+      if (b.frequencia !== undefined)
+        c.frequencia = Math.min(100, Math.max(1, Number(b.frequencia) || 6));
+      if (b.ativa !== undefined) c.ativa = b.ativa !== false;
+      if (b.inicio !== undefined) c.inicio = dataOk(b.inicio);
+      if (b.fim !== undefined) c.fim = dataOk(b.fim);
+      if (b.horarioInicio !== undefined) c.horarioInicio = horaOk(b.horarioInicio);
+      if (b.horarioFim !== undefined) c.horarioFim = horaOk(b.horarioFim);
+      if (b.metaInsercoes !== undefined)
+        c.metaInsercoes = Math.min(100000, Math.max(0, Math.floor(Number(b.metaInsercoes) || 0)));
+      return c;
+    }
+    function erroCamposCampanha(c) {
+      if (!c.nome) return "Dê um nome para a campanha.";
+      if (c.inicio && c.fim && c.fim < c.inicio)
+        return "A data final da campanha é antes da data inicial. Confira o período.";
+      if ((c.horarioInicio && !c.horarioFim) || (!c.horarioInicio && c.horarioFim))
+        return "Preencha os dois horários da campanha (começo e fim) ou deixe os dois vazios.";
+      if (c.horarioInicio && c.horarioFim && c.horarioFim <= c.horarioInicio)
+        return "O horário final da campanha precisa ser depois do horário inicial.";
+      return null;
+    }
+    async function aplicarCampanha(campanha) {
+      const lista = await listarPlaylists();
+      let com = lista.find(x => /^comerciais$/i.test(String(x.name || "").trim()));
+      if (!com) com = await azura("POST", S + "/playlists", { name: "Comerciais" });
+      const num = h => Number(h.replace(":", ""));
+      const agendamento = (campanha.inicio || campanha.fim || campanha.horarioInicio)
+        ? [{ start_time: campanha.horarioInicio ? num(campanha.horarioInicio) : 0,
+             end_time: campanha.horarioFim ? num(campanha.horarioFim) : 2359,
+             start_date: campanha.inicio || null, end_date: campanha.fim || null,
+             days: [], loop_once: false }]
+        : [];
+      await atualizarPlaylist(com.id, { type: "once_per_x_songs",
+        play_per_songs: campanha.frequencia, is_enabled: campanha.ativa,
+        schedule_items: agendamento });
+      return com.id;
     }
     if (rota === "/painel/api/campanhas" && req.method === "GET") {
       const dados = lerStreaming();
@@ -2378,19 +3502,34 @@ async function api(req, res, url) {
         salvarStreaming(dados);
         return json(res, 200, { ok: true, mensagem: "Apagado." });
       }
-      const campanha = { id: novoId(), nome: textoLimpo(b.nome, 80),
-        frequencia: Math.min(100, Math.max(1, Number(b.frequencia) || 6)),
-        ativa: b.ativa !== false, criadoEm: new Date().toISOString() };
-      if (!campanha.nome) return json(res, 400, { erro: "Dê um nome para a campanha." });
+      if (b.acao === "editar") {
+        const idx = dados.campanhas.findIndex(c => c.id === b.id);
+        if (idx < 0) return json(res, 404, { erro: "Campanha não encontrada." });
+        const editada = lerCamposCampanha(b, dados.campanhas[idx]);
+        const erroC = erroCamposCampanha(editada);
+        if (erroC) return json(res, 400, { erro: erroC });
+        let aplicado = false, erro = null;
+        try { await aplicarCampanha(editada); aplicado = true; }
+        catch (e) { erro = e.message; }
+        editada.aplicado = aplicado;
+        editada.atualizadoEm = new Date().toISOString();
+        dados.campanhas[idx] = editada;
+        salvarStreaming(dados);
+        logPainel("Campanha de comerciais \"" + editada.nome + "\" editada.");
+        return json(res, 200, { ok: true, campanha: editada, campanhas: dados.campanhas,
+          mensagem: aplicado
+            ? "Tudo certo! Campanha \"" + editada.nome + "\" atualizada: um comercial a cada " +
+              editada.frequencia + " músicas" + (editada.ativa ? "." : " (pausada).")
+            : "Campanha salva no painel, mas ainda não foi aplicada no servidor: " + (erro || "tente de novo.") });
+      }
+      const campanha = lerCamposCampanha(b, { id: novoId(), frequencia: 6, ativa: true,
+        inicio: "", fim: "", horarioInicio: "", horarioFim: "", metaInsercoes: 0,
+        criadoEm: new Date().toISOString() });
+      const erroC = erroCamposCampanha(campanha);
+      if (erroC) return json(res, 400, { erro: erroC });
       let aplicado = false, erro = null;
-      try {
-        const lista = await listarPlaylists();
-        let com = lista.find(p => /^comerciais$/i.test(String(p.name || "").trim()));
-        if (!com) com = await azura("POST", S + "/playlists", { name: "Comerciais" });
-        await atualizarPlaylist(com.id, { type: "once_per_x_songs",
-          play_per_songs: campanha.frequencia, is_enabled: campanha.ativa });
-        aplicado = true;
-      } catch (e) { erro = e.message; }
+      try { await aplicarCampanha(campanha); aplicado = true; }
+      catch (e) { erro = e.message; }
       campanha.aplicado = aplicado;
       dados.campanhas.unshift(campanha);
       salvarStreaming(dados);
@@ -2399,6 +3538,92 @@ async function api(req, res, url) {
         mensagem: aplicado
           ? "Tudo certo! Campanha salva: um comercial a cada " + campanha.frequencia + " músicas. Envie os áudios em Campanhas → Enviar comercial."
           : "Campanha salva no painel, mas a frequência ainda não foi aplicada no servidor: " + (erro || "tente de novo.") });
+    }
+
+    /* Relatorio de veiculacao: insercoes reais do historico do
+       servidor. Comercial = tocou pela playlist Comerciais ou o arquivo
+       esta na playlist/pasta de comerciais. Sem historico = vazio
+       honesto, nunca insercao inventada. */
+    if (rota === "/painel/api/relatorio-veiculacao" && req.method === "GET") {
+      const dataOk = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : "";
+      const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+      const fim = dataOk(url.searchParams.get("fim")) || hoje;
+      const inicio = dataOk(url.searchParams.get("inicio")) ||
+        new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" })
+          .format(new Date(Date.now() - 29 * 86400000));
+      if (fim < inicio) return json(res, 400, { erro: "A data final é antes da inicial. Confira o período." });
+      const dados = lerStreaming();
+      const campanha = dados.campanhas.find(c => c.id === url.searchParams.get("campanhaId")) || null;
+      const iniEfetivo = campanha && campanha.inicio && campanha.inicio > inicio ? campanha.inicio : inicio;
+      const fimEfetivo = campanha && campanha.fim && campanha.fim < fim ? campanha.fim : fim;
+      const normalizar = v => String(v || "").normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+      let insercoes = [], aviso = null;
+      try {
+        const historico = await azura("GET", S + "/history?start=" + iniEfetivo + "&end=" + fimEfetivo);
+        const hist = Array.isArray(historico) ? historico : [];
+        const titulosComerciais = new Set();
+        try {
+          const lista = await listarPlaylists();
+          const com = lista.find(x => /^comerciais$/i.test(String(x.name || "").trim()));
+          const fontes = [S + "/files/list", S + "/files/list?currentDirectory=comerciais"];
+          for (const fonte of fontes) {
+            try {
+              const d = await azura("GET", fonte);
+              const itens = Array.isArray(d) ? d : (d.files || d.items || d.rows || []);
+              for (const i of itens) {
+                const m = i.media || i;
+                const pls = (m.playlists || []).map(x => typeof x === "object" ? x.id : x);
+                const caminho = String(i.path || m.path || "");
+                if ((com && pls.includes(com.id)) || /^comerciais\//i.test(caminho)) {
+                  if (m.title) titulosComerciais.add(normalizar(m.title));
+                  const arq = caminho.split("/").pop().replace(/\.[a-z0-9]+$/i, "");
+                  if (arq) titulosComerciais.add(normalizar(arq));
+                }
+              }
+            } catch {}
+          }
+        } catch {}
+        insercoes = hist.filter(h => {
+          const titulo = h.song && h.song.title ? normalizar(h.song.title) : "";
+          return /comercia/i.test(String(h.playlist || "")) ||
+            (titulo && titulosComerciais.has(titulo));
+        }).map(h => {
+          const quando = h.played_at ? new Date(h.played_at * 1000) : null;
+          return {
+            quando: quando ? quando.toISOString() : null,
+            dataHora: quando ? new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo",
+              day: "2-digit", month: "2-digit", year: "numeric",
+              hour: "2-digit", minute: "2-digit" }).format(quando) : "—",
+            comercial: h.song && h.song.title
+              ? ((h.song.artist ? h.song.artist + " – " : "") + h.song.title) : "Comercial",
+            playlist: String(h.playlist || "Comerciais"),
+            campanha: campanha ? campanha.nome : "",
+            ouvintes: Math.max(Number(h.listeners_start) || 0, Number(h.listeners_end) || 0)
+          };
+        }).filter(i => i.quando)
+          .sort((a, b) => b.quando.localeCompare(a.quando));
+        if (!insercoes.length)
+          aviso = "Nenhuma inserção de comercial neste período. O relatório enche conforme os comerciais tocam na rádio.";
+      } catch (e) {
+        aviso = "Não consegui ler o histórico do servidor agora. " +
+          "Nenhuma inserção foi inventada: tente de novo em instantes.";
+      }
+      if (url.searchParams.get("formato") === "csv") {
+        const celula = v => '"' + String(v === undefined || v === null ? "" : v).replace(/"/g, '""') + '"';
+        const linhas = ["data_hora;comercial;playlist;campanha;ouvintes_no_momento"];
+        for (const i of [...insercoes].reverse())
+          linhas.push([i.dataHora, i.comercial, i.playlist, i.campanha, i.ouvintes].map(celula).join(";"));
+        res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="relatorio-veiculacao-' + iniEfetivo + '-a-' + fimEfetivo + '.csv"',
+          "Cache-Control": "no-store" });
+        res.end("\ufeff" + linhas.join("\r\n") + "\r\n");
+        return;
+      }
+      return json(res, 200, { inicio: iniEfetivo, fim: fimEfetivo,
+        campanha: campanha ? { id: campanha.id, nome: campanha.nome,
+          metaInsercoes: campanha.metaInsercoes || 0 } : null,
+        total: insercoes.length, insercoes, aviso });
     }
 
     return json(res, 404, { erro: "Rota não encontrada." });
@@ -2797,6 +4022,116 @@ function qrSvg(texto, opcoes) {
     '<path d="' + caminho + '" fill="#000000"/></svg>';
 }
 
+/* ---------- Site Home Page (editor do painel) ----------
+   Os campos ficam em DATA_DIR/site-home.json. Slogan e aviso tambem
+   refletem na homepage principal (o server.js le este arquivo e aplica
+   nos dados do site). Tema/cores, logo, redes e blocos valem na pagina
+   publica propria /painel/home, sem mexer nem encurtar a homepage
+   atual. Dito assim, com honestidade, na tela do painel. */
+const SITE_HOME_PADRAO = {
+  ativa: true,
+  titulo: "Radiooliveira2015",
+  slogan: "A melhor web rádio do Brasil — sertanejo o dia todo",
+  aviso: "AO VIVO — Radiooliveira2015, a melhor web rádio do Brasil!",
+  descricao: "Ouça a Radiooliveira2015 ao vivo, peça sua música e fique por dentro da programação.",
+  cor: "#5b2a86", cor2: "#f5b301", logoUrl: "",
+  redes: { instagram: "", facebook: "", youtube: "", tiktok: "", kwai: "", whatsapp: "" },
+  blocos: { player: true, grade: true, pedidos: true, chat: true },
+  publicadoEm: null
+};
+function lerSiteHome() {
+  try {
+    const lido = JSON.parse(fs.readFileSync(SITE_HOME_FILE, "utf8"));
+    const home = Object.assign({}, SITE_HOME_PADRAO, lido);
+    home.redes = Object.assign({}, SITE_HOME_PADRAO.redes, lido.redes || {});
+    home.blocos = Object.assign({}, SITE_HOME_PADRAO.blocos, lido.blocos || {});
+    home.ativa = lido.ativa !== false;
+    return home;
+  } catch { return JSON.parse(JSON.stringify(SITE_HOME_PADRAO)); }
+}
+function salvarSiteHome(home) {
+  const tmp = SITE_HOME_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(home, null, 2));
+  fs.renameSync(tmp, SITE_HOME_FILE);
+}
+function paginaSiteHome(req, previa) {
+  const home = lerSiteHome();
+  const logo = home.logoUrl || "/logo.png";
+  const cab = '<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<title>' + escHtml(home.titulo) + '</title>' +
+    '<meta name="description" content="' + escHtml(home.descricao || home.slogan) + '">';
+  const estilo = '<style>*{box-sizing:border-box;margin:0;padding:0}' +
+    'body{font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:linear-gradient(180deg,' +
+    escHtml(home.cor) + ',#12082e);color:#fff;min-height:100vh;padding:28px 16px 40px;text-align:center}' +
+    '.aviso{background:' + escHtml(home.cor2) + ';color:#1a1206;font-weight:800;border-radius:999px;' +
+    'padding:9px 16px;display:inline-block;max-width:94vw}' +
+    '.logo{width:150px;height:150px;border-radius:50%;object-fit:cover;border:5px solid ' + escHtml(home.cor2) +
+    ';margin:22px auto 6px;display:block;background:#fff}' +
+    'h1{font-size:34px;margin:10px 0 6px}.slogan{color:#e8e2ff;font-size:17px}' +
+    '.desc{color:#cfc4ee;max-width:520px;margin:12px auto 0;line-height:1.55}' +
+    '.cartao{width:min(560px,96vw);margin:24px auto 0;background:#ffffff14;border:1px solid #ffffff2a;' +
+    'border-radius:20px;padding:20px;text-align:left;line-height:1.6}' +
+    '.cartao h2{font-size:19px;margin-bottom:10px}.cartao iframe{width:100%;border:0;border-radius:14px;background:#fff}' +
+    '.play{width:96px;height:96px;border-radius:50%;border:none;cursor:pointer;background:' + escHtml(home.cor2) +
+    ';color:#1a1206;font-size:40px;display:block;margin:8px auto}' +
+    '.redes{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:26px}' +
+    '.redes a{color:#fff;text-decoration:none;font-weight:700;border:1px solid #ffffff44;' +
+    'border-radius:999px;padding:10px 16px}.rodape{margin-top:30px;color:#cfc4ee;font-size:13px}' +
+    '.rodape a{color:inherit};text-decoration:none;font-weight:700;border:1px solid ${st.borda};background:${st.cartao};border-radius:999px;padding:11px 16px}.grade-linha{display:flex;justify-content:space-between;gap:12px;' +
+    'padding:8px 0;border-bottom:1px solid #ffffff22}.grade-linha:last-child{border:none}</style>';
+  if (!home.ativa && !previa) {
+    return '<!DOCTYPE html><html lang="pt-BR"><head>' + cab + estilo + '</head><body>' +
+      '<img class="logo" src="' + escHtml(logo) + '" alt="">' +
+      '<h1>' + escHtml(home.titulo) + '</h1>' +
+      '<p class="desc">Esta página está em pausa no momento. ' +
+      'Ouça a rádio no site principal: <a href="/" style="color:#fff;font-weight:700">radiooliveira2015.com.br</a></p>' +
+      '</body></html>';
+  }
+  const site = lerSiteDB();
+  const grade = Array.isArray(site.grade) ? site.grade : [];
+  const nomesRedes = { instagram: "Instagram", facebook: "Facebook", youtube: "YouTube",
+    tiktok: "TikTok", kwai: "Kwai", whatsapp: "WhatsApp" };
+  const redes = Object.keys(nomesRedes)
+    .filter(k => home.redes[k])
+    .map(k => '<a href="' + escHtml(home.redes[k]) + '" target="_blank" rel="noopener">' + nomesRedes[k] + '</a>')
+    .join("");
+  let corpo = (home.aviso ? '<span class="aviso">' + escHtml(home.aviso) + '</span>' : "") +
+    '<img class="logo" src="' + escHtml(logo) + '" alt="' + escHtml(home.titulo) + '">' +
+    '<h1>' + escHtml(home.titulo) + '</h1>' +
+    '<p class="slogan">' + escHtml(home.slogan) + '</p>' +
+    (home.descricao ? '<p class="desc">' + escHtml(home.descricao) + '</p>' : "");
+  if (home.blocos.player) {
+    corpo += '<div class="cartao" style="text-align:center"><h2>▶ Ouça ao vivo</h2>' +
+      '<button class="play" id="btnPlay" aria-label="Ouvir a rádio">▶</button>' +
+      '<p id="agoraTxt">Toque no play para ouvir</p></div>' +
+      '<audio id="audio" preload="none"></audio><script>' +
+      'var a=document.getElementById("audio"),b=document.getElementById("btnPlay");' +
+      'b.onclick=function(){if(a.paused){if(!a.src)a.src=' + JSON.stringify(STREAM_URL) +
+      ';a.play().then(function(){b.textContent="⏸";}).catch(function(){alert("Não consegui tocar agora.");});}' +
+      'else{a.pause();a.removeAttribute("src");a.load();b.textContent="▶";}};' +
+      'function ag(){fetch("/painel/api/agora").then(function(r){return r.json();}).then(function(d){' +
+      'var np=d&&d.now_playing&&d.now_playing.song;if(np&&np.title)' +
+      'document.getElementById("agoraTxt").textContent=(np.artist?np.artist+" – ":"")+np.title;' +
+      '}).catch(function(){});}ag();setInterval(ag,30000);</' + 'script>';
+  }
+  if (home.blocos.grade && grade.length) {
+    corpo += '<div class="cartao"><h2>🗓 Grade de programação</h2>' +
+      grade.map(g => '<div class="grade-linha"><span><b>' + escHtml(g.inicio || "") + '</b> ' +
+        escHtml(g.estilo || "") + '</span><span>' + escHtml(g.nome || "") + '</span></div>').join("") +
+      '<p style="color:#cfc4ee;margin-top:8px">Horário de Brasília.</p></div>';
+  }
+  if (home.blocos.pedidos)
+    corpo += '<div class="cartao"><h2>🎵 Pedidos de música</h2>' +
+      '<iframe src="/app/widget/pedidos" style="height:280px" title="Pedidos de música"></iframe></div>';
+  if (home.blocos.chat)
+    corpo += '<div class="cartao"><h2>💬 Chat com a rádio</h2>' +
+      '<iframe src="/app/widget/chat" style="height:380px" title="Chat com a rádio"></iframe></div>';
+  if (redes) corpo += '<div class="redes">' + redes + '</div>';
+  corpo += '<p class="rodape">© 2026 ' + escHtml(home.titulo) +
+    ' · <a href="/">radiooliveira2015.com.br</a> · <a href="/app">Página do app</a></p>';
+  return '<!DOCTYPE html><html lang="pt-BR"><head>' + cab + estilo + '</head><body>' + corpo + '</body></html>';
+}
+
 /* ---------- página pública do app (/app) ----------
    É o link de instalação que o Alex compartilha: player web com o
    layout/cores/logo que ele escolheu no painel, botão do APK Android,
@@ -2819,6 +4154,13 @@ function paginaApp(req) {
   const st = ESTILO_LAYOUT[app.layout] || ESTILO_LAYOUT.classico;
   const logo = app.logoUrl || "/logo.png";
   const link = origemDoPedido(req) + "/app";
+  const anuncio = app.anuncio && app.anuncio.ligado && app.anuncio.texto
+    ? (app.anuncio.link
+      ? '<a class="anuncio" href="' + escHtml(app.anuncio.link) + '" target="_blank" rel="noopener">📣 ' + escHtml(app.anuncio.texto) + '</a>'
+      : '<p class="anuncio">📣 ' + escHtml(app.anuncio.texto) + '</p>')
+    : "";
+  const menusApp = (app.menus || []).filter(m => m.mostrar !== false)
+    .map(m => '<a href="' + escHtml(m.link) + '">' + escHtml(m.nome) + '</a>').join("");
   const zap = app.whatsapp
     ? '<a class="btn zap" href="https://wa.me/' + escHtml(app.whatsapp) + '" target="_blank" rel="noopener">💬 Pedir música no WhatsApp</a>'
     : "";
@@ -2854,6 +4196,9 @@ h1{font-size:34px;margin:22px 0 6px;letter-spacing:-.5px}
 .qr{width:190px;height:190px;background:#fff;border-radius:16px;padding:10px;margin:22px auto 6px;display:block}
 .rodape{margin-top:34px;color:${st.suave};font-size:13px}
 .rodape a{color:inherit}
+.anuncio{display:block;width:min(460px,94vw);margin:20px auto 0;padding:15px 18px;border-radius:16px;background:${escHtml(app.cor2)};color:#1a1206;font-weight:800;text-decoration:none;line-height:1.45}
+.menus{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;width:min(520px,96vw);margin:24px auto 0}
+.menus a{color:${st.texto};text-decoration:none;font-weight:700;border:1px solid ${st.borda};background:${st.cartao};border-radius:999px;padding:11px 16px}
 </style>
 </head>
 <body>
@@ -2873,6 +4218,8 @@ ${app.descricao ? '<p class="desc">' + escHtml(app.descricao) + "</p>" : ""}
 <style>.reacao{padding:12px 18px;border-radius:999px;border:1px solid ${st.borda};background:${st.cartao};color:${st.texto};font-weight:700;cursor:pointer}</style>
 <a class="btn" href="/Radiooliveira2015.apk">📲 ${escHtml(app.textoBotao)} (Android)</a>
 ${zap}
+${anuncio}
+${menusApp ? '<nav class="menus">' + menusApp + '</nav>' : ""}
 <div class="cartao">
   <h2>Como instalar</h2>
   <p><b>Android:</b> toque no botão acima, baixe o arquivo e abra para instalar. Se o celular perguntar, permita instalar desta fonte.</p>
@@ -3120,6 +4467,12 @@ async function tratar(req, res, url) {
     return true;
   }
   if (!p.startsWith("/painel/")) return false;
+  if (p === "/painel/home" && req.method === "GET") {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache",
+      "X-Robots-Tag": "noindex, nofollow" });
+    res.end(paginaSiteHome(req, url.searchParams.get("previa") === "1"));
+    return true;
+  }
   if (p === "/painel/convidados" && req.method === "GET") {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
       "X-Robots-Tag": "noindex, nofollow" });

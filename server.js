@@ -387,10 +387,32 @@ function youtubeId(link) {
   return m ? m[1] : '';
 }
 
+// Site Home Page do painel RO2015: slogan/aviso salvos em
+// DATA_DIR/site-home.json valem tambem aqui na homepage (aplicados nos
+// dados do site quando o arquivo muda). O resto da pagina do painel
+// (cores, logo, redes, blocos) vive em /painel/home, sem encurtar esta.
+let siteHomeMtime = 0;
+function aplicarSiteHome() {
+  try {
+    const arquivo = path.join(DATA_DIR, 'site-home.json');
+    const mtime = fs.statSync(arquivo).mtimeMs;
+    if (mtime === siteHomeMtime) return;
+    siteHomeMtime = mtime;
+    const home = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
+    if (home && typeof home === 'object') {
+      db.siteHome = home;
+      if (home.slogan) db.config.slogan = String(home.slogan).slice(0, 160);
+      if (home.aviso) db.config.aviso = String(home.aviso).slice(0, 200);
+      salvar();
+    }
+  } catch {}
+}
 function estadoPublico() {
+  aplicarSiteHome();
   const opcoes = db.config.enqueteOpcoes || [];
   return {
     config: db.config,
+    siteHome: db.siteHome || null,
     stream: STREAM_URL,
     top10: db.top10,
     grade: db.grade || [],

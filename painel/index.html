@@ -3744,12 +3744,12 @@ function pintarGestor(d){
   $("gestorCorpo").innerHTML='<div class="duas-colunas">'+
     '<div class="card"><h3 style="font-size:19px">Pastas</h3><div style="margin-top:10px">'+
     '<button class="lista-linha" onclick="abrirPastaGestor(\'\')"><span>📁 <b>Raiz</b></span><span>›</span></button>'+
-    (GESTOR.pastas||[]).map(p=>'<button class="lista-linha" onclick="abrirPastaGestor(\''+esc(p.nome).replace(/'/g,"\\'")+'\')"><span>📁 <b>'+esc(p.nome)+'</b></span><span class="mut">'+(p.itens==null?"":p.itens)+"</span></button>").join("")+
+    (GESTOR.pastas||[]).map(p=>'<button class="lista-linha" onclick="abrirPastaGestor(\''+esc(p.caminho||p.nome).replace(/'/g,"\\'")+'\')"><span>📁 <b>'+esc(p.nome)+'</b></span><span class="mut">'+(p.itens==null?"":p.itens)+"</span></button>").join("")+
     '</div>'+
-    '<div style="margin-top:14px"><input class="search" id="gestorBusca" placeholder="⌕ Buscar por título, artista ou arquivo" onkeydown="if(event.key===\'Enter\')buscarGestor()">'+
+    '<div style="margin-top:14px"><input class="search" id="gestorBusca" placeholder="🔍 Buscar por título, artista ou arquivo" aria-label="Buscar música para editar" onkeydown="if(event.key===\'Enter\')buscarGestor()">'+
     '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><select id="gestorEscopo" style="flex:1;min-width:160px">'+
     '<option value="pasta">Buscar nesta pasta</option><option value="tudo">Buscar na biblioteca inteira</option></select>'+
-    '<button class="pillbtn" onclick="buscarGestor()">Buscar</button></div>'+
+    '<button class="pillbtn" onclick="buscarGestor()">🔍 Buscar</button></div>'+
     '<div id="gestorItens" style="margin-top:14px"></div>'+
     '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="pillbtn" onclick="gestorPagina(-1)">◀ Anterior</button>'+
     '<span id="gestorPaginaInfo" class="mut"></span>'+

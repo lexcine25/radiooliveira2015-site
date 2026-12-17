@@ -713,7 +713,8 @@ function lerFrequencia(b) {
    a rádio segue normal, só não fala a hora. */
 const RE_HORA_MINUTOS = /^hora certa minutos$/i;
 const PASTA_HORA_MINUTOS = "hora-certa-minutos";
-const vigia = { ultimaMusica: null, contadas: 0, idsHora: null, idsQuando: 0, rodando: false };
+const vigia = { ultimaMusica: null, contadas: 0, idsHora: null, idsQuando: 0, rodando: false,
+  desdeVinheta: null /* músicas desde a última vinheta (null = ainda não viu uma) */ };
 function ehJingle(np) {
   const s = (np && np.song) || {};
   const texto = ((s.title || "") + " " + (s.artist || "") + " " + (np.playlist || "")).toLowerCase();
@@ -743,6 +744,8 @@ async function fimDaFila(np, d) {
   const proxima = d && d.playing_next;
   if (proxima && Number(proxima.duration) > 0) fimMs += Number(proxima.duration) * 1000;
   let ultimoEhVinheta = !!(proxima && ehJingle(proxima));
+  let musicasNaFila = proxima ? 1 : 0;
+  let vinhetaNaFila = ultimoEhVinheta;
   try {
     const fila = await azura("GET", S + "/queue");
     const itens = Array.isArray(fila) ? fila : (fila.rows || fila.items || fila.queue || []);
@@ -766,11 +769,25 @@ async function fimDaFila(np, d) {
       const nomePlaylist = ultimo && (typeof ultimo.playlist === "string"
         ? ultimo.playlist : (ultimo.playlist && ultimo.playlist.name) || "");
       ultimoEhVinheta = ehJingle({ song: (ultimo && ultimo.song) || {}, playlist: nomePlaylist });
+      /* quantas músicas de verdade a hora certa vai esperar na fila,
+         e se já tem vinheta enfileirada (para não colar nela) */
+      musicasNaFila = 0; vinhetaNaFila = false;
+      for (const item of itens) {
+        if (!item || typeof item !== "object") continue;
+        const inicioBruto = Number(item.expected_play_time || item.timestamp_played ||
+          item.played_at || item.cued_at || item.timestamp_cued) || 0;
+        const inicioMs = inicioBruto > 1e12 ? inicioBruto : inicioBruto * 1000;
+        if (!(inicioMs > agora - 10 * 60 * 1000)) continue;
+        const nome = typeof item.playlist === "string"
+          ? item.playlist : (item.playlist && item.playlist.name) || "";
+        if (ehJingle({ song: item.song || {}, playlist: nome })) vinhetaNaFila = true;
+        else musicasNaFila++;
+      }
     }
   } catch (e) {
     logPainel("Não consegui ler a fila do AutoDJ para a hora certa: " + e.message);
   }
-  return { fimMs, ultimoEhVinheta };
+  return { fimMs, ultimoEhVinheta, musicasNaFila, vinhetaNaFila };
 }
 async function idsHoraMinutos() {
   if (vigia.idsHora && Date.now() - vigia.idsQuando < 10 * 60 * 1000) return vigia.idsHora;
@@ -900,8 +917,16 @@ async function passoVigia() {
     if (chave === vigia.ultimaMusica) return;
     const primeira = vigia.ultimaMusica === null;
     vigia.ultimaMusica = chave;
-    if (primeira || ehJingle(np)) return;
+    if (ehJingle(np)) {
+      /* vinheta tocou: zera a contagem para a hora certa cair longe dela
+         (a própria hora certa não zera, senão ela se esconderia) */
+      const texto = ((np.song.title || "") + " " + (np.playlist || "")).toLowerCase();
+      if (/vinheta/.test(texto)) vigia.desdeVinheta = 0;
+      return;
+    }
+    if (primeira) return;
     vigia.contadas++;
+    if (vigia.desdeVinheta !== null) vigia.desdeVinheta++;
     const frequencia = Math.min(100, Math.max(1, Number(cfg.frequencia) || 5));
     if (vigia.contadas < frequencia) return;
     /* Não embola com a vinheta: se a próxima já é vinheta, espera a
@@ -911,7 +936,17 @@ async function passoVigia() {
     const proxima = d && d.playing_next;
     if (proxima && ehJingle(proxima)) return;
     const fila = await fimDaFila(np, d);
-    if (fila.ultimoEhVinheta) return;
+    if (fila.ultimoEhVinheta || fila.vinhetaNaFila) return;
+    /* Separada da vinheta de verdade (pedido do Alex em 17/12/2026:
+       "Eu quero ela separada, não deixa junto não"). A vinheta toca a
+       cada 5 músicas e a hora certa só entra depois da fila do AutoDJ,
+       então calculamos em que posição ela vai cair: só dispara se cair
+       no meio do caminho entre duas vinhetas (posição 2 ou 3 de 5),
+       nunca colada antes ou depois de uma. Se ainda não vimos uma
+       vinheta desde que o painel ligou, espera a primeira passar. */
+    if (vigia.desdeVinheta === null) return;
+    const posicao = (vigia.desdeVinheta + (fila.musicasNaFila || 0)) % 5;
+    if (posicao !== 2 && posicao !== 3) return;
     vigia.contadas = 0;
     try {
       const alvo = await dispararHoraMinutos(np, d, fila);

@@ -58,6 +58,10 @@ function padrao() {
     videosSociais: [],
     videosCelular: [],
     appsDownload: [{ id: 'app-android', nome: 'App Android', link: 'https://play.google.com/store/apps/details?id=com.shoutcast.stm.radiooliveira' }, { id: 'app-novo', nome: 'Aplicativo novo', link: '/Radiooliveira2015.apk' }],
+    appsIngles: [
+      { id: 'bara', nome: 'Bara', descricao: 'Aprenda inglês conversando com a Bara, a capivara que fala, escuta e corrige você na hora. 🇺🇸', imagem: '/bara-icone.png', linkSite: 'https://bara-server-production-29e04c98.up.railway.app', apkLink: '/Bara.apk', arquivoApk: '', apkNome: '', visivel: true },
+      { id: 'falaai', nome: 'FalaAí', descricao: 'Aprenda idiomas conversando com a Luna, a corujinha que fala e escuta você.', imagem: '/falaai-icone.png', linkSite: 'https://web-production-feb36d4b.up.railway.app', apkLink: '', arquivoApk: '', apkNome: '', visivel: false },
+    ],
     fotosAlbum: [],
     top10: TOP10.map(([titulo, artista, video]) => ({ titulo, artista, video: video || '' })),
     grade: [
@@ -87,6 +91,7 @@ try {
     if (!Array.isArray(db.videosSociais)) db.videosSociais = [];
     if (!Array.isArray(db.videosCelular)) db.videosCelular = [];
     if (!Array.isArray(db.appsDownload)) db.appsDownload = [{ id: 'app-android', nome: 'App Android', link: 'https://play.google.com/store/apps/details?id=com.shoutcast.stm.radiooliveira' }, { id: 'app-novo', nome: 'Aplicativo novo', link: '/Radiooliveira2015.apk' }];
+    if (!Array.isArray(db.appsIngles)) db.appsIngles = padrao().appsIngles;
     if (!Array.isArray(db.fotosAlbum)) db.fotosAlbum = [];
     if (!Array.isArray(db.grade) || !db.grade.length) db.grade = padrao().grade;
     if (db.grade.length === 2 && db.grade[0].inicio === '06:00' && db.grade[0].fim === '22:00' && !db.grade[0].dias) db.grade = padrao().grade;
@@ -199,6 +204,12 @@ function imagemValida(v, obrigatoria) {
   if (s.length > 1500000) return null;
   if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(s)) return s;
   if (/^https:\/\/[^\s"'<>]+$/.test(s) && s.length <= 500) return s;
+  return null;
+}
+function linkAppValido(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  if ((/^https?:\/\/[^\s"'<>]+$/.test(s) || /^\/[^\s"'<>]*$/.test(s)) && s.length <= 500) return s;
   return null;
 }
 function linkValido(v) {
@@ -392,6 +403,10 @@ function estadoPublico() {
     videosSociais: db.videosSociais || [],
     videosCelular: db.videosCelular || [],
     appsDownload: db.appsDownload || [],
+    appsIngles: (db.appsIngles || []).filter((a) => a.visivel !== false).map((a) => ({
+      id: a.id, nome: a.nome, descricao: a.descricao || '', imagem: a.imagem || '',
+      linkSite: a.linkSite || '', apkLink: a.arquivoApk ? '/apps-ingles/' + a.arquivoApk : (a.apkLink || ''),
+    })),
     fotosAlbum: db.fotosAlbum || [],
     enquete: { pergunta: db.config.enquetePergunta, opcoes: opcoes.map((o) => ({ nome: o, votos: db.votos[o] || 0 })) },
     visitas: db.visitas,
@@ -447,7 +462,7 @@ const servidor = http.createServer(async (req, res) => {
       req.on('close', () => { try { ff.kill('SIGKILL'); } catch {} });
       return;
     }
-    if (!p.startsWith('/api/') && !p.startsWith('/videos-celular/')) return serveEstatico(req, res, p);
+    if (!p.startsWith('/api/') && !p.startsWith('/videos-celular/') && !p.startsWith('/apps-ingles/')) return serveEstatico(req, res, p);
 
     if (req.method === 'GET' && p === '/api/site') { buscaFutebol(); return responde(res, 200, estadoPublico()); }
     if (req.method === 'GET' && p === '/api/top10-video') {
@@ -502,6 +517,42 @@ const servidor = http.createServer(async (req, res) => {
       db.videosCelular.unshift({ id, titulo, arquivo: nome, quando: Date.now() });
       salvar();
       return responde(res, 200, { ok: true, videosCelular: db.videosCelular });
+    }
+    if (req.method === 'GET' && p.startsWith('/apps-ingles/')) {
+      const nome = path.basename(decodeURIComponent(p));
+      const arquivo = path.join(DATA_DIR, 'apps-ingles', nome);
+      if (!/^[\w-]+\.apk$/i.test(nome) || !fs.existsSync(arquivo)) { res.writeHead(404); return res.end('Aplicativo não encontrado'); }
+      const app = (db.appsIngles || []).find((a) => a.arquivoApk === nome);
+      const baixarComo = String((app && app.apkNome) || nome).replace(/[^\w.-]+/g, '-');
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.android.package-archive',
+        'Content-Length': fs.statSync(arquivo).size,
+        'Content-Disposition': 'attachment; filename="' + baixarComo + '"',
+        'Cache-Control': 'public, max-age=86400',
+      });
+      return fs.createReadStream(arquivo).pipe(res);
+    }
+    if (req.method === 'POST' && p === '/api/area/app-ingles-apk') {
+      if (!sessaoOk(req)) return responde(res, 401, { erro: 'Entre na sua área primeiro.' });
+      const app = (db.appsIngles || []).find((a) => a.id === url.searchParams.get('id'));
+      if (!app) return responde(res, 404, { erro: 'Salve o aplicativo primeiro, depois envie o APK.' });
+      const nomeOriginal = path.basename(texto(url.searchParams.get('nome'), 120));
+      if (!/\.apk$/i.test(nomeOriginal)) return responde(res, 400, { erro: 'Escolha um arquivo APK (termina com .apk).' });
+      const pasta = path.join(DATA_DIR, 'apps-ingles');
+      fs.mkdirSync(pasta, { recursive: true });
+      const nome = idNovo() + '.apk';
+      const destino = path.join(pasta, nome);
+      const saida = fs.createWriteStream(destino);
+      let bytes = 0; let estourou = false;
+      await new Promise((resolve) => {
+        req.on('data', (c) => { bytes += c.length; if (bytes > 50 * 1024 * 1024) { estourou = true; req.destroy(); } });
+        req.pipe(saida);
+        saida.on('finish', resolve); saida.on('error', resolve); req.on('error', resolve); req.on('close', resolve);
+      });
+      if (estourou || !bytes) { try { fs.unlinkSync(destino); } catch {} return responde(res, 413, { erro: 'O APK ficou muito grande (máximo 50 MB).' }); }
+      if (app.arquivoApk) { try { fs.unlinkSync(path.join(pasta, path.basename(app.arquivoApk))); } catch {} }
+      app.arquivoApk = nome; app.apkNome = nomeOriginal; salvar();
+      return responde(res, 200, { ok: true, appsIngles: db.appsIngles });
     }
     const corpo = req.method === 'POST' ? await leCorpo(req) : {};
     if (corpo.__grande) return responde(res, 413, { erro: 'A foto ficou muito grande. Tente uma foto menor.' });
@@ -594,7 +645,7 @@ const servidor = http.createServer(async (req, res) => {
         return responde(res, 200, {
           config: db.config, videos: db.videos, noticias: db.noticias,
           pedidos: db.pedidos, recados: db.recados,
-          anunciantes: db.anunciantes || [], ouvintes: db.ouvintes || [], videosSociais: db.videosSociais || [], videosCelular: db.videosCelular || [], appsDownload: db.appsDownload || [], fotosAlbum: db.fotosAlbum || [], top10: db.top10, grade: db.grade || [],
+          anunciantes: db.anunciantes || [], ouvintes: db.ouvintes || [], videosSociais: db.videosSociais || [], videosCelular: db.videosCelular || [], appsDownload: db.appsDownload || [], appsIngles: db.appsIngles || [], fotosAlbum: db.fotosAlbum || [], top10: db.top10, grade: db.grade || [],
           enquete: estadoPublico().enquete, visitas: db.visitas, online: onlineAgora(),
           emailRecuperacao: db.admin.emailRecuperacao,
         });
@@ -656,6 +707,42 @@ const servidor = http.createServer(async (req, res) => {
       if (p === '/api/area/app-download-apagar') {
         db.appsDownload = (db.appsDownload || []).filter((a) => a.id !== corpo.id); salvar();
         return responde(res, 200, { ok: true, appsDownload: db.appsDownload });
+      }
+      if (p === '/api/area/app-ingles') {
+        const nome = texto(corpo.nome, 80);
+        if (!nome) return responde(res, 400, { erro: 'Escreva o nome do aplicativo.' });
+        const imagem = imagemValida(corpo.imagem, false);
+        if (imagem === null) return responde(res, 400, { erro: 'A foto/ícone não é válida. Tente outra foto ou cole o link da imagem.' });
+        const linkSite = linkAppValido(corpo.linkSite);
+        if (linkSite === null) return responde(res, 400, { erro: 'O link do site precisa começar com https://' });
+        const apkLink = linkAppValido(corpo.apkLink);
+        if (apkLink === null) return responde(res, 400, { erro: 'O link do APK precisa começar com https://' });
+        if (!Array.isArray(db.appsIngles)) db.appsIngles = [];
+        const existente = corpo.id ? db.appsIngles.find((a) => a.id === corpo.id) : null;
+        if (corpo.id && !existente) return responde(res, 404, { erro: 'Aplicativo não encontrado.' });
+        if (!existente && db.appsIngles.length >= 30) return responde(res, 400, { erro: 'Limite de 30 aplicativos de inglês. Apague um para adicionar outro.' });
+        const dadosApp = {
+          nome, descricao: texto(corpo.descricao, 300),
+          imagem: imagem || (existente ? existente.imagem || '' : ''),
+          linkSite, apkLink, visivel: corpo.visivel !== false,
+        };
+        if (existente) Object.assign(existente, dadosApp);
+        else db.appsIngles.push({ id: idNovo(), arquivoApk: '', apkNome: '', ...dadosApp });
+        salvar();
+        const salvo = existente || db.appsIngles[db.appsIngles.length - 1];
+        return responde(res, 200, { ok: true, id: salvo.id, appsIngles: db.appsIngles });
+      }
+      if (p === '/api/area/app-ingles-visivel') {
+        const app = (db.appsIngles || []).find((a) => a.id === corpo.id);
+        if (!app) return responde(res, 404, { erro: 'Aplicativo não encontrado.' });
+        app.visivel = corpo.visivel !== false; salvar();
+        return responde(res, 200, { ok: true, appsIngles: db.appsIngles });
+      }
+      if (p === '/api/area/app-ingles-apagar') {
+        const alvo = (db.appsIngles || []).find((a) => a.id === corpo.id);
+        if (alvo && alvo.arquivoApk) { try { fs.unlinkSync(path.join(DATA_DIR, 'apps-ingles', path.basename(alvo.arquivoApk))); } catch {} }
+        db.appsIngles = (db.appsIngles || []).filter((a) => a.id !== corpo.id); salvar();
+        return responde(res, 200, { ok: true, appsIngles: db.appsIngles });
       }
       if (p === '/api/area/anunciante') {
         const nome = texto(corpo.nome, 80);

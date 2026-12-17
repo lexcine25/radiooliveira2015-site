@@ -673,11 +673,12 @@ function minutoAlvo(np, agoraMs) {
 }
 async function idsHoraMinutos() {
   if (vigia.idsHora && Date.now() - vigia.idsQuando < 10 * 60 * 1000) return vigia.idsHora;
-  const d = await azura("GET", S + "/files/list?currentDirectory=" + encodeURIComponent(PASTA_HORA_MINUTOS));
-  const itens = Array.isArray(d) ? d : (d.files || d.items || d.rows || []);
+  /* listarArquivosPasta segue a paginação se o servidor paginar —
+     são 1.440 arquivos e o minuto certo pode estar na última página. */
+  const itens = await listarArquivosPasta(PASTA_HORA_MINUTOS);
   const mapa = {};
   for (const i of itens) {
-    const m = String(i.name || i.path || "").toLowerCase().match(/hora-(\d{2})-(\d{2})\.mp3$/);
+    const m = String(i.nome || "").toLowerCase().match(/hora-(\d{2})-(\d{2})\.mp3$/);
     if (m && i.id) mapa[m[1] + ":" + m[2]] = i.id;
   }
   vigia.idsHora = mapa; vigia.idsQuando = Date.now();
@@ -695,6 +696,91 @@ async function dispararHoraMinutos(np) {
 async function playlistHoraMinutos() {
   const lista = await listarPlaylists();
   return lista.find(p => RE_HORA_MINUTOS.test(String(p.name || "").trim())) || null;
+}
+
+/* ---------- instalação da voz Homem 1 (botão no card) ----------
+   O Alex sobe as pastas hora-certa-minutos/ (1.440 MP3) e
+   vinhetas-homem1/ (4 MP3) pelo WinSCP e aperta um botão no painel:
+   aqui criamos/garantimos a playlist "Hora Certa Minutos" e
+   atribuímos todos os arquivos da pasta a ela, preservando as outras
+   playlists de cada arquivo. Idempotente: rodar de novo não duplica
+   playlist nem arquivo. As vinhetas novas NÃO entram na playlist
+   "Vinhetas" aqui (misturaria voz antiga e nova); só contamos quantas
+   foram encontradas — a troca é um passo separado com o Alex. */
+const PASTA_VINHETAS_HOMEM1 = "vinhetas-homem1";
+const CAMPOS_HORA_MINUTOS = {
+  name: "Hora Certa Minutos",
+  type: "once_per_x_songs",
+  play_per_songs: 10000, /* nunca toca sozinha: quem dispara é o vigia */
+  is_enabled: true,
+  is_jingle: true,
+  include_in_requests: true, /* o vigia pede o arquivo pela fila */
+  avoid_duplicates: false
+};
+let instalandoHomem1 = false;
+/* Lista todos os arquivos de uma pasta do servidor. O formato atual da
+   API devolve a lista inteira de uma vez; se um dia paginar (objeto com
+   rows/files), seguimos as páginas até não vir arquivo novo — sem
+   duplicar, porque guardamos por id. */
+async function listarArquivosPasta(pasta) {
+  const vistos = new Map();
+  for (let pagina = 1; pagina <= 100; pagina++) {
+    const d = await azura("GET", S + "/files/list?currentDirectory=" +
+      encodeURIComponent(pasta) + "&page=" + pagina);
+    const itens = Array.isArray(d) ? d : (d.files || d.items || d.rows || []);
+    let novos = 0;
+    for (const i of itens) {
+      if (!i || i.is_dir || i.type === "directory") continue;
+      const m = i.media || i;
+      const id = Number(m.id || i.id);
+      if (!id || vistos.has(id)) continue;
+      vistos.set(id, {
+        id,
+        nome: String(i.name || m.path || i.path || "").split("/").pop(),
+        playlists: Array.isArray(m.playlists)
+          ? m.playlists.map(x => Number(typeof x === "object" ? x.id : x)).filter(Boolean)
+          : null /* sem a lista na resposta: buscamos o arquivo antes de atribuir */
+      });
+      novos++;
+    }
+    if (!itens.length || !novos || Array.isArray(d)) break;
+    const totalPaginas = Number(d.totalPages || d.total_pages ||
+      (d.pagination && d.pagination.total_pages));
+    if (totalPaginas && pagina >= totalPaginas) break;
+  }
+  return [...vistos.values()];
+}
+/* Atribui os arquivos à playlist preservando as outras playlists de
+   cada um (mesmo PUT /file/{id} do editor/upload). Sem atribuição em
+   lote conhecida nesta API: 8 em paralelo para os 1.440 não demorarem
+   uma eternidade nem pesarem no servidor da rádio. Quem já está na
+   playlist é contado e pulado, sem erro nem duplicação. */
+async function atribuirArquivosPlaylist(arquivos, playlistId) {
+  let atribuidos = 0, jaEstavam = 0;
+  const falhas = [];
+  let indice = 0;
+  async function trabalhador() {
+    while (indice < arquivos.length) {
+      const arq = arquivos[indice++];
+      try {
+        let atuais = arq.playlists;
+        if (!Array.isArray(atuais)) {
+          const atual = await azura("GET", S + "/file/" + arq.id);
+          atuais = (atual.playlists || [])
+            .map(x => Number(typeof x === "object" ? x.id : x)).filter(Boolean);
+        }
+        if (atuais.includes(playlistId)) { jaEstavam++; continue; }
+        await azura("PUT", S + "/file/" + arq.id,
+          { playlists: [...new Set([...atuais, playlistId])] });
+        atribuidos++;
+      } catch (e) {
+        falhas.push({ arquivo: arq.nome || String(arq.id), erro: e.message });
+      }
+    }
+  }
+  await Promise.all(Array.from(
+    { length: Math.min(8, arquivos.length) }, trabalhador));
+  return { atribuidos, jaEstavam, falhas };
 }
 async function passoVigia() {
   const cfg = lerStreaming().horaMinutos || {};
@@ -1692,8 +1778,11 @@ async function api(req, res, url) {
           ligada: !!vinhetas.is_enabled
         } : { encontrada: false, frequencia: null, ligada: false },
         voz: resumoVozHoraCerta(),
-        minutos: Object.assign({}, lerStreaming().horaMinutos,
-          { playlistExiste: lista.some(p => RE_HORA_MINUTOS.test(String(p.name || "").trim())) }),
+        minutos: Object.assign({}, lerStreaming().horaMinutos, (() => {
+          const pl = lista.find(p => RE_HORA_MINUTOS.test(String(p.name || "").trim()));
+          return { playlistExiste: !!pl,
+            playlistArquivos: pl ? (Number(pl.num_songs) || 0) : 0 };
+        })()),
         erroServidor
       });
     }
@@ -1760,6 +1849,90 @@ async function api(req, res, url) {
       return json(res, 200, { ok: true, horaFalada: alvo.hora + ":" + alvo.minuto,
         mensagem: "Tudo certo! Coloquei na fila: quando a música atual acabar, ela fala " +
           alvo.hora + "h" + alvo.minuto + "." });
+    }
+
+    /* Instalar os áudios da voz Homem 1: cria/garante a playlist
+       "Hora Certa Minutos" e coloca nela todos os arquivos da pasta
+       hora-certa-minutos que o Alex subiu pelo WinSCP — sem ele
+       adicionar 1.440 arquivos um a um nem usar outro painel.
+       Idempotente e honesto: pasta ausente/vazia = erro dizendo o
+       passo que falta, sem criar playlist vazia nem fingir sucesso.
+       Não mexe na hora certa antiga, nas vinhetas nem na grade. */
+    if (rota === "/painel/api/hora-certa/instalar-homem1" && req.method === "POST") {
+      const b = await lerJSON(req);
+      if (b.confirmar !== true)
+        return json(res, 400, { erro: "Confirme para instalar os áudios da voz Homem 1." });
+      if (instalandoHomem1)
+        return json(res, 409, { erro: "A instalação já está andando. Aguarde ela terminar para apertar de novo." });
+      instalandoHomem1 = true;
+      try {
+        let arquivos;
+        try { arquivos = await listarArquivosPasta(PASTA_HORA_MINUTOS); }
+        catch (e) {
+          if (e.status === 503) throw e; /* sem chave: mensagem já diz o passo */
+          return json(res, 409, { erro: "Não achei a pasta hora-certa-minutos no servidor (" +
+            e.message + "). Suba a pasta hora-certa-minutos pelo WinSCP primeiro e aperte o botão de novo." });
+        }
+        if (!arquivos.length)
+          return json(res, 409, { erro: "A pasta hora-certa-minutos está vazia (ou não existe) no servidor. Suba os 1.440 áudios dela pelo WinSCP primeiro e aperte o botão de novo — não criei playlist vazia." });
+        /* Vinhetas novas: só contar. Entrar na playlist "Vinhetas" é
+           passo separado, para não misturar a voz antiga com a nova. */
+        const vinhetasNovas = await listarArquivosPasta(PASTA_VINHETAS_HOMEM1)
+          .then(l => l.length).catch(() => 0);
+
+        let playlist = await playlistHoraMinutos();
+        let playlistCriada = false;
+        if (!playlist) {
+          playlist = await azura("POST", S + "/playlists", Object.assign(
+            { description: "Hora certa com minutos (voz Homem 1). Quem dispara é o painel, a cada X músicas." },
+            CAMPOS_HORA_MINUTOS));
+          playlistCriada = true;
+        } else {
+          const divergente = Object.entries(CAMPOS_HORA_MINUTOS)
+            .some(([campo, valor]) => playlist[campo] !== valor);
+          /* atualizarPlaylist preserva agendamento e campos que a tela
+             não mostra; só garantimos os campos do vigia. */
+          if (divergente) playlist = await atualizarPlaylist(playlist.id, CAMPOS_HORA_MINUTOS);
+        }
+        const playlistId = Number(playlist && playlist.id);
+        if (!playlistId)
+          return json(res, 502, { erro: "O servidor não devolveu a playlist \"Hora Certa Minutos\". Tente de novo em instantes." });
+
+        const r = await atribuirArquivosPlaylist(arquivos, playlistId);
+        vigia.idsHora = null; vigia.idsQuando = 0; /* testar já usa os ids novos */
+        const dados = lerStreaming();
+        dados.horaMinutos = Object.assign({}, dados.horaMinutos, { playlistPronta: true });
+        salvarStreaming(dados);
+        logPainel("Voz Homem 1 instalada: playlist \"Hora Certa Minutos\" " +
+          (playlistCriada ? "criada" : "já existia") + ", " + r.atribuidos +
+          " arquivo(s) atribuído(s), " + r.jaEstavam + " já estava(m), " +
+          r.falhas.length + " falha(s). Vinhetas novas encontradas: " + vinhetasNovas + ".");
+        const resumo = {
+          ok: r.falhas.length === 0,
+          playlistCriada,
+          playlistId,
+          arquivosEncontrados: arquivos.length,
+          atribuidos: r.atribuidos,
+          jaEstavam: r.jaEstavam,
+          falhas: r.falhas.length,
+          falhasDetalhe: r.falhas.slice(0, 20),
+          vinhetasNovasEncontradas: vinhetasNovas
+        };
+        if (!r.atribuidos && !r.jaEstavam)
+          return json(res, 502, Object.assign(resumo, { erro:
+            "Não consegui colocar nenhum dos " + arquivos.length +
+            " áudios na playlist. Primeira falha: " +
+            (r.falhas[0] ? r.falhas[0].arquivo + " — " + r.falhas[0].erro : "sem detalhe") +
+            ". Confira o servidor e aperte o botão de novo." }));
+        return json(res, 200, Object.assign(resumo, { mensagem:
+          "Tudo certo! Voz Homem 1 instalada: " + arquivos.length +
+          " áudio(s) na pasta, " + r.atribuidos + " colocado(s) agora na playlist \"Hora Certa Minutos\"" +
+          (r.jaEstavam ? ", " + r.jaEstavam + " já estava(m) lá" : "") +
+          (playlistCriada ? " (playlist criada agora)" : " (a playlist já existia, não dupliquei)") + "." +
+          (r.falhas.length ? " ⚠️ " + r.falhas.length + " arquivo(s) falharam — aperte o botão de novo para tentar só os que faltam." : "") +
+          (vinhetasNovas ? " Achei também " + vinhetasNovas + " vinheta(s) nova(s) na pasta vinhetas-homem1; elas ainda NÃO entraram no ar (troca é o próximo passo, para não misturar com a voz antiga)." : "") +
+          " Agora aperte ▶ Testar agora e ouça a hora com minutos." }));
+      } finally { instalandoHomem1 = false; }
     }
 
     /* Mudar frequência/ligar-desligar a hora certa (as 24 playlists novas) */

@@ -412,6 +412,62 @@ async function api(req, res, url) {
     if (rota === "/painel/api/ouvintes" && req.method === "GET")
       return json(res, 200, await azura("GET", S + "/listeners"));
 
+    /* Audiência do dashboard: conexões hoje, pico do dia, tempo médio de
+       escuta, gráfico por dia e armazenamento — tudo de relatórios reais
+       do servidor (reports/overview/*, history, quota). O que a API não
+       der volta null e a tela mostra "—", nunca número inventado. */
+    if (rota === "/painel/api/audiencia" && req.method === "GET") {
+      const dias = [7, 15, 30].includes(Number(url.searchParams.get("dias")))
+        ? Number(url.searchParams.get("dias")) : 7;
+      const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+      const inicio = new Date(Date.now() - (dias - 1) * 86400000);
+      const inicioTxt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(inicio);
+      const qHoje = "?start=" + hoje + "&end=" + hoje;
+      const qPeriodo = "?start=" + inicioTxt + "&end=" + hoje;
+      const tentar = p => p.then(d => ({ ok: true, d })).catch(e => ({ ok: false, erro: e.message, status: e.status }));
+      const [charts, porStream, historico, quota] = await Promise.all([
+        tentar(azura("GET", S + "/reports/overview/charts" + qPeriodo)),
+        tentar(azura("GET", S + "/reports/overview/by-stream" + qHoje)),
+        tentar(azura("GET", S + "/history" + qHoje)),
+        tentar(azura("GET", S + "/quota"))
+      ]);
+      if (!charts.ok && !porStream.ok && !historico.ok && !quota.ok) {
+        const e = new Error(charts.erro || "Não consegui ler os relatórios do servidor agora.");
+        e.status = charts.status || 502; throw e;
+      }
+      /* Gráfico: ouvintes únicos por dia (daily.metrics[0].data = [{x,y}]) */
+      let grafico = null;
+      const serie = charts.ok && charts.d && charts.d.daily && charts.d.daily.metrics &&
+        charts.d.daily.metrics[0] && charts.d.daily.metrics[0].data;
+      if (Array.isArray(serie)) {
+        grafico = serie.map(p => ({
+          dia: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(p.x)),
+          ouvintes: Number(p.y) || 0
+        }));
+      }
+      /* Conexões hoje + tempo médio: relatório por stream soma ouvintes
+         únicos e segundos conectados de hoje */
+      let conexoesHoje = null, tempoMedioSeg = null;
+      const linhas = porStream.ok && porStream.d && Array.isArray(porStream.d.all) ? porStream.d.all : null;
+      if (linhas) {
+        const ouv = linhas.reduce((t, l) => t + (Number(l.listeners) || 0), 0);
+        const seg = linhas.reduce((t, l) => t + (Number(l.connected_seconds) || 0), 0);
+        conexoesHoje = ouv;
+        tempoMedioSeg = ouv > 0 ? Math.round(seg / ouv) : null;
+      }
+      /* Pico do dia: maior nº de ouvintes no início/fim de cada música de hoje */
+      let picoHoje = null;
+      if (historico.ok && Array.isArray(historico.d) && historico.d.length) {
+        picoHoje = historico.d.reduce((m, h) =>
+          Math.max(m, Number(h.listeners_start) || 0, Number(h.listeners_end) || 0), 0);
+      }
+      return json(res, 200, {
+        dias, conexoesHoje, picoHoje, tempoMedioSeg, grafico,
+        armazenamento: quota.ok ? quota.d : null,
+        avisos: [charts, porStream, historico, quota].filter(r => !r.ok).map(r => r.erro)
+      });
+    }
+
     /* Upload: navegador manda o arquivo cru; aqui vira o JSON que o
        AzuraCast espera em POST /station/{id}/files {path, file(base64)} */
     if (rota === "/painel/api/enviar-musica" && req.method === "POST") {

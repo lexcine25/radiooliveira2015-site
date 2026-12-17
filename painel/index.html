@@ -187,6 +187,58 @@ canvas.chart{width:100%;height:190px;display:block}
 }
 @media(min-width:1024px) and (max-width:1420px){.dash-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dash-col3{grid-column:1/-1}.baixo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 
+
+/* ===== Logo clicável, rodapé do menu e Ajuda/Tutoriais ===== */
+.logo-dashboard{cursor:pointer;background:none;border:none;padding:0;line-height:0;flex:none}
+.logo-dashboard:focus-visible,.srodape button:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:8px}
+.sidebar .logo-dashboard{margin:0 auto 12px}
+.sidebar .logo-dashboard .slogo{margin:0}
+.brand .logo-dashboard{max-width:72%}
+.brand .logo-dashboard img{width:210px;max-width:100%}
+.srodape{flex:none;background:#101735;border-top:1px solid #ffffff1f;margin:0 -8px;padding:11px 8px 13px;text-align:center;color:#c8cff2;font-size:11px;line-height:1.45}
+.srodape button{color:#fff;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:0}
+.srodape .rodape-longo{display:none}
+body.menu-aberto .srodape{font-size:12.5px;padding:13px 14px 15px;text-align:left}
+body.menu-aberto .srodape .rodape-longo{display:inline}
+body.menu-aberto .srodape .rodape-curto{display:none}
+.dfoot button{color:#fff;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:0}
+.ajuda-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.ajuda-conta{color:var(--mut);font-size:13px;font-weight:700}
+.ajuda-titulo{font-size:30px;line-height:1.15;margin:3px 0 6px}
+.ajuda-sub{color:var(--mut);line-height:1.5}
+.ajuda-total{background:#eef1f6;color:var(--txt);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:800;white-space:nowrap}
+body.escuro .ajuda-total{background:#232c5c;color:#fff}
+.ajuda-busca-linha{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:20px}
+.ajuda-busca{flex:1 1 320px}
+.ajuda-abas{display:flex;gap:8px;flex-wrap:wrap}
+.ajuda-aba{background:#eef1f6;color:var(--txt);border-radius:999px;padding:11px 16px;font-weight:800;cursor:pointer}
+.ajuda-aba.on{background:var(--navy);color:#fff}
+body.escuro .ajuda-aba{background:#232c5c;color:#fff}
+body.escuro .ajuda-aba.on{background:var(--gold);color:#141b3d}
+.ajuda-secao{font-size:13px;letter-spacing:.8px;font-weight:900;margin:26px 0 12px}
+.ajuda-destaques{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.ajuda-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;text-align:left;width:100%;cursor:pointer;color:var(--txt)}
+.ajuda-card:hover,.ajuda-linha:hover{border-color:#b9c2dc;background:#f8faff}
+body.escuro .ajuda-card{background:var(--card);color:var(--txt)}
+body.escuro .ajuda-card:hover,body.escuro .ajuda-linha:hover{background:#1d2752}
+.ajuda-icone{width:42px;height:42px;border-radius:12px;background:#eef1f6;display:flex;align-items:center;justify-content:center;font-size:21px;margin-bottom:14px}
+body.escuro .ajuda-icone{background:#232c5c}
+.ajuda-card b{display:block;line-height:1.4;font-size:16px}
+.ajuda-card small,.ajuda-linha small{color:var(--mut);display:block;margin-top:6px}
+.ajuda-lista{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+body.escuro .ajuda-lista{background:var(--card)}
+.ajuda-linha{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:16px 18px;border-bottom:1px solid var(--line);cursor:pointer;color:var(--txt);background:transparent}
+.ajuda-linha:last-child{border-bottom:none}
+.ajuda-linha .ajuda-icone{margin:0;flex:none}
+.ajuda-linha .ajuda-texto{flex:1;min-width:0}
+.ajuda-linha .ajuda-seta{color:var(--mut);font-size:22px}
+.ajuda-vazio{padding:26px 18px;color:var(--mut);line-height:1.6}
+.ajuda-guia h3{font-size:24px;line-height:1.25;margin:14px 0 8px}
+.ajuda-guia ol{margin:16px 0 4px 22px;line-height:1.65}
+.ajuda-guia li{margin:9px 0}
+@media(max-width:1100px){.ajuda-destaques{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.ajuda-destaques{grid-template-columns:1fr}.ajuda-titulo{font-size:25px}.ajuda-linha{padding:14px}}
+
 /* ===== Mensagem automática + Exibição ===== */
 .aviso-topo{display:flex;gap:14px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px;line-height:1.5;flex:1}
 .aviso-topo .aic{width:42px;height:42px;flex:none;border-radius:50%;background:#eef1f6;display:flex;align-items:center;justify-content:center;font-size:20px}
@@ -477,7 +529,7 @@ button.lista-linha{cursor:pointer}
 </section>
 <header class="topbar">
   <button class="ic hamb" onclick="abrirMenu()" aria-label="Menu">☰</button>
-  <img class="toplogo" src="logo-ro2015.webp" alt="RO2015 Streaming">
+  <button class="logo-dashboard" onclick="destino('Dashboard')" title="Voltar ao Dashboard" aria-label="Voltar ao Dashboard"><img class="toplogo" src="logo-ro2015.webp" alt="RO2015 Streaming"></button>
   <div class="ttl" id="topTitle">Dashboard</div>
   <button class="ic" onclick="focarBuscaPainel()" aria-label="Buscar no painel">⌕</button>
   <button class="ic" onclick="iniciarTour()" aria-label="Tour guiado do dashboard" title="Tour guiado">?</button>
@@ -511,7 +563,7 @@ button.lista-linha{cursor:pointer}
 </header>
 
 <aside class="sidebar" id="sidebar" aria-label="Menu do painel">
-  <img class="slogo" src="logo-ro2015.webp" alt="RO2015 Streaming">
+  <button class="logo-dashboard" onclick="destino('Dashboard')" title="Voltar ao Dashboard" aria-label="Voltar ao Dashboard"><img class="slogo" src="logo-ro2015.webp" alt="RO2015 Streaming"></button>
   <button class="sitem sbuscar-icone" onclick="focarBuscaPainel()" aria-label="Buscar no painel"><span class="sic">⌕</span><span class="snome">Buscar</span></button>
   <div class="ssearch-wrap">
     <input class="ssearch" id="sideSearch" placeholder="⌕ Buscar no painel" oninput="filtrarSidebar(this.value)">
@@ -519,18 +571,19 @@ button.lista-linha{cursor:pointer}
   </div>
   <div id="sideList"></div>
   <button class="sitem expandir" id="btnExpandir" onclick="alternarMenuLateral()"><span class="sic">▦</span><span id="expandirTxt">Expandir o menu</span></button>
+  <div class="srodape"><span class="rodape-longo">© 2018–2026 Streaming RO2015 · </span><span class="rodape-curto">© RO2015<br></span><button onclick="destino('Ajuda/Tutoriais')">Ajuda</button></div>
 </aside>
 <div class="drawer" id="drawer">
   <div class="shade" onclick="fecharMenu()"></div>
   <nav class="panel">
     <div class="brand">
-      <img src="logo-ro2015.webp" alt="RO2015 Streaming">
+      <button class="logo-dashboard" onclick="destino('Dashboard')" title="Voltar ao Dashboard" aria-label="Voltar ao Dashboard"><img src="logo-ro2015.webp" alt="RO2015 Streaming"></button>
       <button class="close" onclick="fecharMenu()" aria-label="Fechar">✕</button>
     </div>
     <input class="dsearch" placeholder="⌕  Buscar no painel" oninput="filtrarMenu(this.value)">
     <div id="menuList"></div>
     <button class="mi" onclick="sair()"><span>↩</span>Sair</button>
-    <div class="dfoot">© 2015–2026 RO2015 Streaming · Ajuda</div>
+    <div class="dfoot">© 2018–2026 Streaming RO2015 · <button onclick="destino('Ajuda/Tutoriais')">Ajuda</button></div>
   </nav>
 </div>
 
@@ -4579,29 +4632,103 @@ function telaApi(){
     'A <b>chave da API</b> que comanda o servidor nunca aparece aqui nem no navegador: ela fica guardada no servidor do painel.</p></div>');
 }
 const TUTORIAIS=[
- ["Como entrar ao vivo","Pelo Mixxx no computador (porta 8005, usuário alex) a música abaixa sozinha quando você fala. Pelo WebDJ é só a sua voz. Os dados estão em Streaming → Dados Conexão."],
- ["Hora certa","AutoDJ → Hora Certa: escolha a cada quantas músicas ela fala e ative. Ela sempre fala a hora daquele momento."],
- ["Vinhetas","Playlists → Hora certa e vinhetas: escolha a cada quantas músicas a vinheta entra e salve."],
- ["Playlists e grade","AutoDJ → Agendamentos: cada playlist tem dia e hora para entrar. Trocar Playlist coloca outra no ar na hora, e Voltar para a grade desfaz."],
- ["Enviar músicas","AutoDJ → Gerenciar Músicas: arraste os MP3, escolha a pasta e a playlist. Sobe direto para o seu servidor."],
- ["Comerciais","Campanhas → Campanhas de Comerciais: envie o áudio e escolha a cada quantas músicas ele toca."],
- ["Aplicativo","Aplicativos → Central de Apps: edite nome, cores e logo, troque o layout e compartilhe o link com QR."],
- ["FTP / SFTP","Servidor "+CONFIG.servidor+", porta 2022, usuário alex. No WinSCP, arraste as pastas para enviar em lote."],
- ["Geo-Blocking e proteção","Streaming → Geo-Blocking escolhe os países que ouvem. Ativar/Desativar Proteção liga o bloqueio contra flood num clique."],
- ["Pedidos, recados e chat","Ouvintes: o que o ouvinte escreve no site e nos widgets aparece aqui para você marcar, aprovar e responder."],
- ["Downloads","Painel de Controle → Downloads: Mixxx, WinSCP, Audacity e os arquivos da sua rádio, dos sites oficiais."]
+ {t:"Como agendar disparos de vinhetas, spots e hora certa",tipo:"Guia",destaque:true,resumo:"Frequência das vinhetas, spots e da hora certa.",passos:["Para vinhetas, abra AutoDJ → Hora Certa e ajuste a cada quantas músicas elas entram.","Na mesma tela, escolha a frequência da hora certa e a voz.","Para um spot ou comercial, abra Campanhas → Campanhas de Comerciais, envie o áudio e escolha a frequência.","Salve e ouça a rádio por algumas músicas para conferir o resultado."]},
+ {t:"Como agendar playlists por dia e horário",tipo:"Guia",destaque:true,resumo:"Grade por dia da semana e hora de entrada.",passos:["Abra AutoDJ → Gerenciar Playlists e clique em ✏️ Editar na playlist.","Na parte de agendamento, adicione o horário, marque os dias e confira início e fim.","Salve a playlist.","Confira em AutoDJ → Agendamentos Calendário se a semana ficou do jeito que você quer."]},
+ {t:"Como ajustar as Configurações do AutoDJ",tipo:"Guia",destaque:true,resumo:"Qualidade, transições e comportamento da programação.",passos:["Abra AutoDJ → Configurações AutoDJ.","Confira canal, formato e taxa de amostragem; as opções recomendadas já são as ideais para a maioria das rádios.","Altere só o que você realmente precisa e salve.","As mudanças de qualidade valem a partir da próxima vez que o AutoDJ for ligado."]},
+ {t:"Como escolher o programa para transmitir ao vivo",tipo:"Guia",destaque:true,resumo:"Mixxx para falar com música ou WebDJ só com a voz.",passos:["Use o Mixxx no computador quando quiser tocar música e falar por cima dela.","Use o WebDJ quando quiser entrar só com a sua voz pelo navegador.","Os dados de conexão ficam em Streaming → Dados Conexão; a senha do locutor fica só com você.","Antes de valer para os ouvintes, teste ouvindo pelo celular."]},
+ {t:"Como abrir uma pasta e enviar músicas para ela",tipo:"Guia",resumo:"Gerenciar Músicas abre todas as pastas.",passos:["Abra AutoDJ → Gerenciar Músicas.","Clique no nome de qualquer pasta; ela abre com as músicas, busca e ordenação por nome ou duração.","Confira no cartão Enviar Músicas se está escrito que os arquivos vão para aquela pasta.","Arraste os arquivos ou clique para escolher, depois envie. Para voltar, use a setinha ← Pastas."]},
+ {t:"Como apagar uma música da biblioteca",tipo:"Guia",resumo:"Remoção definitiva, com confirmação.",passos:["Abra AutoDJ → Biblioteca Musical ou a pasta em Gerenciar Músicas.","Encontre a música e clique em Apagar.","Leia a confirmação: ela sai do servidor e das playlists, sem volta.","Confirme só se tiver certeza."]},
+ {t:"Como baixar programas e arquivos da rádio",tipo:"Guia",resumo:"Downloads oficiais, aplicativo, playlists e QR.",passos:["Abra Painel de Controle → Downloads.","Escolha Mixxx, WinSCP, Audacity ou outro programa pelo site oficial.","Na parte Sua rádio, baixe o aplicativo Android, a playlist .m3u/.pls ou o QR do app.","Não baixe programa de transmissão de site desconhecido."]},
+ {t:"Como colocar uma música numa playlist",tipo:"Guia",resumo:"Pela Biblioteca Musical ou pelo editor da playlist.",passos:["Na Biblioteca Musical, encontre a música e clique em + Playlist.","Escolha a playlist e confirme.","Ou abra Gerenciar Playlists → ✏️ Editar e adicione músicas da biblioteca na lista da playlist.","Remover do editor tira só da playlist; o arquivo continua na biblioteca."]},
+ {t:"Como configurar a API e as integrações",tipo:"Guia",resumo:"Endereços públicos para site, app e programas.",passos:["Abra Painel de Controle → API.","Copie o endereço de tocando agora, stream, player ou playlist.","Cole no site, aplicativo ou programa que vai ler os dados.","A chave que comanda o servidor nunca aparece no navegador; ela fica guardada no servidor do painel."]},
+ {t:"Como configurar o Geo-Blocking",tipo:"Guia",resumo:"Escolher de quais países a rádio pode ser ouvida.",passos:["Abra Streaming → Geo-Blocking.","Escolha se só os países marcados ouvem ou se os marcados ficam bloqueados.","Marque os países e salve.","Se a tela disser que ainda não foi aplicado no servidor, siga o aviso dela antes de considerar a regra valendo."]},
+ {t:"Como configurar o Relay",tipo:"Guia",resumo:"Repetir outra transmissão na sua rádio.",passos:["Abra Streaming → Configurações Relay.","Informe o endereço público da transmissão que você quer repetir e salve.","Ouça a rádio para testar se o áudio entrou.","Endereço privado é recusado por segurança."]},
+ {t:"Como criar e organizar comerciais",tipo:"Guia",resumo:"Campanhas com frequência própria.",passos:["Abra Campanhas → Campanhas de Comerciais.","Crie a campanha e envie o áudio do comercial.","Escolha a cada quantas músicas ele toca e salve.","Ouça algumas músicas para conferir volume e frequência."]},
+ {t:"Como criar um locutor",tipo:"Guia",resumo:"Conta própria para quem entra ao vivo.",passos:["Abra AutoDJ → Locutores.","Clique para criar, informe o nome de usuário e o nome que aparece no ar.","A senha é digitada por você e não fica aparecendo na tela.","Passe os dados ao locutor por um canal seguro e teste a entrada antes do programa."]},
+ {t:"Como diagnosticar o AutoDJ",tipo:"Guia",resumo:"Checagens reais do servidor e da programação.",passos:["Abra AutoDJ → Diagnosticar AutoDJ.","Leia cada checagem: transmissão, AutoDJ, fila e playlists.","Se algo estiver parado, use as ações indicadas na tela.","Depois confira no Dashboard se a música voltou a tocar."]},
+ {t:"Como disparar um conteúdo na fila",tipo:"Guia",resumo:"Música, hora certa ou áudio gravado.",passos:["Abra AutoDJ → Disparar Conteúdo.","Escolha o tipo de conteúdo e o arquivo ou texto.","Confira antes de enviar e confirme.","Conteúdo que o servidor não toca sozinho mostra aviso claro, sem fingir que entrou."]},
+ {t:"Como editar a grade de programação",tipo:"Guia",resumo:"Programas, horários e locutor.",passos:["Abra Ouvintes → Grade de Programação.","Confira os programas e horários que aparecem para os ouvintes.","Use Novo programa quando precisar acrescentar um horário.","Salve e confira a prévia do widget."]},
+ {t:"Como editar o aplicativo da rádio",tipo:"Guia",resumo:"Nome, slogan, cores, logo e layout.",passos:["Abra Aplicativos → Central de Apps.","Em Editar app, mude nome, slogan, textos, cores e logo.","Escolha um dos layouts e salve.","A página do app atualiza na hora; compartilhe o link ou o QR com os ouvintes."]},
+ {t:"Como editar o nome e os dados de uma música",tipo:"Guia",resumo:"Título, artista, álbum, gênero e ISRC.",passos:["Abra AutoDJ → Gestor de Faixas.","Na lupa, escreva parte do título, do artista ou do nome do arquivo; a busca olha a biblioteca inteira.","Clique em ✏️ Editar na música encontrada.","Corrija os campos e salve. O título não pode ficar vazio."]},
+ {t:"Como editar uma playlist por completo",tipo:"Guia",resumo:"Nome, tipo, frequência, horário e músicas.",passos:["Abra AutoDJ → Gerenciar Playlists e clique em ✏️ Editar.","Altere nome, descrição, tipo, frequência e agendamento.","Na lista de músicas, procure, adicione, remova ou envie um MP3 direto para a playlist.","Salve e confira se a grade continua certa."]},
+ {t:"Como entrar ao vivo pelo Mixxx",tipo:"Guia",resumo:"Música no computador e voz por cima.",passos:["Abra Streaming → Dados Conexão e confira servidor, porta do locutor e usuário.","No Mixxx, configure a transmissão Icecast com esses dados; a senha é a do locutor, digitada só por você.","Carregue uma música, conecte e confira o ON AIR.","Use o TALK para falar e teste ouvindo pelo celular se a voz ficou limpa e a música abaixou."]},
+ {t:"Como entrar ao vivo pelo WebDJ",tipo:"Guia",resumo:"Só a sua voz, pelo navegador.",passos:["Abra WebDJ → Entrar ao vivo (WebDJ).","Entre com o usuário de locutor e a sua senha.","Permita o microfone e escolha o aparelho certo.","Se a voz cortar, baixe a taxa para 64 kbps e feche outras abas tocando a rádio no mesmo computador."]},
+ {t:"Como enviar músicas em lote pelo WinSCP",tipo:"Guia",resumo:"Para subir muitas pastas de uma vez.",passos:["Baixe o WinSCP em Painel de Controle → Downloads.","Crie uma conexão SFTP para o seu servidor, porta 2022, com o usuário de arquivos.","Arraste as pastas do computador para o servidor.","Para o dia a dia, prefira Gerenciar Músicas dentro do painel."]},
+ {t:"Como enviar músicas pelo painel",tipo:"Guia",resumo:"Arraste os MP3 sem sair do RO2015.",passos:["Abra AutoDJ → Gerenciar Músicas.","Abra a pasta de destino ou digite o nome de uma pasta nova.","Arraste os arquivos ou clique para escolher; várias de uma vez pode.","Escolha a playlist, se quiser, e clique em Enviar músicas."]},
+ {t:"Como falar com os ouvintes no chat",tipo:"Guia",resumo:"Mensagens do widget respondidas no painel.",passos:["Abra Ouvintes → Chat.","Leia as mensagens que chegaram pelo widget.","Responda na conversa e copie o link do chat se quiser divulgar.","Use as abas para separar todas, outros e espera."]},
+ {t:"Como fazer um spot na Fábrica de Spots",tipo:"Guia",resumo:"Texto falado, gravação e envio para a biblioteca.",passos:["Abra AutoDJ → Fábrica de Spots.","Escreva o texto e ouça a prévia, ou grave a sua própria voz.","Salve o spot na biblioteca.","Depois coloque o spot numa campanha ou dispare o conteúdo quando precisar."]},
+ {t:"Como montar a grade de vinhetas",tipo:"Guia",resumo:"Entrada, comerciais e saída por horário.",passos:["Abra Campanhas → Grade e Vinhetas.","Confira os blocos por horário e as opções de entrada e saída.","Envie os MP3 de entrada e saída quando precisar trocar.","Lembre: quem faz tocar é a frequência salva nas vinhetas e campanhas."]},
+ {t:"Como mudar a voz e a frequência da hora certa",tipo:"Guia",resumo:"Voz de mulher ou de homem, com minutos.",passos:["Abra AutoDJ → Hora Certa.","Ouça as amostras e escolha a voz.","Ajuste a cada quantas músicas ela fala e salve.","Se a tela disser que a voz ainda não está no ar, falta gerar e subir os arquivos dela no servidor."]},
+ {t:"Como mudar as configurações do painel",tipo:"Guia",resumo:"Senha, preferências e personalização.",passos:["Abra Painel de Controle → Configurações Painel.","Troque a senha do painel quando precisar; a nova senha é só sua.","Ajuste tela inicial, atalho e idioma nas preferências.","Use Personalizar no topo para modo escuro, compacto e menu lateral."]},
+ {t:"Como mudar as configurações da rádio",tipo:"Guia",resumo:"Informações, logo, servidor e monitoramento.",passos:["Abra Streaming → Configurações.","Confira as abas de informações da rádio, logo, servidor, players, celular/HLS e monitoramento.","Altere só o que você conhece e salve.","Se o servidor pedir reinício, a tela avisa antes."]},
+ {t:"Como olhar os logs",tipo:"Guia",resumo:"Streaming, AutoDJ e ações do painel.",passos:["Abra Logs e escolha Logs Streaming, Logs AutoDJ ou Logs Painel.","Use a busca para encontrar uma ação ou horário.","Nos logs do painel, confira quem fez o quê e quando.","Se a música parou, compare o horário do log com o Dashboard."]},
+ {t:"Como organizar os pedidos de música",tipo:"Guia",resumo:"Aguardando, tocados e exclusão.",passos:["Abra Ouvintes → Pedidos de Músicas.","Veja os pedidos de hoje e os que estão aguardando.","Marque como tocado depois que a música entrar.","Apague pedidos repetidos ou indevidos com a confirmação da tela."]},
+ {t:"Como proteger a transmissão",tipo:"Guia",resumo:"Flood, IPs, programas bloqueados e locutores.",passos:["Abra Streaming → Ativar/Desativar Proteção para ligar o bloqueio contra flood num clique.","Na tela completa de Proteção, confira locutores, pedidos, IPs e programas bloqueados.","Bloquear locutores impede entrada ao vivo; a tela pede confirmação antes.","Salve e confira o aviso de aplicado ou ainda não aplicado no servidor."]},
+ {t:"Como responder o mural de recados",tipo:"Guia",resumo:"Aprovar, apagar e divulgar o link.",passos:["Abra Ouvintes → Mural de Recados.","Leia os recados que chegaram do site e dos widgets.","Aprove os que podem aparecer e apague os indevidos.","Copie o link do mural para divulgar aos ouvintes."]},
+ {t:"Como trocar, pular ou recarregar a playlist",tipo:"Guia",resumo:"Ações rápidas do AutoDJ.",passos:["No Dashboard ou em AutoDJ, use Pular Música para ir para a próxima.","Use Trocar Playlist para colocar outra no ar na hora.","Use Recarregar Playlist depois de mudar muitas músicas.","Voltar para a grade desfaz a troca manual e retoma os horários."]},
+ {t:"Como usar a Biblioteca Musical",tipo:"Guia",resumo:"Ouvir, editar, colocar em playlist e apagar.",passos:["Abra AutoDJ → Biblioteca Musical.","Procure por música ou artista.","Use ▶ Ouvir quando o servidor entregar a prévia, ✏️ Editar para corrigir dados e + Playlist para programar.","Apagar pede confirmação e remove do servidor."]},
+ {t:"Como usar a Sala de Convidados",tipo:"Guia",resumo:"Link, código e teste de microfone do convidado.",passos:["Abra Streaming → Sala de Convidados.","Copie o link e o código e mande para o convidado.","Ele entra, testa o microfone e ouve a rádio na página.","Sendo direto: a voz do convidado ainda não entra no ar por essa página; combine telefone, WhatsApp ou usuário de locutor."]},
+ {t:"Como usar os players e widgets no site",tipo:"Guia",resumo:"Modelos, código de instalação e analytics.",passos:["Abra Players → Modelos & Integração e escolha o modelo.","Ajuste cores e logo e copie o código para colar no site.","Em Widgets, copie pedidos, recados, top, grade, histórico ou chat.","Em Analytics dos Players, confira reações, pedidos e países sem número inventado."]},
+ {t:"Como usar os utilitários",tipo:"Guia",resumo:"Gravador, link MP3 direto e organização.",passos:["Abra Utilitários.","Grave sua voz no navegador e envie para a biblioteca, se quiser.","Link MP3 direto só funciona com arquivo seu ou liberado para uso.","YouTube e Spotify não entregam MP3 para a rádio; use só material com direito de uso."]},
+ {t:"Como ver as estatísticas de audiência",tipo:"Guia",resumo:"Conexões, pico, tempo médio e horários fortes.",passos:["Abra Ouvintes → Estatísticas.","Escolha hoje, 7 dias ou 30 dias.","Confira conexões, pico, tempo médio e o gráfico por hora.","Quando o servidor não mandar um número, a tela mostra — em vez de inventar."]},
+ {t:"Como ver quem está ouvindo agora",tipo:"Guia",resumo:"Ouvintes conectados, país e cidade.",passos:["Abra Ouvintes → Ouvintes Conectados.","Veja quantos estão ouvindo e qual música está tocando.","Confira país, cidade, programa e tempo conectado na lista.","Use atualizar para reler os dados do servidor."]},
+ {t:"Como verificar o MultiPoint",tipo:"Guia",resumo:"Pontos de transmissão da sua rádio.",passos:["Abra Streaming → Gerenciar MultiPoint.","Confira os pontos que já existem no servidor.","Crie um novo ponto só se você souber para que ele serve.","Depois teste o endereço ouvindo pelo celular."]}
 ];
+let AJUDA={busca:"",aba:"todos",aberto:null};
 function telaAjuda(){
-  telaGenerica("Painel de Controle","Ajuda/Tutoriais","O caminho das pedras do seu painel",
-    '<div class="card"><input class="search" placeholder="⌕ Buscar tutorial" oninput="filtrarTutoriais(this.value)">'+
-    '<div class="grade-modelos" id="tutGrade" style="margin-top:14px"></div></div>');
-  filtrarTutoriais("");
+  AJUDA={busca:"",aba:"todos",aberto:null};
+  const guias=TUTORIAIS.filter(t=>t.tipo==="Guia").length;
+  const videos=TUTORIAIS.filter(t=>t.tipo==="Vídeo").length;
+  telaGenerica("Painel de Controle","Ajuda/Tutoriais","Guias para usar o painel RO2015, com os dados da sua rádio",
+    '<div class="card"><div class="ajuda-topo"><div><div class="ajuda-conta">Sua conta</div>'+
+    '<h2 class="ajuda-titulo">Ajuda e tutoriais</h2>'+
+    '<p class="ajuda-sub">Guias para usar o painel RO2015, com os dados da sua rádio</p></div>'+
+    '<span class="ajuda-total">'+TUTORIAIS.length+' tutoriais</span></div>'+
+    '<div class="ajuda-busca-linha"><input class="search ajuda-busca" id="ajudaBusca" placeholder="🔍 Buscar um assunto: playlist, AutoDJ, aplicativo..." oninput="AJUDA.busca=this.value;AJUDA.aberto=null;pintarAjuda()">'+
+    '<div class="ajuda-abas" role="tablist" aria-label="Tipo de tutorial">'+
+    '<button class="ajuda-aba on" data-aba="todos" onclick="AJUDA.aba=\'todos\';AJUDA.aberto=null;pintarAjuda()">Todos '+TUTORIAIS.length+'</button>'+
+    '<button class="ajuda-aba" data-aba="Guia" onclick="AJUDA.aba=\'Guia\';AJUDA.aberto=null;pintarAjuda()">Guias '+guias+'</button>'+
+    '<button class="ajuda-aba" data-aba="Vídeo" onclick="AJUDA.aba=\'Vídeo\';AJUDA.aberto=null;pintarAjuda()">Vídeos '+videos+'</button>'+
+    '</div></div><div id="ajudaResultados"></div></div>');
+  pintarAjuda();
 }
-function filtrarTutoriais(v){
-  const q=semAcento(v);
-  $("tutGrade").innerHTML=TUTORIAIS.filter(t=>semAcento(t[0]+" "+t[1]).includes(q)).map(t=>
-    '<div class="modelo-card" style="text-align:left"><b>'+esc(t[0])+'</b><p class="mut" style="line-height:1.6;margin-top:6px">'+esc(t[1])+"</p></div>").join("")
-    ||'<p class="mut">Nenhum tutorial com esse nome.</p>';
+function tutoriaisFiltrados(){
+  const q=semAcento(AJUDA.busca||"");
+  return TUTORIAIS.map((t,i)=>({t:t,i:i}))
+    .filter(x=>(AJUDA.aba==="todos"||x.t.tipo===AJUDA.aba)&&
+      (!q||semAcento(x.t.t+" "+x.t.resumo+" "+x.t.passos.join(" ")).includes(q)))
+    .sort((a,b)=>a.t.t.localeCompare(b.t.t,"pt-BR"));
+}
+function pintarAjuda(){
+  const box=$("ajudaResultados"); if(!box) return;
+  document.querySelectorAll(".ajuda-aba").forEach(b=>b.classList.toggle("on",b.dataset.aba===AJUDA.aba));
+  if(AJUDA.aberto!==null){
+    const t=TUTORIAIS[AJUDA.aberto];
+    box.innerHTML='<div class="ajuda-guia"><button class="pillbtn" onclick="AJUDA.aberto=null;pintarAjuda()">← Voltar aos tutoriais</button>'+
+      '<h3>'+esc(t.t)+'</h3><p class="mut">'+esc(t.tipo)+' · '+esc(t.resumo)+'</p><ol>'+
+      t.passos.map(p=>'<li>'+esc(p)+'</li>').join("")+'</ol></div>';
+    return;
+  }
+  const lista=tutoriaisFiltrados();
+  const destaques=TUTORIAIS.map((t,i)=>({t:t,i:i})).filter(x=>x.t.destaque);
+  let html="";
+  if(!AJUDA.busca&&AJUDA.aba==="todos"){
+    html+='<div class="ajuda-secao">OS MAIS PROCURADOS</div><div class="ajuda-destaques">'+
+      destaques.map(x=>'<button class="ajuda-card" onclick="abrirTutorial('+x.i+')"><span class="ajuda-icone">📖</span><b>'+esc(x.t.t)+'</b><small>'+esc(x.t.tipo)+'</small></button>').join("")+'</div>';
+  }
+  html+='<div class="ajuda-secao">Todos os tutoriais</div>'+
+    '<p class="mut" style="margin:-4px 0 12px">Em ordem alfabética · '+lista.length+' tutoriais</p>'+
+    '<div class="ajuda-lista">'+(lista.length?lista.map(x=>
+      '<button class="ajuda-linha" onclick="abrirTutorial('+x.i+')"><span class="ajuda-icone">'+(x.t.tipo==="Vídeo"?"▶":"📖")+'</span>'+
+      '<span class="ajuda-texto"><b>'+esc(x.t.t)+'</b><small>'+esc(x.t.tipo)+'</small></span><span class="ajuda-seta">›</span></button>').join("")
+      :'<div class="ajuda-vazio">'+(AJUDA.aba==="Vídeo"&&!AJUDA.busca
+        ?"Ainda não há vídeos de tutorial no painel RO2015. Use a aba Guias, que tem o passo a passo escrito."
+        :"Nenhum tutorial encontrado. Tente outra palavra, como playlist, AutoDJ ou aplicativo.")+'</div>')+'</div>';
+  box.innerHTML=html;
+}
+function abrirTutorial(i){
+  AJUDA.aberto=i; pintarAjuda();
+  const box=$("ajudaResultados"); if(box) box.scrollIntoView({behavior:"smooth",block:"start"});
 }
 function telaDownloads(){
   const base="https://"+CONFIG.servidor;

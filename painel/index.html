@@ -3748,7 +3748,7 @@ function pintarGestor(d){
     '</div>'+
     '<div style="margin-top:14px"><input class="search" id="gestorBusca" placeholder="🔍 Buscar por título, artista ou arquivo" aria-label="Buscar música para editar" onkeydown="if(event.key===\'Enter\')buscarGestor()">'+
     '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><select id="gestorEscopo" style="flex:1;min-width:160px">'+
-    '<option value="pasta">Buscar nesta pasta</option><option value="tudo">Buscar na biblioteca inteira</option></select>'+
+    '<option value="tudo" selected>Buscar na biblioteca inteira</option><option value="pasta">Buscar nesta pasta</option></select>'+
     '<button class="pillbtn" onclick="buscarGestor()">🔍 Buscar</button></div>'+
     '<div id="gestorItens" style="margin-top:14px"></div>'+
     '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="pillbtn" onclick="gestorPagina(-1)">◀ Anterior</button>'+
@@ -3773,7 +3773,8 @@ async function buscarGestor(){
   $("gestorItens").innerHTML='<p class="mut">Buscando…</p>';
   try{
     const q="/painel/api/biblioteca?busca="+encodeURIComponent(busca)+
-      (GESTOR.escopo==="pasta"&&GESTOR.pasta?"&pasta="+encodeURIComponent(GESTOR.pasta):"");
+      "&escopo="+encodeURIComponent(GESTOR.escopo)+
+      (GESTOR.escopo==="pasta"?"&pasta="+encodeURIComponent(GESTOR.pasta||""):"");
     const d=await chamar(q);
     montarItensGestor(d.itens);
   }catch(e){ $("gestorItens").innerHTML='<p class="mut">'+esc(e.message)+"</p>"; }

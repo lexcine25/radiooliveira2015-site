@@ -126,7 +126,8 @@ const STREAMING_PADRAO = {
   reacoes: {},
   restricoes: [],
   autodj: { canal: "estereo", formato: "mp3", bitrate: 128, taxa: 48000, protecoes: true, aoVivo: true },
-  horaCertaVoz: { escolhida: "atual", aplicada: "atual", atualizadoEm: null },
+  horaCertaVoz: { escolhida: "voz-homem1", aplicada: "atual", atualizadoEm: "2026-12-17T14:30:04.000Z" },
+  horaMinutos: { ligado: false, frequencia: 5, playlistPronta: false, ultimoDisparo: null, ultimoErro: null, atualizadoEm: null },
   chat: [],
   campanhas: [],
   blocosComerciais: [],
@@ -138,7 +139,7 @@ function lerStreaming() {
     const lido = JSON.parse(fs.readFileSync(STREAMING_FILE, "utf8"));
     const base = JSON.parse(JSON.stringify(STREAMING_PADRAO));
     const dados = Object.assign(base, lido);
-    for (const k of ["geo", "protecao", "flood", "sala", "configRadio", "relay", "preferencias", "player", "widgets", "autodj", "opcoesIntervalo"])
+    for (const k of ["geo", "protecao", "flood", "sala", "configRadio", "relay", "preferencias", "player", "widgets", "autodj", "opcoesIntervalo", "horaMinutos"])
       dados[k] = Object.assign({}, STREAMING_PADRAO[k], lido[k] || {});
     dados.horaCertaVoz = Object.assign({}, STREAMING_PADRAO.horaCertaVoz,
       typeof lido.horaCertaVoz === "string" ? { escolhida: lido.horaCertaVoz, aplicada: lido.horaCertaVoz }
@@ -499,6 +500,95 @@ function lerFrequencia(b) {
   return frequencia;
 }
 
+/* ---------- vigia da hora certa com minutos ----------
+   Arquivo gravado não sabe o minuto, então quem fala a hora certa com
+   minutos é o painel: ele vigia o tocando-agora, conta as músicas
+   (ignora vinheta/hora/comercial) e a cada X músicas coloca na fila
+   (POST /queue, mesmo caminho do Disparar Conteúdo) o arquivo
+   hora-certa-minutos/hora-HH-MM.mp3 do minuto em que ele vai tocar —
+   calculado pelo tempo que falta da música atual. Os arquivos ficam
+   na playlist "Hora Certa Minutos" (nunca toca sozinha). Se a playlist
+   ainda não existir no servidor, o vigia fica desligado e a tela avisa
+   o passo que falta — nunca finge que está falando. Se o vigia cair,
+   a rádio segue normal, só não fala a hora. */
+const RE_HORA_MINUTOS = /^hora certa minutos$/i;
+const PASTA_HORA_MINUTOS = "hora-certa-minutos";
+const vigia = { ultimaMusica: null, contadas: 0, idsHora: null, idsQuando: 0, rodando: false };
+function ehJingle(np) {
+  const s = (np && np.song) || {};
+  const texto = ((s.title || "") + " " + (s.artist || "") + " " + (np.playlist || "")).toLowerCase();
+  return /vinheta|hora certa|comercial|spot|jingle/.test(texto);
+}
+function minutoAlvo(np, agoraMs) {
+  const falta = Math.max(0, (Number(np.duration) || 0) - (Number(np.elapsed) || 0));
+  const quando = new Date((agoraMs || Date.now()) + falta * 1000);
+  const partes = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo",
+    hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(quando);
+  const pega = t => (partes.find(p => p.type === t) || {}).value || "00";
+  return { hora: pega("hour") === "24" ? "00" : pega("hour"), minuto: pega("minute"), faltaSeg: Math.round(falta) };
+}
+async function idsHoraMinutos() {
+  if (vigia.idsHora && Date.now() - vigia.idsQuando < 10 * 60 * 1000) return vigia.idsHora;
+  const d = await azura("GET", S + "/files/list?currentDirectory=" + encodeURIComponent(PASTA_HORA_MINUTOS));
+  const itens = Array.isArray(d) ? d : (d.files || d.items || d.rows || []);
+  const mapa = {};
+  for (const i of itens) {
+    const m = String(i.name || i.path || "").toLowerCase().match(/hora-(\d{2})-(\d{2})\.mp3$/);
+    if (m && i.id) mapa[m[1] + ":" + m[2]] = i.id;
+  }
+  vigia.idsHora = mapa; vigia.idsQuando = Date.now();
+  return mapa;
+}
+async function dispararHoraMinutos(np) {
+  const alvo = minutoAlvo(np || {});
+  const ids = await idsHoraMinutos();
+  const id = ids[alvo.hora + ":" + alvo.minuto];
+  if (!id) throw new Error("Não achei o arquivo hora-" + alvo.hora + "-" + alvo.minuto +
+    ".mp3 na pasta " + PASTA_HORA_MINUTOS + " do servidor. Suba a pasta hora-certa-minutos primeiro.");
+  await azura("POST", S + "/queue", { media_id: id });
+  return alvo;
+}
+async function playlistHoraMinutos() {
+  const lista = await listarPlaylists();
+  return lista.find(p => RE_HORA_MINUTOS.test(String(p.name || "").trim())) || null;
+}
+async function passoVigia() {
+  const cfg = lerStreaming().horaMinutos || {};
+  if (!cfg.ligado || !AZURA_KEY || vigia.rodando) return;
+  vigia.rodando = true;
+  try {
+    const r = await fetch(AZURA_URL + "/api/nowplaying/" + encodeURIComponent(SHORT_NAME),
+      { signal: AbortSignal.timeout(15000) });
+    if (!r.ok) return;
+    const d = await r.json();
+    const np = d && d.now_playing;
+    if (!np || !np.song) return;
+    const chave = (np.song.id || "") + "|" + (np.song.title || "") + "|" + (np.played_at || "");
+    if (chave === vigia.ultimaMusica) return;
+    const primeira = vigia.ultimaMusica === null;
+    vigia.ultimaMusica = chave;
+    if (primeira || ehJingle(np)) return;
+    vigia.contadas++;
+    const frequencia = Math.min(100, Math.max(1, Number(cfg.frequencia) || 5));
+    if (vigia.contadas < frequencia) return;
+    vigia.contadas = 0;
+    try {
+      const alvo = await dispararHoraMinutos(np);
+      const dados = lerStreaming();
+      dados.horaMinutos.ultimoDisparo = { quando: new Date().toISOString(),
+        horaFalada: alvo.hora + ":" + alvo.minuto };
+      dados.horaMinutos.ultimoErro = null;
+      salvarStreaming(dados);
+      logPainel("Hora certa com minutos disparada: " + alvo.hora + ":" + alvo.minuto + ".");
+    } catch (e) {
+      const dados = lerStreaming();
+      dados.horaMinutos.ultimoErro = e.message;
+      salvarStreaming(dados);
+    }
+  } catch {} finally { vigia.rodando = false; }
+}
+setInterval(passoVigia, 20000).unref();
+
 /* ---------- rotas da API do painel ---------- */
 async function api(req, res, url) {
   const rota = url.pathname;
@@ -676,17 +766,189 @@ async function api(req, res, url) {
     if (rota === "/painel/api/status-servidor" && req.method === "GET")
       return json(res, 200, await azura("GET", S + "/status"));
 
+    /* ===== Playlists: criar, editar tudo, músicas, excluir, duplicar =====
+       O Alex edita tudo pelo painel, igual ao de referência: nome,
+       descrição, tipo, ordem, peso, vinheta, frequência, opções,
+       agendamento e as músicas. Salvar preserva campos que a tela não
+       mostra (busca a playlist e devolve como está, mudando só o editado). */
+    const TIPOS_PLAYLIST = ["default", "once_per_x_songs", "once_per_x_minutes", "once_per_hour", "advanced"];
+    const ORDENS_PLAYLIST = ["shuffle", "random", "sequential"];
+    function validarPlaylist(b, parcial) {
+      const corpo = {};
+      if (!parcial || b.nome !== undefined) {
+        corpo.name = textoLimpo(b.nome, 120);
+        if (!corpo.name) return { erro: "Dê um nome para a playlist." };
+      }
+      if (b.descricao !== undefined) corpo.description = textoLimpo(b.descricao, 500);
+      if (b.tipo !== undefined) {
+        if (!TIPOS_PLAYLIST.includes(b.tipo)) return { erro: "Escolha um tipo de playlist válido." };
+        corpo.type = b.tipo;
+      }
+      if (b.ordem !== undefined) {
+        if (!ORDENS_PLAYLIST.includes(b.ordem)) return { erro: "Escolha a ordem das músicas (aleatória ou sequencial)." };
+        corpo.order = b.ordem;
+      }
+      const numero = (v, min, max, rotulo) => {
+        const n = Number(v);
+        if (!Number.isInteger(n) || n < min || n > max)
+          return { erro: rotulo + " precisa ser um número de " + min + " a " + max + "." };
+        return { valor: n };
+      };
+      if (b.peso !== undefined) { const r = numero(b.peso, 1, 25, "O peso"); if (r.erro) return r; corpo.weight = r.valor; }
+      if (b.prioridade !== undefined) { const r = numero(b.prioridade, 1, 25, "A prioridade"); if (r.erro) return r; corpo.priority = r.valor; }
+      if (b.aCadaMusicas !== undefined) { const r = numero(b.aCadaMusicas, 1, 10000, "A cada quantas músicas"); if (r.erro) return r; corpo.play_per_songs = r.valor; }
+      if (b.aCadaMinutos !== undefined) { const r = numero(b.aCadaMinutos, 1, 1440, "A cada quantos minutos"); if (r.erro) return r; corpo.play_per_minutes = r.valor; }
+      if (b.minutoDaHora !== undefined) { const r = numero(b.minutoDaHora, 0, 59, "O minuto da hora"); if (r.erro) return r; corpo.play_per_hour_minute = r.valor; }
+      const chaves = { ligada: "is_enabled", vinheta: "is_jingle", evitarDuplicadas: "avoid_duplicates",
+        aceitarPedidos: "include_in_requests", sobDemanda: "include_in_on_demand",
+        automacao: "include_in_automation", preservarFila: "preserve_queue_on_restart" };
+      for (const [daTela, daApi] of Object.entries(chaves))
+        if (b[daTela] !== undefined) corpo[daApi] = b[daTela] === true;
+      if (b.agendamento !== undefined) {
+        if (!Array.isArray(b.agendamento)) return { erro: "O agendamento veio de um jeito errado." };
+        const itens = [];
+        for (const item of b.agendamento) {
+          const horaOk = v => Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 2359 &&
+            Number(v) % 100 <= 59;
+          if (!horaOk(item.inicio) || !horaOk(item.fim))
+            return { erro: "Confira os horários do agendamento (hora e minuto válidos)." };
+          const dias = (Array.isArray(item.dias) ? item.dias : []).map(Number)
+            .filter(d => Number.isInteger(d) && d >= 0 && d <= 6);
+          itens.push({ start_time: Number(item.inicio), end_time: Number(item.fim),
+            start_date: item.dataInicio || null, end_date: item.dataFim || null,
+            days: [...new Set(dias)], loop_once: item.umaVez === true });
+        }
+        corpo.schedule_items = itens;
+      }
+      return { corpo };
+    }
+    function playlistEspecial(nome) {
+      const n = String(nome || "").trim();
+      if (RE_HORA_CERTA.test(n) || RE_HORA_MINUTOS.test(n)) return "hora certa";
+      if (RE_VINHETAS.test(n)) return "vinhetas";
+      if (/^(sertanejos 2024-2025|musicas de pagode|dance|internacional)$/i.test(n)) return "grade";
+      return null;
+    }
     if (rota === "/painel/api/playlists" && req.method === "GET")
       return json(res, 200, await azura("GET", S + "/playlists"));
     if (rota === "/painel/api/playlists" && req.method === "POST") {
       const b = await lerJSON(req);
-      const nome = String(b.nome || "").trim();
-      if (!nome) return json(res, 400, { erro: "Dê um nome para a playlist." });
-      return json(res, 201, await azura("POST", S + "/playlists", { name: nome }));
+      const v = validarPlaylist(b, false);
+      if (v.erro) return json(res, 400, { erro: v.erro });
+      const criada = await azura("POST", S + "/playlists", v.corpo);
+      logPainel("Playlist criada: \"" + v.corpo.name + "\".");
+      return json(res, 201, { ok: true, playlist: criada,
+        mensagem: "Tudo certo! Playlist \"" + v.corpo.name + "\" criada." });
     }
     const mPlaylist = rota.match(/^\/painel\/api\/playlists\/(\d+)\/(toggle|reshuffle)$/);
     if (mPlaylist && req.method === "POST")
       return json(res, 200, await azura("POST", S + "/playlist/" + mPlaylist[1] + "/" + mPlaylist[2]));
+    const mPlId = rota.match(/^\/painel\/api\/playlists\/(\d+)$/);
+    if (mPlId && req.method === "GET")
+      return json(res, 200, await azura("GET", S + "/playlist/" + mPlId[1]));
+    if (mPlId && req.method === "POST") {
+      const b = await lerJSON(req);
+      const v = validarPlaylist(b, true);
+      if (v.erro) return json(res, 400, { erro: v.erro });
+      const salva = await atualizarPlaylist(mPlId[1], v.corpo);
+      logPainel("Playlist editada: \"" + (salva.name || v.corpo.name || mPlId[1]) + "\".");
+      return json(res, 200, { ok: true, playlist: salva,
+        mensagem: "Tudo certo! Playlist \"" + (salva.name || "") + "\" salva." });
+    }
+    const mPlApagar = rota.match(/^\/painel\/api\/playlists\/(\d+)\/apagar$/);
+    if (mPlApagar && req.method === "POST") {
+      const b = await lerJSON(req);
+      if (b.confirmar !== true)
+        return json(res, 400, { erro: "Confirme para excluir a playlist. As músicas continuam na biblioteca." });
+      const atual = await azura("GET", S + "/playlist/" + mPlApagar[1]);
+      await azura("DELETE", S + "/playlist/" + mPlApagar[1]);
+      logPainel("Playlist excluída: \"" + (atual.name || mPlApagar[1]) + "\".");
+      return json(res, 200, { ok: true,
+        mensagem: "Playlist \"" + (atual.name || "") + "\" excluída. As músicas continuam na biblioteca." });
+    }
+    const mPlDuplicar = rota.match(/^\/painel\/api\/playlists\/(\d+)\/duplicar$/);
+    if (mPlDuplicar && req.method === "POST") {
+      const atual = await azura("GET", S + "/playlist/" + mPlDuplicar[1]);
+      const corpo = {};
+      for (const campo of CAMPOS_PLAYLIST)
+        if (atual && atual[campo] !== undefined && campo !== "name") corpo[campo] = atual[campo];
+      corpo.name = textoLimpo((atual.name || "Playlist") + " (cópia)", 120);
+      const copia = await azura("POST", S + "/playlists", corpo);
+      /* Copia as músicas: lê os arquivos da original e atribui à cópia,
+         preservando as outras playlists de cada arquivo. */
+      let copiadas = 0, falhas = 0;
+      try {
+        const d = await azura("GET", S + "/files/list");
+        const itens = Array.isArray(d) ? d : (d.files || d.items || d.rows || []);
+        for (const i of itens) {
+          const m = i.media || i;
+          const pls = (m.playlists || []).map(x => typeof x === "object" ? x.id : x);
+          if (!m.id || !pls.includes(Number(mPlDuplicar[1]))) continue;
+          try {
+            await azura("PUT", S + "/file/" + m.id, { playlists: [...new Set([...pls, copia.id])] });
+            copiadas++;
+          } catch { falhas++; }
+        }
+      } catch { falhas++; }
+      logPainel("Playlist duplicada: \"" + corpo.name + "\" (" + copiadas + " músicas).");
+      return json(res, 201, { ok: true, playlist: copia, copiadas,
+        mensagem: "Tudo certo! Cópia \"" + corpo.name + "\" criada com " + copiadas + " música(s)." +
+          (falhas ? " Algumas músicas não copiaram; confira na lista." : "") });
+    }
+    /* Músicas de uma playlist: lista paginada/buscável, adicionar da
+       biblioteca e remover só da playlist (arquivo continua). */
+    const mPlMusicas = rota.match(/^\/painel\/api\/playlists\/(\d+)\/musicas$/);
+    if (mPlMusicas && req.method === "GET") {
+      const id = Number(mPlMusicas[1]);
+      const busca = (url.searchParams.get("busca") || "").toLowerCase();
+      const pagina = Math.max(1, Number(url.searchParams.get("pagina")) || 1);
+      const porPagina = Math.min(100, Math.max(10, Number(url.searchParams.get("porPagina")) || 50));
+      const d = await azura("GET", S + "/files/list");
+      const itens = Array.isArray(d) ? d : (d.files || d.items || d.rows || []);
+      const todas = itens.map(i => {
+        const m = i.media || i;
+        return { id: m.id || i.id || null,
+          titulo: m.title || String(i.name || m.path || "").split("/").pop().replace(/\.[a-z0-9]+$/i, ""),
+          artista: m.artist || "", album: m.album || "", genero: m.genre || "",
+          isrc: m.isrc || "", capa: m.art || null, caminho: i.path || m.path || "",
+          playlists: (m.playlists || []).map(x => typeof x === "object" ? x.id : x) };
+      }).filter(i => i.id && i.playlists.includes(id));
+      const filtradas = busca
+        ? todas.filter(i => (i.titulo + " " + i.artista + " " + i.caminho).toLowerCase().includes(busca))
+        : todas;
+      return json(res, 200, { total: todas.length, encontradas: filtradas.length,
+        pagina, porPagina, paginas: Math.max(1, Math.ceil(filtradas.length / porPagina)),
+        musicas: filtradas.slice((pagina - 1) * porPagina, pagina * porPagina) });
+    }
+    const mPlMusicaAcao = rota.match(/^\/painel\/api\/playlists\/(\d+)\/musicas\/(adicionar|remover)$/);
+    if (mPlMusicaAcao && req.method === "POST") {
+      const b = await lerJSON(req);
+      const playlistId = Number(mPlMusicaAcao[1]);
+      const ids = (Array.isArray(b.arquivoIds) ? b.arquivoIds : [b.arquivoId])
+        .map(Number).filter(n => n > 0).slice(0, 200);
+      if (!ids.length) return json(res, 400, { erro: "Escolha pelo menos uma música." });
+      let feitas = 0; const falhas = [];
+      for (const mediaId of ids) {
+        try {
+          const atual = await azura("GET", S + "/file/" + mediaId);
+          const atuais = (atual.playlists || []).map(x => typeof x === "object" ? x.id : x);
+          const novas = mPlMusicaAcao[2] === "adicionar"
+            ? [...new Set([...atuais, playlistId])]
+            : atuais.filter(x => x !== playlistId);
+          await azura("PUT", S + "/file/" + mediaId, { playlists: novas });
+          feitas++;
+        } catch (e) { falhas.push(e.message); }
+      }
+      if (!feitas)
+        return json(res, 502, { erro: "Não consegui " +
+          (mPlMusicaAcao[2] === "adicionar" ? "adicionar" : "remover") + " as músicas: " + falhas.join(" · ") });
+      logPainel("Playlist " + playlistId + ": " + feitas + " música(s) " +
+        (mPlMusicaAcao[2] === "adicionar" ? "adicionada(s)" : "removida(s)") + ".");
+      return json(res, 200, { ok: true, feitas,
+        mensagem: "Tudo certo! " + feitas + " música(s) " +
+          (mPlMusicaAcao[2] === "adicionar" ? "entraram na playlist." : "saíram da playlist. Os arquivos continuam na biblioteca.") +
+          (falhas.length ? " " + falhas.length + " não deu(ram) certo." : "") });
+    }
 
     /* Hora certa e vinhetas: leitura da frequência atual */
     if (rota === "/painel/api/hora-certa-vinhetas" && req.method === "GET") {
@@ -711,6 +973,8 @@ async function api(req, res, url) {
           ligada: !!vinhetas.is_enabled
         } : { encontrada: false, frequencia: null, ligada: false },
         voz: resumoVozHoraCerta(),
+        minutos: Object.assign({}, lerStreaming().horaMinutos,
+          { playlistExiste: lista.some(p => RE_HORA_MINUTOS.test(String(p.name || "").trim())) }),
         erroServidor
       });
     }
@@ -733,6 +997,50 @@ async function api(req, res, url) {
         mensagem: resumo.pendente
           ? "Voz " + voz.nome + " salva. No ar ainda está a voz anterior: a troca vale depois de gerar e subir os arquivos dessa voz no servidor."
           : "Voz " + voz.nome + " salva — é a que já está no ar." });
+    }
+
+    /* Vigia da hora com minutos: ligar/desligar + frequência.
+       Só liga de verdade se a playlist "Hora Certa Minutos" existir no
+       servidor; senão avisa o passo que falta, sem fingir. */
+    if (rota === "/painel/api/hora-certa/minutos" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const frequencia = lerFrequencia(b);
+      if (frequencia === null)
+        return json(res, 400, { erro: "Escolha a cada quantas músicas a hora certa fala (de 1 a 100)." });
+      const ligado = b.ligado === true;
+      let playlist = null;
+      try { playlist = await playlistHoraMinutos(); } catch (e) {
+        return json(res, 502, { erro: "Não consegui ler as playlists do servidor agora: " + e.message });
+      }
+      if (ligado && !playlist)
+        return json(res, 409, { erro: "Ainda falta um passo no servidor: subir a pasta hora-certa-minutos e criar a playlist \"Hora Certa Minutos\" com esses arquivos. Sem ela, o vigia não tem o que falar — por isso não liguei." });
+      const dados = lerStreaming();
+      dados.horaMinutos = Object.assign({}, dados.horaMinutos,
+        { ligado, frequencia, playlistPronta: !!playlist, atualizadoEm: new Date().toISOString() });
+      salvarStreaming(dados);
+      vigia.contadas = 0;
+      logPainel("Vigia da hora com minutos " + (ligado ? "ligado (a cada " + frequencia + " músicas)" : "desligado") + ".");
+      return json(res, 200, { ok: true, minutos: dados.horaMinutos,
+        mensagem: ligado
+          ? "Tudo certo! Hora certa com minutos ligada: fala a cada " + frequencia + " músicas, com hora e minutos."
+          : "Vigia da hora com minutos desligado. As playlists antigas continuam como estão." });
+    }
+    /* Testar agora: coloca na fila o arquivo do minuto em que vai tocar */
+    if (rota === "/painel/api/hora-certa/minutos/testar" && req.method === "POST") {
+      const playlist = await playlistHoraMinutos().catch(() => null);
+      if (!playlist)
+        return json(res, 409, { erro: "Ainda falta subir a pasta hora-certa-minutos e criar a playlist \"Hora Certa Minutos\" no servidor. Sem ela não tem o que testar." });
+      let np = {};
+      try {
+        const r = await fetch(AZURA_URL + "/api/nowplaying/" + encodeURIComponent(SHORT_NAME),
+          { signal: AbortSignal.timeout(15000) });
+        if (r.ok) np = (await r.json()).now_playing || {};
+      } catch {}
+      const alvo = await dispararHoraMinutos(np);
+      logPainel("Teste da hora com minutos: " + alvo.hora + ":" + alvo.minuto + ".");
+      return json(res, 200, { ok: true, horaFalada: alvo.hora + ":" + alvo.minuto,
+        mensagem: "Tudo certo! Coloquei na fila: quando a música atual acabar, ela fala " +
+          alvo.hora + "h" + alvo.minuto + "." });
     }
 
     /* Mudar frequência/ligar-desligar a hora certa (as 24 playlists novas) */
@@ -1743,9 +2051,11 @@ async function api(req, res, url) {
       const b = await lerJSON(req);
       const id = Number(b.id || b.arquivoId);
       if (!id) return json(res, 400, { erro: "Escolha a faixa." });
+      if (b.titulo !== undefined && !textoLimpo(b.titulo, 200))
+        return json(res, 400, { erro: "O título da música não pode ficar vazio." });
       const atual = await azura("GET", S + "/file/" + id);
       const corpo = {};
-      for (const campo of ["title", "artist", "album", "genre", "isrc", "lyrics", "playlists"])
+      for (const campo of ["title", "artist", "album", "genre", "isrc", "lyrics", "playlists", "art"])
         if (atual && atual[campo] !== undefined) corpo[campo] = atual[campo];
       if (b.titulo !== undefined) corpo.title = textoLimpo(b.titulo, 200);
       if (b.artista !== undefined) corpo.artist = textoLimpo(b.artista, 200);

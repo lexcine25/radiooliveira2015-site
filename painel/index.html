@@ -134,6 +134,53 @@ canvas.chart{width:100%;height:190px;display:block}
 .login-foot{margin-top:auto;padding-top:44px;color:#7a8194;font-size:13px;text-align:center}
 @media(min-width:700px){.wrap{max-width:680px}}
 @media(max-width:520px){.topbar{gap:10px;padding:12px}.topbar .toplogo{height:26px}.topbar .ttl{font-size:17px}.topbar .hide-sm{display:none}}
+
+/* ===== Computador: menu lateral + 3 colunas + player fixo ===== */
+.sidebar{display:none}
+.playerbar{position:fixed;left:0;right:0;bottom:64px;z-index:42;background:#fff;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:8px 14px;box-shadow:0 -2px 12px #0001}
+.playerbar .pplay{width:46px;height:46px;border-radius:50%;background:var(--navy);color:#fff;font-size:18px;flex:none}
+.playerbar img{width:44px;height:44px;border-radius:8px;object-fit:cover;background:linear-gradient(135deg,var(--purple),var(--gold))}
+.playerbar .pttl{flex:1;min-width:0}.playerbar .pttl b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.playerbar .pttl span{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.playerbar .noar2{color:#067a2e;font-weight:800;font-size:13px;white-space:nowrap}
+.playerbar input[type=range]{width:110px;accent-color:var(--navy)}
+.dash-grid{display:block}.dash-col{min-width:0}
+.topbar .quem{display:none}
+@media(max-width:1023px){.playerbar .volwrap{display:none}body{padding-bottom:170px}}
+@media(min-width:1024px){
+ body{padding-bottom:84px;padding-left:118px}
+ body.menu-aberto{padding-left:248px}
+ .tabbar,.fab,.mini{display:none!important}
+ .wrap{max-width:none;margin:0;padding:18px 22px 10px}
+ .topbar{background:#fff;color:var(--txt);border-bottom:1px solid var(--line);padding:12px 22px;gap:18px}
+ .topbar .ttl{font-size:22px}
+ .topbar .toplogo,.topbar .hamb{display:none}
+ .topbar .quem{display:flex;align-items:center;gap:10px;font-weight:700}
+ .topbar .pers{display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:15px}
+ .sidebar{display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:118px;z-index:50;background:linear-gradient(180deg,#141b3d,#0a1030);color:#fff;padding:16px 8px 12px;overflow-y:auto}
+ body.menu-aberto .sidebar{width:248px}
+ .sidebar .slogo{width:96px;margin:2px auto 14px;display:block}
+ body.menu-aberto .sidebar .slogo{width:190px}
+ .sidebar .ssearch{width:100%;background:#ffffff14;border:1px solid #ffffff33;border-radius:12px;padding:10px;color:#fff;font-size:14px;margin-bottom:12px}
+ .sidebar .ssearch::placeholder{color:#aab3d6}
+ .sitem{display:flex;flex-direction:column;align-items:center;gap:5px;width:100%;color:#dfe4ff;font-size:13px;font-weight:600;padding:12px 4px;border-radius:12px;text-align:center}
+ .sitem .sic{font-size:21px;line-height:1}
+ .sitem:hover{background:#ffffff14}
+ .sitem.on{background:#ffffff1f;color:#fff;box-shadow:inset 3px 0 0 var(--gold)}
+ body.menu-aberto .sitem{flex-direction:row;justify-content:flex-start;gap:14px;font-size:16px;padding:13px 14px;text-align:left}
+ .sidebar .expandir{margin-top:auto;background:#ffffff14;border-radius:12px}
+ .dash-grid{display:grid;grid-template-columns:minmax(300px,1.05fr) minmax(280px,.95fr) minmax(320px,1.15fr);gap:20px;align-items:start}
+ .dash-col .sect:first-child{margin-top:2px}
+ .autodj-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
+ .autodj-grid .act{padding:13px 10px;font-size:15px;background:transparent;border-radius:10px}
+ .autodj-grid .act:hover{background:#f4f6fa}
+ .baixo-grid{display:grid;grid-template-columns:1.2fr .8fr 1fr;gap:20px;align-items:start;margin-top:4px}
+ .playerbar{bottom:0;left:118px;padding:10px 22px}
+ body.menu-aberto .playerbar{left:248px}
+ .card{border-radius:16px}
+ #scr-ouvintes,#scr-playlists,#scr-pedidos,#scr-autodj{max-width:980px}
+}
+@media(min-width:1024px) and (max-width:1280px){.dash-grid{grid-template-columns:1fr 1fr}.dash-col3{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -166,16 +213,35 @@ canvas.chart{width:100%;height:190px;display:block}
   <div class="login-foot">© 2026 RO2015 STREAMING. Todos os direitos reservados.</div>
 </section>
 <header class="topbar">
-  <button class="ic" onclick="abrirMenu()" aria-label="Menu">☰</button>
+  <button class="ic hamb" onclick="abrirMenu()" aria-label="Menu">☰</button>
   <img class="toplogo" src="logo-ro2015.webp" alt="RO2015 Streaming">
   <div class="ttl" id="topTitle">Dashboard</div>
   <button class="ic" onclick="aviso('Busca do painel em breve.')" aria-label="Buscar">⌕</button>
   <button class="ic hide-sm" onclick="aviso('Ajuda: fale com o Alex pelo WhatsApp da rádio.')" aria-label="Ajuda">?</button>
-  <button class="ic hide-sm" onclick="aviso('Personalização de cores em breve.')" aria-label="Personalizar">🎨</button>
+  <button class="pers hide-sm" onclick="aviso('Personalização de cores em breve.')">🎨 Personalizar</button>
   <button class="ic badge" onclick="aviso('Sem notificações novas.')" aria-label="Notificações">🔔</button>
-  <img class="avatar" src="logo.png" alt="Radiooliveira2015">
+  <span class="quem"><img class="avatar" src="logo.png" alt="">Radiooliveira2015</span>
 </header>
 
+<aside class="sidebar" id="sidebar" aria-label="Menu do painel">
+  <img class="slogo" src="logo-ro2015.webp" alt="RO2015 Streaming">
+  <input class="ssearch" placeholder="⌕ Buscar" oninput="filtrarSidebar(this.value)">
+  <div id="sideList">
+    <button class="sitem on" data-scr="inicio" onclick="ir('inicio')"><span class="sic">⌂</span>Dashboard</button>
+    <button class="sitem" onclick="ir('inicio');setTimeout(()=>document.getElementById('connFields').scrollIntoView({behavior:'smooth'}),80)"><span class="sic">📻</span>Streaming</button>
+    <button class="sitem" data-scr="autodj" onclick="ir('autodj')"><span class="sic">🤖</span>AutoDJ</button>
+    <button class="sitem" onclick="aviso('WebDJ: entre ao vivo pelo programa de transmissão com seu usuário de locutor. O microfone por cima da música estamos arrumando. Nada foi alterado.')"><span class="sic">🎙</span>WebDJ</button>
+    <button class="sitem" onclick="aviso('Live: entrada ao vivo pelo Mixxx com seu usuário de locutor. Nada foi alterado.')"><span class="sic">📡</span>Live</button>
+    <button class="sitem" data-scr="ouvintes" onclick="ir('ouvintes')"><span class="ic2 sic">👥</span>Ouvintes</button>
+    <button class="sitem" onclick="ir('playlists')"><span class="sic">📣</span>Campanhas</button>
+    <button class="sitem" onclick="aviso('Aplicativos: o app da rádio já está no site, em Siga a rádio. Nada foi alterado.')"><span class="sic">📱</span>Aplicativos</button>
+    <button class="sitem" onclick="aviso('Players: o player do site e do app tocam a sua rádio. Nada foi alterado.')"><span class="sic">▶</span>Players</button>
+    <button class="sitem" data-scr="playlists" onclick="ir('playlists')"><span class="sic">☰</span>Playlists</button>
+    <button class="sitem" data-scr="pedidos" onclick="ir('pedidos')"><span class="sic">🎵</span>Pedidos</button>
+    <button class="sitem" onclick="sair()"><span class="sic">↩</span>Sair</button>
+  </div>
+  <button class="sitem expandir" onclick="document.body.classList.toggle('menu-aberto')"><span class="sic">▦</span>Expandir o menu</button>
+</aside>
 <div class="drawer" id="drawer">
   <div class="shade" onclick="fecharMenu()"></div>
   <nav class="panel">
@@ -198,6 +264,8 @@ canvas.chart{width:100%;height:190px;display:block}
     <button class="pillbtn" onclick="carregar(true)" aria-label="Atualizar">↻</button>
   </div>
   <div class="note" id="connNote">Conectando com o seu servidor…</div>
+<div class="dash-grid">
+<div class="dash-col dash-col1">
   <div class="sect">Status da transmissão</div>
   <div class="status">
     <div class="disc">💿</div>
@@ -209,46 +277,32 @@ canvas.chart{width:100%;height:190px;display:block}
     <button class="act red" onclick="desligar('autodj')">⊘ Desligar <b>AUTODJ</b></button>
     <button class="act" onclick="reiniciar('tudo')">↻ Reiniciar <b>STR/ADJ</b></button>
     <div class="sect" style="margin:18px 0 10px">Ações do AutoDJ</div>
+    <div class="autodj-grid">
     <button class="act" onclick="pularMusica()">⏭ Pular música</button>
     <button class="act" onclick="ir('playlists')">⇄ Trocar playlist</button>
     <button class="act" onclick="reiniciar('autodj')">↻ Recarregar playlist</button>
     <button class="act" onclick="acao('Disparar conteúdo (vinheta/comercial)')">〰 Disparar conteúdo</button>
     <button class="act" onclick="ir('autodj')">⚙ Configurações do AutoDJ</button>
     <button class="act" onclick="diagnosticar()">ⓘ Diagnosticar AutoDJ</button>
+    </div>
     <div style="background:#f4f6fa;border-radius:14px;padding:16px;margin-top:14px">
       <h4 id="progAtualNome" style="font-size:18px">—</h4>
       <p class="mut" id="progAtualInfo" style="margin-top:4px">—</p>
     </div>
   </div>
 
-  <div class="sect">Tocando agora</div>
-  <div class="card">
-    <div class="now">
-      <img id="nowCover" src="logo.png" alt="">
-      <div><h3 id="nowTitle">Aguardando músicas</h3><div class="art" id="nowArtist">Suba suas músicas para a rádio começar a tocar</div></div>
-    </div>
-    <div class="next"><b>A SEGUIR</b><span id="nextSong">—</span></div>
-  </div>
-
-  <div class="sect">Programação de hoje <span class="right">🗓 VER A SEMANA</span></div>
-  <div class="card"><div class="tl" id="gradeHoje"></div>
-    <div class="row" style="margin-top:14px"><span class="mut" id="amanhaTxt"></span>
-    <button class="pillbtn" onclick="ir('playlists')">+ Agendar playlist</button></div>
-  </div>
-
+</div>
+<div class="dash-col dash-col2">
   <div class="sect">Ouvintes agora <span class="right" onclick="ir('ouvintes')">↗</span></div>
   <div class="card">
     <div class="big" id="ouvAgora">0</div>
     <div class="prog"><i id="ouvBar" style="width:0%"></i></div>
-    <div class="row" style="margin-top:10px"><span class="mut" id="ouvPct">0% do limite em uso</span><span class="mut">limite do plano: <b id="ouvLimite">500</b></span></div>
+    <div class="row" style="margin-top:10px"><span class="mut" id="ouvPct">ouvintes neste momento</span><span class="mut">no seu servidor, sem limite de plano</span></div>
     <div class="row" style="margin-top:18px;align-items:flex-end">
-      <div><div class="mut">Conexões hoje</div><div style="font-size:30px;font-weight:800" id="conexHoje">0</div></div>
-      <span class="up" id="conexVar">↑ 0% na semana</span>
+      <div><div class="mut">Conexões hoje</div><div style="font-size:30px;font-weight:800" id="conexHoje">—</div></div>
+      <span class="mut" id="conexVar">histórico ainda sem dados</span>
     </div>
   </div>
-
-  <div class="sect">Últimas músicas <span class="right">↺ VER HISTÓRICO</span></div>
-  <div class="card" id="ultimas"><p class="mut">Nenhuma música tocou ainda no servidor novo.</p></div>
 
   <div class="sect">Ouvintes nos últimos 7 dias</div>
   <div class="tabs" style="margin-bottom:14px" id="chartTabs">
@@ -264,7 +318,29 @@ canvas.chart{width:100%;height:190px;display:block}
     <p class="mut" style="font-size:13px;margin-top:8px">O gráfico enche sozinho conforme os ouvintes entrarem no servidor novo.</p>
   </div>
 
-  <div class="sect">Dados de conexão</div>
+</div>
+<div class="dash-col dash-col3">
+  <div class="sect">Tocando agora</div>
+  <div class="card">
+    <div class="now">
+      <img id="nowCover" src="logo.png" alt="">
+      <div><h3 id="nowTitle">Aguardando músicas</h3><div class="art" id="nowArtist">Suba suas músicas para a rádio começar a tocar</div></div>
+    </div>
+    <div class="next"><b>A SEGUIR</b><span id="nextSong">—</span></div>
+  </div>
+
+  <div class="sect">Programação de hoje <span class="right">🗓 VER A SEMANA</span></div>
+  <div class="card"><div class="tl" id="gradeHoje"></div>
+    <div class="row" style="margin-top:14px"><span class="mut" id="amanhaTxt"></span>
+    <button class="pillbtn" onclick="ir('playlists')">+ Agendar playlist</button></div>
+  </div>
+
+  <div class="sect">Últimas músicas <span class="right">↺ VER HISTÓRICO</span></div>
+  <div class="card" id="ultimas"><p class="mut">Nenhuma música tocou ainda no servidor novo.</p></div>
+
+</div>
+</div>
+<div class="baixo-grid"><div class="dash-col">  <div class="sect">Dados de conexão</div>
   <div class="card">
     <p class="mut" style="margin-bottom:14px">Para o seu programa de transmissão</p>
     <div class="row" style="margin-bottom:18px">
@@ -278,7 +354,7 @@ canvas.chart{width:100%;height:190px;display:block}
     <div id="connFields"></div>
   </div>
 
-  <div class="sect">Armazenamento</div>
+</div><div class="dash-col">  <div class="sect">Armazenamento</div>
   <div class="card">
     <p><b style="font-size:34px" id="storUsed">12 GB</b> <span class="mut">de <span id="storTotal">30 GB</span></span></p>
     <div class="prog" style="height:10px"><i id="storBar" style="width:40%;background:var(--navy)"></i></div>
@@ -286,7 +362,7 @@ canvas.chart{width:100%;height:190px;display:block}
     <p class="mut" style="font-size:13px;margin-top:10px">Espaço das suas músicas no servidor novo (30 GB). Os 12 GB são o tamanho do seu acervo hoje.</p>
   </div>
 
-  <div class="sect">Informações do streaming</div>
+</div><div class="dash-col">  <div class="sect">Informações do streaming</div>
   <div class="card">
     <div class="kv"><span>Endereço</span><b id="infoAddr">perch-26293.masterdaweb.net</b></div>
     <div class="kv"><span>Bitrate máximo</span><b>128 Kbps</b></div>
@@ -295,6 +371,7 @@ canvas.chart{width:100%;height:190px;display:block}
     <div class="kv"><span>Playlists criadas</span><b>7 playlists</b></div>
     <div class="kv"><span>Site da rádio</span><b>radiooliveira2015.com.br</b></div>
   </div>
+</div></div>
 </section>
 
 <!-- ============ OUVINTES ============ -->
@@ -479,6 +556,14 @@ canvas.chart{width:100%;height:190px;display:block}
 </section>
 </main>
 
+<div class="playerbar" id="playerBar">
+  <button class="pplay" id="btnPlayPainel" onclick="alternarPlayPainel()" aria-label="Ouvir a rádio">▶</button>
+  <img id="playerCover" src="logo.png" alt="">
+  <div class="pttl"><b id="playerTitle">Radiooliveira2015</b><span id="playerSub">Toque no play para ouvir sua rádio</span></div>
+  <span class="noar2">● No ar</span>
+  <span class="volwrap">🔊 <input type="range" id="playerVol" min="0" max="100" value="80" oninput="volumePainel(this.value)" aria-label="Volume"></span>
+  <audio id="audioPainel" preload="none"></audio>
+</div>
 <button class="mini" id="miniPlayer" onclick="ir('inicio')">⌃ Rádio</button>
 <button class="fab" onclick="acao('Ações rápidas')" aria-label="Ações rápidas">⚡</button>
 <nav class="tabbar" id="tabbar">
@@ -584,6 +669,7 @@ function ir(scr){
   $("scr-"+scr).classList.add("on");
   $("topTitle").textContent=TITULOS[scr]||"Dashboard";
   document.querySelectorAll("#tabbar button[data-scr]").forEach(b=>b.classList.toggle("on",b.dataset.scr===scr));
+  document.querySelectorAll("#sideList .sitem[data-scr]").forEach(b=>b.classList.toggle("on",b.dataset.scr===scr));
   fecharMenu(); window.scrollTo({top:0});
 }
 function abrirMenu(){ $("drawer").classList.add("open"); }
@@ -625,6 +711,13 @@ $("menuList").innerHTML = MENU.map((m,i)=>{
   return '<div class="mi-wrap"><button class="mi'+(m.sel?" sel":"")+'" onclick="'+click+'"><span>'+m.ic+'</span>'+m.nome+(m.sub?'<span class="chev">›</span>':"")+'</button>'+sub+"</div>";
 }).join("");
 function toggleSub(i){ $("sub"+i).classList.toggle("open"); }
+function filtrarSidebar(q){ q=q.toLowerCase(); document.querySelectorAll("#sideList .sitem").forEach(w=>{ w.style.display=w.textContent.toLowerCase().includes(q)?"":"none"; }); }
+function alternarPlayPainel(){
+  const a=$("audioPainel"), b=$("btnPlayPainel");
+  if(a.paused){ if(!a.src) a.src=CONFIG.streamUrl; a.volume=$("playerVol").value/100; a.play().then(()=>{b.textContent="⏸";}).catch(()=>aviso("Não consegui tocar agora. Confira a internet e tente de novo.")); }
+  else { a.pause(); a.removeAttribute("src"); a.load(); b.textContent="▶"; }
+}
+function volumePainel(v){ $("audioPainel").volume=v/100; }
 function filtrarMenu(q){ q=q.toLowerCase(); document.querySelectorAll(".mi-wrap").forEach(w=>{ w.style.display=w.textContent.toLowerCase().includes(q)?"":"none"; }); }
 
 /* ===== Grade / programação ===== */
@@ -637,8 +730,19 @@ function programaAtual(agora){
   const prox=g[(idx+1)%g.length];
   return {atual:g[idx], prox, grade:g, idx};
 }
+function agoraSP(){
+  try{
+    const p=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",weekday:"short",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date());
+    const g=t=>p.find(x=>x.type===t).value;
+    const dias={dom:0,seg:1,ter:2,qua:3,qui:4,sex:5,"sáb":6,sab:6};
+    const d=new Date(); d.setHours(Number(g("hour"))%24,Number(g("minute")),0,0);
+    const dia=dias[g("weekday").replace(".","").toLowerCase()];
+    if(dia!==undefined){ const diff=dia-d.getDay(); d.setDate(d.getDate()+diff); }
+    return d;
+  }catch(e){ return new Date(); }
+}
 function montarGrade(){
-  const agora=new Date(), {atual,prox,grade,idx}=programaAtual(agora);
+  const agora=agoraSP(), {atual,prox,grade,idx}=programaAtual(agora);
   const m=agora.getHours()*60+agora.getMinutes();
   $("gradeHoje").innerHTML=grade.map((p,i)=>{
     const fim=grade[(i+1)%grade.length];
@@ -813,13 +917,16 @@ async function carregar(manual){
     $("statusTxt").textContent=tocando?"Transmitindo":"No ar — aguardando músicas";
     $("ouvAgora").textContent=ouv; $("stOuv").textContent=ouv; $("stPess").textContent=ouv;
     $("stPessSub").textContent=ouv?"pessoas escutando agora":"Ninguém conectado agora";
-    $("ouvBar").style.width=Math.min(100,ouv/CONFIG.limiteOuvintes*100)+"%";
-    $("ouvPct").textContent=Math.round(ouv/CONFIG.limiteOuvintes*100)+"% do limite em uso";
+    $("ouvBar").style.width=(ouv>0?Math.min(100,ouv*4):0)+"%";
+    $("ouvPct").textContent=ouv===1?"1 ouvinte neste momento":ouv+" ouvintes neste momento";
     if(tocando){
       $("nowTitle").textContent=np.title; $("nowArtist").textContent=np.artist||"";
       if(np.art) $("nowCover").src=np.art;
       $("ouvNow").textContent=(np.artist?np.artist+" – ":"")+np.title;
       $("miniPlayer").textContent="⌃ "+np.title;
+      $("playerTitle").textContent=(np.artist?np.artist+" – ":"")+np.title;
+      $("playerSub").textContent="Radiooliveira2015 · "+ouv+(ouv===1?" ouvinte agora":" ouvintes agora");
+      if(np.art) $("playerCover").src=np.art;
     }
     if(d.playing_next&&d.playing_next.song) $("nextSong").textContent=(d.playing_next.song.artist?d.playing_next.song.artist+" – ":"")+d.playing_next.song.title;
     if(d.song_history&&d.song_history.length){

@@ -570,19 +570,31 @@ const S = "/api/station/" + STATION_ID;
    (só GET/OPTIONS — erro que o Alex viu em 17/12/2026). O caminho certo
    é o pedido: POST /request/{unique_id do arquivo}. */
 let pedidosSemEspera = false;
+function pedidosConferem(estacao) {
+  return !!(estacao && estacao.enable_requests &&
+    Number(estacao.request_delay) === 0 &&
+    Number(estacao.request_threshold) === 0);
+}
 async function garantirPedidosSemEspera() {
   /* Pedido no servidor espera de 5 a 10 minutos por padrão (request_delay)
-     — a hora certa falaria o minuto errado. Zera a espera e a trava de
-     repetição, uma vez por processo. */
-  if (pedidosSemEspera) return;
+     — a hora certa falaria o minuto errado (em 17/12/2026 ela falou
+     "14h57" às 15h12). Zera a espera e a trava de repetição, uma vez por
+     processo, e CONFERE relendo o perfil: se o servidor não gravou,
+     avisa no log em vez de fingir que zerou. */
+  if (pedidosSemEspera) return true;
   const { estacao } = await lerPerfilEstacao();
-  if (!estacao.enable_requests || Number(estacao.request_delay) !== 0 ||
-      Number(estacao.request_threshold) !== 0) {
-    await atualizarPerfilEstacao(e => {
-      e.enable_requests = true; e.request_delay = 0; e.request_threshold = 0;
-    });
+  if (pedidosConferem(estacao)) { pedidosSemEspera = true; return true; }
+  const conferido = await atualizarPerfilEstacao(e => {
+    e.enable_requests = true; e.request_delay = 0; e.request_threshold = 0;
+  });
+  if (pedidosConferem(conferido && conferido.estacao)) {
+    pedidosSemEspera = true; return true;
   }
-  pedidosSemEspera = true;
+  const atual = (conferido && conferido.estacao) || {};
+  logPainel("Pedidos sem espera NÃO conferiram no servidor: enable_requests=" +
+    atual.enable_requests + ", request_delay=" + atual.request_delay +
+    ", request_threshold=" + atual.request_threshold + ".");
+  return false;
 }
 async function enfileirarMedia(media) {
   let unique = media && (media.uniqueId || media.unique_id);
@@ -592,7 +604,10 @@ async function enfileirarMedia(media) {
     unique = atual && (atual.unique_id || (atual.media && atual.media.unique_id));
   }
   if (!unique) throw new Error("Não achei o código do arquivo no servidor para colocar na fila.");
-  await garantirPedidosSemEspera().catch(() => { pedidosSemEspera = false; });
+  await garantirPedidosSemEspera().catch(e => {
+    pedidosSemEspera = false;
+    logPainel("Não consegui zerar a espera dos pedidos: " + e.message);
+  });
   try {
     return await azura("POST", S + "/request/" + encodeURIComponent(unique), {});
   } catch (e) {
@@ -706,11 +721,56 @@ function ehJingle(np) {
 }
 function minutoAlvo(np, agoraMs) {
   const falta = Math.max(0, (Number(np.duration) || 0) - (Number(np.elapsed) || 0));
-  const quando = new Date((agoraMs || Date.now()) + falta * 1000);
+  return minutoDoInstante((agoraMs || Date.now()) + falta * 1000, falta);
+}
+function minutoDoInstante(quandoMs, faltaSeg) {
   const partes = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo",
-    hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(quando);
+    hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date(quandoMs));
   const pega = t => (partes.find(p => p.type === t) || {}).value || "00";
-  return { hora: pega("hour") === "24" ? "00" : pega("hour"), minuto: pega("minute"), faltaSeg: Math.round(falta) };
+  return { hora: pega("hour") === "24" ? "00" : pega("hour"), minuto: pega("minute"),
+    faltaSeg: Math.round(faltaSeg || 0), quandoMs };
+}
+/* O AutoDJ monta a fila algumas músicas à frente (padrão: 3). Um pedido
+   colocado agora só toca DEPOIS das músicas já enfileiradas — foi assim
+   que em 17/12/2026 a hora certa falou "14h57" às 15h12: o minuto foi
+   calculado só pelo fim da música atual. Aqui lemos a fila de verdade
+   (GET /queue) e o minuto alvo é o fim da última música enfileirada.
+   Se a fila não vier, caímos para música atual + próxima conhecida. */
+async function fimDaFila(np, d) {
+  const agora = Date.now();
+  const faltaAtual = Math.max(0, (Number(np && np.duration) || 0) - (Number(np && np.elapsed) || 0));
+  let fimMs = agora + faltaAtual * 1000;
+  const proxima = d && d.playing_next;
+  if (proxima && Number(proxima.duration) > 0) fimMs += Number(proxima.duration) * 1000;
+  let ultimoEhVinheta = !!(proxima && ehJingle(proxima));
+  try {
+    const fila = await azura("GET", S + "/queue");
+    const itens = Array.isArray(fila) ? fila : (fila.rows || fila.items || fila.queue || []);
+    let maiorFim = 0, ultimo = null;
+    for (const item of itens) {
+      if (!item || typeof item !== "object") continue;
+      const dur = Number(item.duration || (item.song && item.song.duration) ||
+        (item.media && item.media.duration)) || 0;
+      const inicioBruto = Number(item.expected_play_time || item.timestamp_played ||
+        item.played_at || item.cued_at || item.timestamp_cued) || 0;
+      /* carimbos do servidor vêm em segundos; aceita ms também */
+      const inicioMs = inicioBruto > 1e12 ? inicioBruto : inicioBruto * 1000;
+      if (inicioMs > agora - 10 * 60 * 1000 && dur > 0) {
+        const fim = inicioMs + dur * 1000;
+        if (fim > maiorFim) { maiorFim = fim; ultimo = item; }
+      }
+    }
+    /* só aceita a fila se ela termina no futuro próximo (até 40 min) */
+    if (maiorFim > agora && maiorFim < agora + 40 * 60 * 1000) {
+      fimMs = maiorFim;
+      const nomePlaylist = ultimo && (typeof ultimo.playlist === "string"
+        ? ultimo.playlist : (ultimo.playlist && ultimo.playlist.name) || "");
+      ultimoEhVinheta = ehJingle({ song: (ultimo && ultimo.song) || {}, playlist: nomePlaylist });
+    }
+  } catch (e) {
+    logPainel("Não consegui ler a fila do AutoDJ para a hora certa: " + e.message);
+  }
+  return { fimMs, ultimoEhVinheta };
 }
 async function idsHoraMinutos() {
   if (vigia.idsHora && Date.now() - vigia.idsQuando < 10 * 60 * 1000) return vigia.idsHora;
@@ -725,8 +785,9 @@ async function idsHoraMinutos() {
   vigia.idsHora = mapa; vigia.idsQuando = Date.now();
   return mapa;
 }
-async function dispararHoraMinutos(np) {
-  const alvo = minutoAlvo(np || {});
+async function dispararHoraMinutos(np, d, fila) {
+  const f = fila || await fimDaFila(np || {}, d);
+  const alvo = minutoDoInstante(f.fimMs, (f.fimMs - Date.now()) / 1000);
   const ids = await idsHoraMinutos();
   const arquivo = ids[alvo.hora + ":" + alvo.minuto];
   if (!arquivo) throw new Error("Não achei o arquivo hora-" + alvo.hora + "-" + alvo.minuto +
@@ -844,12 +905,16 @@ async function passoVigia() {
     const frequencia = Math.min(100, Math.max(1, Number(cfg.frequencia) || 5));
     if (vigia.contadas < frequencia) return;
     /* Não embola com a vinheta: se a próxima já é vinheta, espera a
-       música seguinte para falar a hora (pedido do Alex em 17/12/2026). */
+       música seguinte para falar a hora (pedido do Alex em 17/12/2026).
+       O mesmo vale para a última música da fila do AutoDJ: a hora certa
+       entra logo depois dela, então se ela for vinheta, espera também. */
     const proxima = d && d.playing_next;
     if (proxima && ehJingle(proxima)) return;
+    const fila = await fimDaFila(np, d);
+    if (fila.ultimoEhVinheta) return;
     vigia.contadas = 0;
     try {
-      const alvo = await dispararHoraMinutos(np);
+      const alvo = await dispararHoraMinutos(np, d, fila);
       const dados = lerStreaming();
       dados.horaMinutos.ultimoDisparo = { quando: new Date().toISOString(),
         horaFalada: alvo.hora + ":" + alvo.minuto };
@@ -1898,18 +1963,18 @@ async function api(req, res, url) {
       const playlist = await playlistHoraMinutos().catch(() => null);
       if (!playlist)
         return json(res, 409, { erro: "Ainda falta subir a pasta hora-certa-minutos e criar a playlist \"Hora Certa Minutos\" no servidor. Sem ela não tem o que testar." });
-      let np = {};
+      let np = {}, dadosNP = null;
       try {
         const r = await fetch(AZURA_URL + "/api/nowplaying/" + encodeURIComponent(SHORT_NAME),
           { signal: AbortSignal.timeout(15000) });
-        if (r.ok) np = (await r.json()).now_playing || {};
+        if (r.ok) { dadosNP = await r.json(); np = dadosNP.now_playing || {}; }
       } catch {}
       let alvo;
-      try { alvo = await dispararHoraMinutos(np); }
+      try { alvo = await dispararHoraMinutos(np, dadosNP); }
       catch (e) { return json(res, 502, { erro: "Não consegui colocar a hora certa na fila: " + e.message }); }
       logPainel("Teste da hora com minutos: " + alvo.hora + ":" + alvo.minuto + ".");
       return json(res, 200, { ok: true, horaFalada: alvo.hora + ":" + alvo.minuto,
-        mensagem: "Tudo certo! Coloquei na fila: quando a música atual acabar, ela fala " +
+        mensagem: "Tudo certo! Coloquei na fila: depois das músicas já enfileiradas, ela fala " +
           alvo.hora + "h" + alvo.minuto + "." });
     }
 

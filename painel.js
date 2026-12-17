@@ -2083,11 +2083,13 @@ async function api(req, res, url) {
       const quota = quotaR ? {
         used: quotaR.used || null, available: quotaR.available || null,
         total: quotaR.total || null,
-        used_bytes: quotaR.used_bytes ?? null, total_bytes: quotaR.total_bytes ?? null
+        used_bytes: quotaR.used_bytes ?? null, total_bytes: quotaR.total_bytes ?? null,
+        num_files: quotaR.num_files ?? null
       } : null;
       return json(res, 200, { itens: arquivos, pastas: pastas.map(x => ({ ...x, itens: x.qtd ?? null })),
         quota, armazenamento: quotaR,
-        totalItens: arquivos.length, artistas: artistas.size,
+        totalItens: arquivos.length, totalBiblioteca: quotaR ? (quotaR.num_files ?? null) : null,
+        artistas: artistas.size,
         playlists: playlistsR.map(x => ({ id: x.id, nome: x.name, faixas: x.num_songs || 0 })),
         totalPlaylists: playlistsR.length,
         faixasPlaylists: playlistsR.reduce((t, x) => t + (x.num_songs || 0), 0),
@@ -2123,6 +2125,35 @@ async function api(req, res, url) {
       await azura("DELETE", S + "/file/" + id);
       logPainel("Arquivo apagado da biblioteca (id " + id + ").");
       return json(res, 200, { ok: true, mensagem: "Arquivo apagado do servidor." });
+    }
+
+    /* Ouvir/baixar uma música da biblioteca: proxy autenticado, a chave
+       fica só no servidor e nunca vai para o navegador. */
+    if (rota === "/painel/api/arquivo-audio" && req.method === "GET") {
+      const id = Number(url.searchParams.get("id"));
+      if (!id) return json(res, 400, { erro: "Escolha a música." });
+      if (!AZURA_KEY) return json(res, 503, { erro: "A chave de ligação com o servidor ainda não foi colocada." });
+      const cab = { "X-API-Key": AZURA_KEY };
+      if (req.headers.range) cab.Range = req.headers.range;
+      let r;
+      try {
+        r = await fetch(AZURA_URL + S + "/file/" + id + "/play",
+          { headers: cab, signal: AbortSignal.timeout(60000) });
+      } catch { return json(res, 502, { erro: "Não consegui falar com o servidor da rádio agora." }); }
+      if (!r.ok && r.status !== 206)
+        return json(res, 502, { erro: "O servidor não entregou o áudio desta música (erro " + r.status + ")." });
+      const nome = String(url.searchParams.get("nome") || ("musica-" + id + ".mp3"))
+        .replace(/[^\w.\- ]+/g, "_").slice(0, 120);
+      res.writeHead(r.status, {
+        "Content-Type": r.headers.get("content-type") || "audio/mpeg",
+        ...(r.headers.get("content-length") ? { "Content-Length": r.headers.get("content-length") } : {}),
+        ...(r.headers.get("content-range") ? { "Content-Range": r.headers.get("content-range") } : {}),
+        "Accept-Ranges": "bytes",
+        "Content-Disposition": (url.searchParams.get("baixar") ? "attachment" : "inline") +
+          '; filename="' + nome + '"',
+        "Cache-Control": "private, no-store"
+      });
+      return res.end(Buffer.from(await r.arrayBuffer()));
     }
     if (rota === "/painel/api/agendamentos" && req.method === "GET") {
       const lista = await listarPlaylists();

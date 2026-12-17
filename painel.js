@@ -1864,6 +1864,19 @@ async function api(req, res, url) {
       }
       if (ligado && !playlist)
         return json(res, 409, { erro: "Ainda falta um passo no servidor: subir a pasta hora-certa-minutos e criar a playlist \"Hora Certa Minutos\" com esses arquivos. Sem ela, o vigia não tem o que falar — por isso não liguei." });
+      let antigasDesligadas = 0;
+      if (ligado) {
+        /* Ligou a nova (hora e minutos): desliga as 24 antigas da voz de
+           mulher, senão fala duas vezes. Elas ficam guardadas, só desligadas. */
+        try {
+          const { hora } = classificarPlaylists(await listarPlaylists());
+          for (const pl of hora) {
+            if (pl.is_enabled) { await atualizarPlaylist(pl.id, { is_enabled: false }); antigasDesligadas++; }
+          }
+        } catch (e) {
+          return json(res, 502, { erro: "Não consegui desligar a hora certa antiga, então não liguei a nova para não falar duas vezes: " + e.message });
+        }
+      }
       const dados = lerStreaming();
       dados.horaMinutos = Object.assign({}, dados.horaMinutos,
         { ligado, frequencia, playlistPronta: !!playlist, atualizadoEm: new Date().toISOString() });
@@ -1872,7 +1885,8 @@ async function api(req, res, url) {
       logPainel("Vigia da hora com minutos " + (ligado ? "ligado (a cada " + frequencia + " músicas)" : "desligado") + ".");
       return json(res, 200, { ok: true, minutos: dados.horaMinutos,
         mensagem: ligado
-          ? "Tudo certo! Hora certa com minutos ligada: fala a cada " + frequencia + " músicas, com hora e minutos."
+          ? "Tudo certo! Hora certa com minutos ligada: fala a cada " + frequencia + " músicas, com hora e minutos." +
+            (antigasDesligadas ? " A antiga, da voz de mulher, foi desligada (" + antigasDesligadas + " playlists guardadas)." : "")
           : "Vigia da hora com minutos desligado. As playlists antigas continuam como estão." });
     }
     /* Testar agora: coloca na fila o arquivo do minuto em que vai tocar */

@@ -190,7 +190,7 @@ canvas.chart{width:100%;height:190px;display:block}
  .card{border-radius:16px}
  #scr-ouvintes,#scr-playlists,#scr-pedidos,#scr-autodj{max-width:980px}
 }
-@media(min-width:1024px) and (max-width:1420px){.dash-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dash-col3{grid-column:1/-1}.baixo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+/* 3 colunas compactas já no computador (ver bloco no fim do CSS) */
 
 
 /* ===== Logo clicável, rodapé do menu e Ajuda/Tutoriais ===== */
@@ -521,6 +521,75 @@ body.escuro .chave-nova{background:#1d2752}
 .tour-caixa h3{font-size:21px;margin:6px 0}
 .tour-caixa p{line-height:1.6;color:#444}
 @media(max-width:700px){.tour-caixa{bottom:150px}.relogio{font-size:40px}}
+
+/* ===== Dashboard organizadinho: 3 colunas compactas no computador =====
+   Na tela do Alex (~1280px, menu recolhido) status+ações | ouvintes+gráfico |
+   tocando+programação+últimas cabem lado a lado na primeira página. */
+@media(min-width:1024px){
+ /* faixa livre à direita para o ⚡ não tapar texto/números */
+ .wrap{padding:12px 84px 8px 16px}
+ .fab{width:52px;height:52px;font-size:23px;right:14px;bottom:78px}
+ .acoes-rapidas{right:14px;bottom:142px}
+ /* mensagem automática + Exibição compactas */
+ #scr-inicio .topo-linha{gap:10px;margin-bottom:10px}
+ #scr-inicio .aviso-topo{padding:10px 14px;font-size:14px;align-items:center;border-radius:14px}
+ #scr-inicio .aviso-topo .aic{width:32px;height:32px;font-size:16px}
+ #scr-inicio .exib-wrap .pillbtn{padding:10px 14px;font-size:14px;border-radius:12px}
+ /* grade principal e linha de baixo em 3 colunas proporcionais */
+ #scr-inicio .dash-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr);gap:14px}
+ #scr-inicio .baixo-grid{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr) minmax(0,.95fr);gap:14px;margin-top:2px}
+ #scr-inicio .sect{font-size:12px;margin:14px 2px 7px}
+ #scr-inicio .dash-col>.sect:first-child,#scr-inicio .dash-col>div:first-child>.sect{margin-top:2px}
+ #scr-inicio .card{padding:14px;margin-bottom:12px;border-radius:14px}
+ /* status proporcional, sem faixa gigante */
+ #scr-inicio .status{padding:14px 16px;gap:12px;margin-bottom:12px;border-radius:14px}
+ #scr-inicio .status .disc{width:44px;height:44px;font-size:23px;border-radius:12px;flex:none}
+ #scr-inicio .status h2{font-size:21px}
+ #scr-inicio .status p{font-size:14px}
+ /* ações do streaming e do AutoDJ em 2 colunas de botões compactos */
+ #scr-inicio .dash-col1 .card{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ #scr-inicio .dash-col1 .card>.act{margin:0;padding:11px 10px;font-size:13.5px;gap:7px;border-radius:11px;min-height:44px;line-height:1.25}
+ #scr-inicio .dash-col1 .card>.act:nth-child(3){grid-column:1/-1;justify-content:center}
+ #scr-inicio .dash-col1 .card>div{grid-column:1/-1}
+ #scr-inicio .dash-col1 .card>div:last-child{padding:12px!important;margin-top:2px!important;border-radius:11px!important}
+ #scr-inicio .dash-col1 .sect{margin:12px 0 8px!important}
+ #scr-inicio .autodj-grid{gap:8px}
+ #scr-inicio .autodj-grid .act{margin:0;padding:11px 9px;font-size:13.5px;gap:7px;border-radius:11px;min-height:44px;line-height:1.25;background:#f4f6fa}
+ #progAtualNome{font-size:16px!important}
+ /* ouvintes compacto + gráfico logo abaixo */
+ #scr-inicio .big{font-size:36px}
+ #scr-inicio #conexHoje,#scr-inicio #picoHoje,#scr-inicio #tempoMedio{font-size:24px!important}
+ #scr-inicio .dash-col2 .mut{font-size:13px}
+ #scr-inicio .tabs button{padding:8px 6px;font-size:13px}
+ #scr-inicio canvas.chart{height:148px}
+ #scr-inicio .legend{margin:6px 0;font-size:13px}
+ /* tocando agora / programação / últimas proporcionais */
+ #scr-inicio .now{gap:12px}
+ #scr-inicio .now img{width:64px;height:64px;border-radius:12px}
+ #scr-inicio .now h3{font-size:18px}
+ #scr-inicio .now .art{font-size:13.5px}
+ #scr-inicio .tl .item{gap:11px;padding:9px 0}
+ #scr-inicio .tl .hora{font-size:16px;min-width:48px}
+ #scr-inicio .tl h4{font-size:15.5px}
+ #scr-inicio .tl p{font-size:13px}
+ #scr-inicio .song{gap:11px;padding:8px 0}
+ #scr-inicio .song img{width:44px;height:44px}
+ #scr-inicio .song h4{font-size:14.5px}
+ #scr-inicio .song p{font-size:13px}
+ /* linha de baixo compacta */
+ #scr-inicio .kv{padding:9px 0;font-size:14px}
+ #scr-inicio #storUsed{font-size:26px!important}
+ #scr-inicio .field{margin-bottom:10px}
+ #scr-inicio .field .val{padding:10px 12px;font-size:13.5px}
+ #scr-inicio .copy{width:44px}
+ #scr-inicio .pillbtn{padding:10px 14px;font-size:14px;border-radius:12px}
+}
+/* Menu expandido em tela estreita: volta a 2 colunas (espaço útil real) */
+@media(min-width:1024px) and (max-width:1250px){
+ body.menu-aberto #scr-inicio .dash-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ body.menu-aberto #scr-inicio .dash-col3{grid-column:1/-1}
+ body.menu-aberto #scr-inicio .baixo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+}
 </style>
 </head>
 <body>

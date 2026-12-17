@@ -574,7 +574,16 @@ async function enfileirarMedia(media) {
     unique = atual && (atual.unique_id || (atual.media && atual.media.unique_id));
   }
   if (!unique) throw new Error("Não achei o código do arquivo no servidor para colocar na fila.");
-  return azura("POST", S + "/request/" + encodeURIComponent(unique), {});
+  try {
+    return await azura("POST", S + "/request/" + encodeURIComponent(unique), {});
+  } catch (e) {
+    /* Estação com pedidos desligados recusa o pedido ("does not currently
+       accept requests" — erro que o Alex viu). Liga os pedidos no perfil
+       da estação e tenta uma vez de novo. */
+    if (!/accept requests/i.test(e.message || "")) throw e;
+    await atualizarPerfilEstacao(estacao => { estacao.enable_requests = true; });
+    return azura("POST", S + "/request/" + encodeURIComponent(unique), {});
+  }
 }
 
 /* ---------- hora certa e vinhetas ----------

@@ -569,6 +569,21 @@ const S = "/api/station/" + STATION_ID;
 /* Colocar um arquivo na fila do AutoDJ: o servidor NÃO aceita POST /queue
    (só GET/OPTIONS — erro que o Alex viu em 17/12/2026). O caminho certo
    é o pedido: POST /request/{unique_id do arquivo}. */
+let pedidosSemEspera = false;
+async function garantirPedidosSemEspera() {
+  /* Pedido no servidor espera de 5 a 10 minutos por padrão (request_delay)
+     — a hora certa falaria o minuto errado. Zera a espera e a trava de
+     repetição, uma vez por processo. */
+  if (pedidosSemEspera) return;
+  const { estacao } = await lerPerfilEstacao();
+  if (!estacao.enable_requests || Number(estacao.request_delay) !== 0 ||
+      Number(estacao.request_threshold) !== 0) {
+    await atualizarPerfilEstacao(e => {
+      e.enable_requests = true; e.request_delay = 0; e.request_threshold = 0;
+    });
+  }
+  pedidosSemEspera = true;
+}
 async function enfileirarMedia(media) {
   let unique = media && (media.uniqueId || media.unique_id);
   const id = media && (media.id || media.media_id);
@@ -577,6 +592,7 @@ async function enfileirarMedia(media) {
     unique = atual && (atual.unique_id || (atual.media && atual.media.unique_id));
   }
   if (!unique) throw new Error("Não achei o código do arquivo no servidor para colocar na fila.");
+  await garantirPedidosSemEspera().catch(() => { pedidosSemEspera = false; });
   try {
     return await azura("POST", S + "/request/" + encodeURIComponent(unique), {});
   } catch (e) {
@@ -584,7 +600,7 @@ async function enfileirarMedia(media) {
        accept requests" — erro que o Alex viu). Liga os pedidos no perfil
        da estação e tenta uma vez de novo. */
     if (!/accept requests/i.test(e.message || "")) throw e;
-    await atualizarPerfilEstacao(estacao => { estacao.enable_requests = true; });
+    await garantirPedidosSemEspera();
     return azura("POST", S + "/request/" + encodeURIComponent(unique), {});
   }
 }

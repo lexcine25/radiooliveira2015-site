@@ -122,6 +122,16 @@ input[type=text],textarea{width:100%;padding:13px;border-radius:12px;border:1px 
 .ouvinte .cidade{color:var(--suave);font-size:.88rem;margin-top:2px}
 .recado b{color:var(--dourado2)}
 .recado .quando{color:var(--suave);font-size:.8rem}
+.apps-ingles{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:640px){.apps-ingles{grid-template-columns:1fr}}
+.app-ingles{background:var(--cartao);border:1px solid var(--borda);border-radius:16px;padding:20px 16px;text-align:center}
+.app-ingles img{width:96px;height:96px;border-radius:24px;object-fit:cover;border:3px solid var(--dourado);display:block;margin:0 auto 12px;background:#2a0a4a}
+.app-ingles .sem-icone{width:96px;height:96px;border-radius:24px;border:3px solid var(--dourado);display:flex;align-items:center;justify-content:center;font-size:2.6rem;margin:0 auto 12px;background:rgba(255,194,28,.15)}
+.app-ingles .nome{font-size:1.35rem;font-weight:900;color:var(--dourado2)}
+.app-ingles .descricao{color:var(--suave);margin:8px 0 16px;line-height:1.45}
+.app-ingles .botoes{display:grid;gap:9px}
+.app-ingles .btn.site{background:transparent;border:1px solid var(--borda);color:var(--dourado2)}
+.apps-ingles-ajuda{color:var(--suave);text-align:center;margin-top:12px;font-size:.9rem}
 .redes{display:flex;flex-wrap:wrap;gap:10px}
 .redes a{background:var(--cartao);border:1px solid var(--borda);padding:11px 16px;border-radius:30px;text-decoration:none;font-weight:700}
 footer{text-align:center;color:var(--suave);padding:26px 10px 10px;font-size:.92rem}
@@ -171,6 +181,7 @@ footer a{color:var(--suave);font-size:.85rem}
     <a href="#recados-secao">Recados</a>
     <a href="#anunciantes-secao" id="chipAnunciantes" hidden>Anunciantes</a>
     <a href="#ouvintes-secao" id="chipOuvintes" hidden>Ouvintes</a>
+    <a href="#ingles-secao" id="chipIngles" hidden>📚 Estudar inglês</a>
     <a href="/tiktok-kwai">📱 TikTok e Kwai</a>
     <a href="/fotos">📸 Álbum de fotos</a>
   </nav>
@@ -258,6 +269,12 @@ footer a{color:var(--suave);font-size:.85rem}
   <section id="ouvintes-secao" hidden>
     <h2>🎧 Nossos ouvintes</h2>
     <div class="ouvintes" id="ouvintes"></div>
+  </section>
+
+  <section id="ingles-secao" hidden>
+    <h2>📚 Aplicativos para estudar inglês</h2>
+    <div class="apps-ingles" id="appsIngles"></div>
+    <p class="apps-ingles-ajuda">No celular Android, toque em <b>Baixar o aplicativo</b> e permita instalar. Ou toque em <b>Abrir o site</b> para estudar direto no navegador.</p>
   </section>
 
   <section>
@@ -452,6 +469,7 @@ async function carregaSite(){
     pintaAnunciantes(j.anunciantes||[]);
     document.getElementById('botoesApps').innerHTML=(j.appsDownload||[]).map(a=>'<a href="'+esc(a.link)+'" target="_blank" rel="noopener">📲 '+esc(a.nome)+'</a>').join('');
     pintaOuvintes(j.ouvintes||[]);
+    pintaAppsIngles(j.appsIngles||[]);
     $('visitas').textContent='Visitas: '+j.visitas.toLocaleString('pt-BR')+' | Online: '+j.online;
   }catch{}
 }
@@ -470,6 +488,12 @@ function pintaOuvintes(ouvintes){
   secao.hidden=!ouvintes.length;
   $('chipOuvintes').hidden=!ouvintes.length;
   $('ouvintes').innerHTML=ouvintes.map(o=>`<div class="ouvinte">${o.imagem?`<img src="${esc(o.imagem)}" alt="${esc(o.nome)}" loading="lazy">`:'<div class="sem-foto">🎧</div>'}<div class="nome">${esc(o.nome)}</div>${o.cidade?`<div class="cidade">${esc(o.cidade)}</div>`:''}</div>`).join('');
+}
+function pintaAppsIngles(apps){
+  const secao=$('ingles-secao');
+  secao.hidden=!apps.length;
+  $('chipIngles').hidden=!apps.length;
+  $('appsIngles').innerHTML=apps.map(a=>`<div class="app-ingles">${a.imagem?`<img src="${esc(a.imagem)}" alt="${esc(a.nome)}" loading="lazy">`:'<div class="sem-icone">📚</div>'}<div class="nome">${esc(a.nome)}</div>${a.descricao?`<p class="descricao">${esc(a.descricao)}</p>`:''}<div class="botoes">${a.apkLink?`<a class="btn" href="${esc(a.apkLink)}" download>📲 Baixar o aplicativo</a>`:''}${a.linkSite?`<a class="btn site" href="${esc(a.linkSite)}" target="_blank" rel="noopener">🌐 Abrir o site</a>`:''}</div></div>`).join('');
 }
 function pintaRecados(recados){
   $('recados').innerHTML=recados.map(r=>`<div class="recado"><b>${esc(r.nome)}</b> <span class="quando">${new Date(r.quando).toLocaleString('pt-BR')}</span><br>${esc(r.texto)}</div>`).join('')||'<p>Seja o primeiro a deixar um recado!</p>';

@@ -1997,6 +1997,47 @@ async function api(req, res, url) {
       } finally { instalandoHomem1 = false; }
     }
 
+
+    /* Trocar as vinhetas para a voz Homem 1: coloca as 4 novas na
+       playlist Vinhetas e tira as antigas dela (arquivos ficam guardados
+       no servidor, só saem da playlist). */
+    if (rota === "/painel/api/vinhetas/trocar-homem1" && req.method === "POST") {
+      const b = await lerJSON(req);
+      if (b.confirmar !== true)
+        return json(res, 400, { erro: "Confirme para trocar as vinhetas para a voz Homem 1." });
+      const novas = await listarArquivosPasta(PASTA_VINHETAS_HOMEM1).catch(() => []);
+      if (!novas.length)
+        return json(res, 409, { erro: "Não achei as vinhetas novas na pasta vinhetas-homem1 do servidor. Suba a pasta pelo WinSCP primeiro." });
+      const { vinhetas } = classificarPlaylists(await listarPlaylists());
+      if (!vinhetas)
+        return json(res, 409, { erro: "Não achei a playlist Vinhetas no servidor." });
+      const vinId = Number(vinhetas.id);
+      const r = await atribuirArquivosPlaylist(novas, vinId);
+      if (r.falhas.length && !r.atribuidos && !r.jaEstavam)
+        return json(res, 502, { erro: "Não consegui colocar as vinhetas novas na playlist: " + r.falhas[0].erro + ". As antigas continuam no ar." });
+      let tiradas = 0; const falhasTirar = [];
+      const antigas = await listarArquivosPasta("vinhetas").catch(() => []);
+      for (const arq of antigas) {
+        try {
+          let atuais = arq.playlists;
+          if (!Array.isArray(atuais)) {
+            const atual = await azura("GET", S + "/file/" + arq.id);
+            atuais = (atual.playlists || []).map(x => Number(typeof x === "object" ? x.id : x)).filter(Boolean);
+          }
+          if (!atuais.includes(vinId)) continue;
+          await azura("PUT", S + "/file/" + arq.id,
+            { playlists: atuais.filter(id => id !== vinId) });
+          tiradas++;
+        } catch (e) { falhasTirar.push(e.message); }
+      }
+      logPainel("Vinhetas trocadas para Homem 1: " + (r.atribuidos + r.jaEstavam) +
+        " nova(s) na playlist, " + tiradas + " antiga(s) tirada(s) da playlist.");
+      return json(res, 200, { ok: true, novas: r.atribuidos + r.jaEstavam, tiradas,
+        mensagem: "Tudo certo! Vinhetas agora na voz Homem 1: " + (r.atribuidos + r.jaEstavam) +
+          " nova(s) na playlist e " + tiradas + " antiga(s) fora dela (guardadas no servidor)." +
+          (falhasTirar.length ? " ⚠️ " + falhasTirar.length + " antiga(s) não saíram — aperte o botão de novo." : "") });
+    }
+
     /* Mudar frequência/ligar-desligar a hora certa (as 24 playlists novas) */
     if (rota === "/painel/api/hora-certa" && req.method === "POST") {
       const b = await lerJSON(req);

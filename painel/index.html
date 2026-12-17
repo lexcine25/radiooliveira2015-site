@@ -4525,7 +4525,8 @@ async function telaHoraCertaPassos(){
       ((d.minutos&&d.minutos.ultimoDisparo)?'<p class="mut" style="margin-top:10px">Última vez que falou: <b>'+esc(d.minutos.ultimoDisparo.horaFalada)+'</b></p>':"")+
       ((d.minutos&&d.minutos.ultimoErro)?'<p class="note" style="margin-top:10px">⚠️ '+esc(d.minutos.ultimoErro)+'</p>':"")+
       '<button class="darkbtn" style="width:100%;margin-top:14px" onclick="salvarHoraMinutos()">💾 Salvar hora com minutos</button>'+
-      '<button class="pillbtn" style="width:100%;justify-content:center;margin-top:10px" onclick="testarHoraMinutos()">▶ Testar agora</button></div></div>';
+       '<button class="pillbtn" id="hcTestarMinutos" style="width:100%;justify-content:center;margin-top:10px" onclick="testarHoraMinutos()">▶ Testar agora</button>'+
+      '<p class="mut" id="hcTestarStatus" style="margin-top:8px;font-weight:700"></p></div></div>';
   }catch(e){ $("hcCorpo").innerHTML=cartaoHonesto(esc(e.message)); }
 }
 let AMOSTRA_VOZ=null;
@@ -4548,9 +4549,18 @@ async function salvarHoraMinutos(){
   }catch(e){ aviso(e.message); }
 }
 async function testarHoraMinutos(){
+  const btn=$("hcTestarMinutos"), status=$("hcTestarStatus");
+  if(btn){ btn.disabled=true; btn.textContent="⏳ Colocando a hora certa na fila…"; }
+  if(status) status.textContent="⏳ Clicou! Estou colocando na fila…";
   try{ const d=await chamar("/painel/api/hora-certa/minutos/testar",{method:"POST",body:"{}"});
+    if(status) status.textContent="✅ "+(d.mensagem||"Hora certa na fila. Quando a música atual acabar, ela fala.");
     sucesso(d.mensagem||"Tudo certo! Hora certa na fila.");
-  }catch(e){ aviso(e.message); }
+  }catch(e){
+    if(status) status.textContent="⚠️ Não consegui: "+e.message;
+    aviso(e.message);
+  }finally{
+    if(btn){ btn.disabled=false; btn.textContent="▶ Testar agora"; }
+  }
 }
 async function instalarHomem1(){
   const sim=await confirmarJanela("Instalar a voz Homem 1?",

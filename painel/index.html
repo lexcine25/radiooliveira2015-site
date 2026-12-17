@@ -36,9 +36,9 @@ input,select{font-family:inherit}
 .tl .hora{font-weight:800;font-size:18px;min-width:56px}.tl .hora small{display:block;color:var(--mut);font-size:11px;letter-spacing:.5px}
 .tl .dot{width:16px;height:16px;border-radius:50%;border:3px solid #c6ccd9;margin-top:4px;flex:none;background:#fff}
 .tl .item.live .dot{background:var(--green);border-color:#b7ecc9;box-shadow:0 0 0 5px var(--greenbg)}
-.tl h4{font-size:18px}.tl p{color:var(--mut);margin-top:3px}
-.noar{background:var(--greenbg);color:#067a2e;font-size:12px;font-weight:800;border-radius:10px;padding:3px 9px;margin-left:8px;vertical-align:middle}
-.em{background:#eef1f6;color:#5a6274;font-size:12px;font-weight:700;border-radius:10px;padding:3px 9px;margin-left:8px}
+.tl h4{font-size:18px;line-height:1.35;overflow-wrap:break-word}.tl p{color:var(--mut);margin-top:3px}
+.noar{background:var(--greenbg);color:#067a2e;font-size:12px;font-weight:800;border-radius:10px;padding:3px 9px;margin-left:8px;vertical-align:middle;white-space:nowrap;display:inline-block}
+.em{background:#eef1f6;color:#5a6274;font-size:12px;font-weight:700;border-radius:10px;padding:3px 9px;margin-left:8px;white-space:nowrap;display:inline-block}
 .prog{height:6px;background:#eef1f6;border-radius:4px;margin-top:12px;overflow:hidden}.prog i{display:block;height:100%;background:var(--green);border-radius:4px}
 .big{font-size:44px;font-weight:800;line-height:1}
 .mut{color:var(--mut)}.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -143,6 +143,9 @@ canvas.chart{width:100%;height:190px;display:block}
 .playerbar .pttl{flex:1;min-width:0}.playerbar .pttl b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .playerbar .pttl span{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 .playerbar .noar2{color:#067a2e;font-weight:800;font-size:13px;white-space:nowrap}
+.playerbar .noar2.ao-vivo{color:#c81e2b}
+.playerbar .noar2.ao-vivo::first-letter{animation:pulsa 1s infinite}
+@keyframes pulsa{50%{opacity:.25}}
 .playerbar input[type=range]{width:110px;accent-color:var(--navy)}
 .dash-grid{display:block}.dash-col{min-width:0}
 .topbar .quem{display:none}
@@ -171,7 +174,7 @@ canvas.chart{width:100%;height:190px;display:block}
  body.menu-aberto .sitem{flex-direction:row;justify-content:flex-start;gap:14px;font-size:16px;padding:13px 14px;text-align:left}
  .sidebar .expandir{flex:none;background:#232c5c;border-top:1px solid #ffffff2a;border-radius:0;margin:0 -8px;padding:16px 4px;font-size:14px;min-height:64px}
  body.menu-aberto .sidebar .expandir{flex-direction:row;justify-content:flex-start;gap:14px;font-size:16px;padding:16px 22px}
- .dash-grid{display:grid;grid-template-columns:minmax(300px,1.05fr) minmax(280px,.95fr) minmax(320px,1.15fr);gap:20px;align-items:start}
+ .dash-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr) minmax(0,1.15fr);gap:20px;align-items:start}
  .dash-col .sect:first-child{margin-top:2px}
  .autodj-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
  .autodj-grid .act{padding:13px 10px;font-size:15px;background:transparent;border-radius:10px}
@@ -182,7 +185,69 @@ canvas.chart{width:100%;height:190px;display:block}
  .card{border-radius:16px}
  #scr-ouvintes,#scr-playlists,#scr-pedidos,#scr-autodj{max-width:980px}
 }
-@media(min-width:1024px) and (max-width:1280px){.dash-grid{grid-template-columns:1fr 1fr}.dash-col3{grid-column:1/-1}}
+@media(min-width:1024px) and (max-width:1420px){.dash-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dash-col3{grid-column:1/-1}.baixo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+/* ===== Mensagem automática + Exibição ===== */
+.aviso-topo{display:flex;gap:14px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px;line-height:1.5;flex:1}
+.aviso-topo .aic{width:42px;height:42px;flex:none;border-radius:50%;background:#eef1f6;display:flex;align-items:center;justify-content:center;font-size:20px}
+.aviso-topo.erro{background:var(--redbg);border-color:#f3c2c8}.aviso-topo.erro .aic{background:#fff}
+.aviso-topo.alerta{background:#fff7e0;border-color:#f2d98c}.aviso-topo.alerta .aic{background:#fff}
+.aviso-topo button.fechar{margin-left:auto;font-size:18px;color:var(--mut);padding:4px 8px;flex:none}
+.topo-linha{display:flex;gap:12px;align-items:stretch;margin-bottom:16px;flex-wrap:wrap}
+.exib-wrap{position:relative;display:flex;gap:10px;align-items:flex-start}
+.exib-menu{display:none;position:absolute;right:0;top:calc(100% + 8px);z-index:70;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px #0003;padding:16px;width:min(320px,88vw)}
+.exib-menu.aberto{display:block}
+.exib-menu h4{font-size:16px;margin-bottom:10px}
+.exib-menu label{display:flex;gap:10px;align-items:center;padding:8px 0;font-weight:600;cursor:pointer}
+.exib-menu input[type=checkbox]{width:22px;height:22px}
+body.compacto .card{padding:12px}body.compacto .sect{margin:12px 4px 7px}
+body.compacto .act{padding:11px}body.compacto .big{font-size:34px}
+body.compacto .wrap{padding-top:10px}
+
+/* ===== Submenus do menu lateral (computador) ===== */
+.ssub{display:none;margin:2px 0 10px 18px;border-left:1px solid #ffffff2a;padding-left:14px}
+.ssub.open{display:block}
+.ssub .cap{font-size:11px;letter-spacing:1px;color:#8f99c4;font-weight:800;margin:14px 0 5px}
+.ssub button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;color:#e8ebff;font-size:15px;padding:10px 6px;border-radius:9px}
+.ssub button:hover{background:#ffffff14}
+.ssub .novo{background:var(--green);color:#fff;font-size:10px;font-weight:800;border-radius:8px;padding:2px 7px;margin-left:auto}
+.sitem .seta{margin-left:auto;opacity:.75;font-size:14px;transition:.2s}
+.sitem.aberto .seta{transform:rotate(90deg)}
+body:not(.menu-aberto) .sitem .seta{display:none}
+body:not(.menu-aberto) .ssub{display:none!important}
+.sidebar .ssearch-wrap{position:relative;margin-bottom:12px}
+.sidebar .ssearch{margin-bottom:0;padding-right:52px}
+.sidebar .ctrlk{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:#ffffff1f;border:1px solid #ffffff33;border-radius:7px;padding:2px 7px;font-size:11px;color:#cfd6ff}
+body:not(.menu-aberto) .sidebar .ctrlk{display:none}
+
+/* ===== Central de Apps ===== */
+.app-hero{display:grid;grid-template-columns:190px 1fr;gap:24px;align-items:start}
+.phone{width:190px;height:340px;border-radius:30px;padding:22px 16px;text-align:center;color:#fff;box-shadow:0 14px 34px #0003;display:flex;flex-direction:column;align-items:center;overflow:hidden}
+.phone img{width:96px;height:96px;border-radius:50%;object-fit:cover;border:4px solid #ffffff88;background:#fff}
+.phone h4{margin:14px 0 4px;font-size:19px;line-height:1.2}
+.phone p{font-size:13px;opacity:.88;line-height:1.4}
+.phone .pplay2{margin-top:auto;width:72px;height:72px;border-radius:50%;background:#ffffff;color:#141a2e;font-size:28px;display:flex;align-items:center;justify-content:center}
+.layouts-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}
+.layout-card{border:2px solid var(--line);border-radius:18px;padding:12px;background:#fff;text-align:left;width:100%}
+.layout-card.on{border-color:var(--navy);box-shadow:0 6px 20px #0002}
+.layout-mini{height:170px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#fff;margin-bottom:10px}
+.layout-mini img{width:52px;height:52px;border-radius:50%;object-fit:cover;background:#fff}
+.layout-mini .lp{width:44px;height:44px;border-radius:50%;background:#fff;color:#141a2e;display:flex;align-items:center;justify-content:center;font-size:17px}
+.qrbox{text-align:center}.qrbox img{width:200px;height:200px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.campo label{font-weight:700;display:block;margin-bottom:7px}
+.campo small{color:var(--mut);display:block;margin-top:5px;line-height:1.4}
+.campo input[type=text],.campo textarea{width:100%;border:1.5px solid #dfe3ee;border-radius:13px;padding:14px;font-size:16px;font-family:inherit}
+.campo textarea{min-height:84px;resize:vertical}
+.campo input[type=color]{width:100%;height:52px;border:1.5px solid #dfe3ee;border-radius:13px;background:#fff;padding:5px}
+table.compare{width:100%;border-collapse:collapse}
+table.compare th,table.compare td{padding:13px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table.compare th{color:var(--mut);font-size:13px}
+details.faq{border-bottom:1px solid var(--line);padding:15px 0}
+details.faq summary{font-weight:700;cursor:pointer;font-size:16px}
+details.faq p{color:var(--mut);margin-top:9px;line-height:1.55}
+@media(max-width:720px){.app-hero{grid-template-columns:1fr}.phone{margin:0 auto}.form-grid{grid-template-columns:1fr}table.compare{font-size:14px}}
+#scr-aplicativos,#scr-generica{max-width:1080px}
 </style>
 </head>
 <body>
@@ -227,21 +292,11 @@ canvas.chart{width:100%;height:190px;display:block}
 
 <aside class="sidebar" id="sidebar" aria-label="Menu do painel">
   <img class="slogo" src="logo-ro2015.webp" alt="RO2015 Streaming">
-  <input class="ssearch" placeholder="⌕ Buscar" oninput="filtrarSidebar(this.value)">
-  <div id="sideList">
-    <button class="sitem on" data-scr="inicio" onclick="ir('inicio')"><span class="sic">⌂</span>Dashboard</button>
-    <button class="sitem" onclick="ir('inicio');setTimeout(()=>document.getElementById('connFields').scrollIntoView({behavior:'smooth'}),80)"><span class="sic">📻</span>Streaming</button>
-    <button class="sitem" data-scr="autodj" onclick="ir('autodj')"><span class="sic">🤖</span>AutoDJ</button>
-    <button class="sitem" onclick="aviso('WebDJ: entre ao vivo pelo programa de transmissão com seu usuário de locutor. O microfone por cima da música estamos arrumando. Nada foi alterado.')"><span class="sic">🎙</span>WebDJ</button>
-    <button class="sitem" onclick="aviso('Live: entrada ao vivo pelo Mixxx com seu usuário de locutor. Nada foi alterado.')"><span class="sic">📡</span>Live</button>
-    <button class="sitem" data-scr="ouvintes" onclick="ir('ouvintes')"><span class="ic2 sic">👥</span>Ouvintes</button>
-    <button class="sitem" onclick="ir('playlists')"><span class="sic">📣</span>Campanhas</button>
-    <button class="sitem" onclick="aviso('Aplicativos: o app da rádio já está no site, em Siga a rádio. Nada foi alterado.')"><span class="sic">📱</span>Aplicativos</button>
-    <button class="sitem" onclick="aviso('Players: o player do site e do app tocam a sua rádio. Nada foi alterado.')"><span class="sic">▶</span>Players</button>
-    <button class="sitem" data-scr="playlists" onclick="ir('playlists')"><span class="sic">☰</span>Playlists</button>
-    <button class="sitem" data-scr="pedidos" onclick="ir('pedidos')"><span class="sic">🎵</span>Pedidos</button>
-    <button class="sitem" onclick="sair()"><span class="sic">↩</span>Sair</button>
+  <div class="ssearch-wrap">
+    <input class="ssearch" id="sideSearch" placeholder="⌕ Buscar no painel" oninput="filtrarSidebar(this.value)">
+    <span class="ctrlk">Ctrl K</span>
   </div>
+  <div id="sideList"></div>
   <button class="sitem expandir" id="btnExpandir" onclick="alternarMenuLateral()"><span class="sic">▦</span><span id="expandirTxt">Expandir o menu</span></button>
 </aside>
 <div class="drawer" id="drawer">
@@ -261,11 +316,24 @@ canvas.chart{width:100%;height:190px;display:block}
 <main class="wrap">
 <!-- ============ INÍCIO / DASHBOARD ============ -->
 <section class="screen on" id="scr-inicio">
-  <div class="row" style="margin-bottom:14px">
-    <button class="pillbtn" style="flex:1;justify-content:center" onclick="aviso('Exibição: painel da sua rádio.')">▦ Exibição</button>
-    <button class="pillbtn" onclick="carregar(true)" aria-label="Atualizar">↻</button>
+  <div class="topo-linha">
+    <div class="aviso-topo" id="avisoTopo" role="status">
+      <span class="aic" id="avisoIcone">💡</span>
+      <span id="avisoTexto">Conectando com o seu servidor…</span>
+      <button class="fechar" onclick="fecharAvisoTopo()" aria-label="Fechar aviso">✕</button>
+    </div>
+    <div class="exib-wrap">
+      <button class="pillbtn" id="btnExibicao" onclick="alternarExibicao(event)">▦ Exibição</button>
+      <button class="pillbtn" onclick="carregar(true)" aria-label="Atualizar">↻</button>
+      <div class="exib-menu" id="exibMenu">
+        <h4>Exibição do dashboard</h4>
+        <div id="exibLista"></div>
+        <label><input type="checkbox" id="exibCompacto" onchange="salvarExibicao()"> Modo compacto</label>
+        <p class="mut" style="font-size:13px;margin-top:8px">Fica salvo neste aparelho.</p>
+      </div>
+    </div>
   </div>
-  <div class="note" id="connNote">Conectando com o seu servidor…</div>
+  <div class="note" id="connNote" style="display:none"></div>
 <div class="dash-grid">
 <div class="dash-col dash-col1">
   <div class="sect">Status da transmissão</div>
@@ -579,13 +647,158 @@ canvas.chart{width:100%;height:190px;display:block}
   </div>
   <div class="card"><p class="mut">🎧 Não precisa mexer em tudo: as opções marcadas como <b>recomendado</b> já são as ideais para a maioria das rádios. O canal, o formato e a taxa salvos aqui já vêm preenchidos na hora de <b>ligar o AutoDJ</b>.</p></div>
 </section>
+<!-- ============ APLICATIVOS / CENTRAL DE APPS ============ -->
+<section class="screen" id="scr-aplicativos">
+  <div class="kicker">Aplicativos</div>
+  <h1 class="pg">Central de Apps</h1>
+  <p class="sub">O app da sua rádio no celular e no computador dos ouvintes</p>
+  <div class="row" style="justify-content:flex-end;margin-bottom:14px">
+    <button class="pillbtn" onclick="carregarApp(true)" aria-label="Atualizar">↻</button>
+  </div>
+
+  <div class="card">
+    <div class="row"><h3 style="font-size:21px">Seu app hoje</h3><span class="mut" id="appQtd">1 app da sua rádio</span></div>
+    <div class="app-hero" style="margin-top:18px">
+      <div class="phone" id="appPreview">
+        <img id="prevLogo" src="logo.png" alt="">
+        <h4 id="prevNome">Radiooliveira2015</h4>
+        <p id="prevSlogan">A melhor web rádio do Brasil — sertanejo o dia todo</p>
+        <div class="pplay2">▶</div>
+      </div>
+      <div>
+        <p class="kicker">ANDROID, IPHONE E COMPUTADOR</p>
+        <h3 style="font-size:24px;margin:5px 0">App Multi-Plataforma <span class="noar">Atual</span></h3>
+        <p class="mut">Com a logo e as cores que você escolher aqui. A troca vale na hora na página do app.</p>
+        <p style="margin-top:14px">Nome no app: <b id="appNomeAtual">Radiooliveira2015</b></p>
+        <p style="margin-top:5px">Layout <b id="appLayoutAtual">01 · Clássico</b></p>
+        <p style="margin-top:14px">✓ Link de instalação no ar</p>
+        <p>✓ Aplicativo Android pronto para baixar</p>
+        <p class="mut">○ Play Store: kit pronto, aguardando sua conta de desenvolvedor</p>
+        <div class="chiprow" style="margin-top:18px">
+          <button class="darkbtn" onclick="document.getElementById('editarApp').scrollIntoView({behavior:'smooth'})">✎ Editar app</button>
+          <button class="pillbtn" onclick="document.getElementById('layoutsApp').scrollIntoView({behavior:'smooth'})">▦ Trocar layout</button>
+          <a class="pillbtn" id="appVerAoVivo" href="/app" target="_blank" rel="noopener" style="text-decoration:none">👁 Ver ao vivo</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="editarApp">
+    <h3 style="font-size:21px">Editar app</h3>
+    <p class="mut" style="margin:5px 0 18px">Mude do seu jeito e salve. A página do app atualiza na hora, sem precisar gerar arquivo novo.</p>
+    <div class="form-grid">
+      <div class="campo"><label for="appNome">Nome do app</label>
+        <input type="text" id="appNome" maxlength="60" oninput="previaApp()"></div>
+      <div class="campo"><label for="appSlogan">Slogan</label>
+        <input type="text" id="appSlogan" maxlength="140" oninput="previaApp()"></div>
+      <div class="campo"><label for="appDescricao">Texto de apresentação</label>
+        <textarea id="appDescricao" maxlength="400"></textarea>
+        <small>Aparece na página de instalação, embaixo do slogan.</small></div>
+      <div class="campo"><label for="appTextoBotao">Texto do botão de baixar</label>
+        <input type="text" id="appTextoBotao" maxlength="40"></div>
+      <div class="campo"><label for="appCor">Cor principal</label>
+        <input type="color" id="appCor" oninput="previaApp()"></div>
+      <div class="campo"><label for="appCor2">Cor de destaque</label>
+        <input type="color" id="appCor2" oninput="previaApp()"></div>
+      <div class="campo"><label for="appLogoArquivo">Logo do app (foto)</label>
+        <input type="file" id="appLogoArquivo" accept="image/png,image/jpeg,image/webp" style="width:100%">
+        <small>Escolha a foto e toque em “Enviar logo”. PNG, JPG ou WEBP, até 3 MB.</small>
+        <button class="pillbtn" style="margin-top:10px" id="btnEnviarLogo" onclick="enviarLogoApp()">⬆ Enviar logo</button></div>
+      <div class="campo"><label for="appLogoUrl">…ou endereço da logo</label>
+        <input type="text" id="appLogoUrl" placeholder="https://…" oninput="previaApp()">
+        <small>Deixe vazio para usar a logo enviada ou a da rádio.</small></div>
+      <div class="campo"><label for="appWhatsapp">WhatsApp de pedidos (com DDD)</label>
+        <input type="text" id="appWhatsapp" inputmode="tel" placeholder="Ex.: 27 99999-9999">
+        <small>Se preencher, a página do app ganha o botão de pedir música no WhatsApp.</small></div>
+    </div>
+    <button class="darkbtn" style="width:100%;margin-top:20px" id="btnSalvarApp" onclick="salvarApp()">Salvar o app</button>
+    <p class="mut" id="appStatus" style="margin-top:10px"></p>
+  </div>
+
+  <div class="card">
+    <h3 style="font-size:21px">🔗 Compartilhar o app</h3>
+    <p class="mut" style="margin:5px 0 16px">Mande este link para os ouvintes: no celular ou no computador, ele abre a página do app da sua rádio, toca ao vivo e oferece a instalação.</p>
+    <div class="app-hero" style="grid-template-columns:1fr 220px">
+      <div>
+        <div class="campo"><label for="appLink">Link de instalação</label>
+          <input type="text" id="appLink" readonly value="https://radiooliveira2015.com.br/app"></div>
+        <div class="chiprow" style="margin-top:14px">
+          <button class="pillbtn" onclick="copiar($('appLink').value)">⧉ Copiar link</button>
+          <a class="pillbtn" href="/app" target="_blank" rel="noopener" style="text-decoration:none">↗ Abrir</a>
+          <a class="pillbtn" href="/app/qr.svg?baixar=1" style="text-decoration:none">⬇ Baixar o QR</a>
+        </div>
+      </div>
+      <div class="qrbox">
+        <img src="/app/qr.svg" alt="QR Code do app">
+        <p style="font-weight:700;margin-top:8px">Aponte a câmera do celular</p>
+        <p class="mut">para abrir o app</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="kicker">SÓ ANDROID, BAIXANDO DO SITE</p>
+    <h3 style="font-size:23px;margin:5px 0">Seu app Android <span class="noar">Atual</span></h3>
+    <p class="mut">O aplicativo da Radiooliveira2015 que já funciona no seu celular, com play, pausa e volume. Ele abre o site da rádio e toca o streaming.</p>
+    <p style="margin-top:12px">✓ Arquivo pronto no site, no botão “Aplicativo novo”</p>
+    <p class="mut">○ Play Store: o kit está pronto; falta criar sua conta de desenvolvedor (US$ 25 uma vez) para publicar. Quando quiser, a gente faz junto, tela por tela.</p>
+    <div class="chiprow" style="margin-top:16px">
+      <a class="darkbtn" href="/Radiooliveira2015.apk" style="text-decoration:none">⬇ Baixar o aplicativo</a>
+    </div>
+  </div>
+
+  <div class="card" id="layoutsApp">
+    <p class="kicker">SEU MULTI-PLATAFORMA</p>
+    <h3 style="font-size:23px;margin:5px 0">Troque o layout quando quiser</h3>
+    <p class="mut">São <b id="layoutsQtd">6 layouts</b> feitos para a sua rádio. A troca vale na hora na página do app; não precisa reenviar nada para loja nenhuma.</p>
+    <p style="margin-top:12px">✓ Toque num layout para ver como fica com a sua rádio</p>
+    <p>✓ A prévia usa a sua logo, as suas cores e o seu nome</p>
+    <div class="layouts-grid" id="layoutsGrid" style="margin-top:18px"></div>
+    <p class="mut" style="margin-top:14px">Escolheu? Toque em <b>Salvar o app</b> aqui em cima para valer para os ouvintes.</p>
+  </div>
+
+  <div class="card" style="overflow-x:auto">
+    <h3 style="font-size:21px">Compare os apps</h3>
+    <p class="mut" style="margin:5px 0 8px">Todos levam o nome e a logo da sua rádio. A diferença está em onde funcionam e no trabalho para manter.</p>
+    <table class="compare">
+      <tr><th>App</th><th>Onde funciona</th><th>Play Store</th><th>Quando você muda algo</th><th>Trabalho</th></tr>
+      <tr><td><b>Multi-Plataforma</b> <span class="noar">Atual</span><br><span class="mut">Um link só que vira app no Android, no iPhone e no computador.</span></td>
+        <td>✓ Android<br>✓ iPhone<br>✓ Computador</td><td>Opcional<br><span class="mut">Funciona sem loja</span></td>
+        <td><b>Muda sozinho</b><br><span class="mut">Layout, cores e textos mudam na hora</span></td><td><b>Pouco</b><br><span class="mut">Preenche, salva e já tem o link</span></td></tr>
+      <tr><td><b>Android</b><br><span class="mut">O aplicativo instalável da sua rádio, com play em segundo plano.</span></td>
+        <td>✓ Android<br>✕ iPhone<br>✕ Computador</td><td>Sim, quando publicar<br><span class="mut">Kit pronto</span></td>
+        <td><b>Gera de novo</b><br><span class="mut">Mudou a logo ou o nome, gera nova versão</span></td><td><b>Médio</b><br><span class="mut">Baixar do site é simples; loja pede conta</span></td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3 style="font-size:21px">Perguntas que todo mundo faz</h3>
+    <details class="faq"><summary>Funciona no iPhone?</summary>
+      <p>Sim. O ouvinte abre o link de instalação no Safari, toca em Compartilhar e em “Adicionar à Tela de Início”. A rádio fica como aplicativo, tocando ao vivo, sem baixar da loja.</p></details>
+    <details class="faq"><summary>Vai para a Play Store?</summary>
+      <p>Quando você quiser. O kit já está pronto; falta a sua conta de desenvolvedor do Google (US$ 25 uma vez). A gente publica junto, tela por tela. Enquanto isso, o ouvinte baixa direto do seu site.</p></details>
+    <details class="faq"><summary>Preciso enviar de novo quando mudar alguma coisa?</summary>
+      <p>Na página do app, não: mudou aqui no painel, salvou, já vale para todo mundo. Só o aplicativo Android instalável precisa de nova versão quando muda nome ou logo dele.</p></details>
+    <details class="faq"><summary>Posso ter mais de um app?</summary>
+      <p>Pode: a página Multi-Plataforma e o aplicativo Android convivem. E quando você vender rádios para clientes, cada uma pode ter a sua página com a logo e as cores dela.</p></details>
+  </div>
+</section>
+
+<!-- ============ TELA GENÉRICA (Streaming e afins) ============ -->
+<section class="screen" id="scr-generica">
+  <div class="kicker" id="genKicker">Streaming</div>
+  <h1 class="pg" id="genTitulo">—</h1>
+  <p class="sub" id="genSub"></p>
+  <div id="genCorpo"></div>
+</section>
 </main>
+
 
 <div class="playerbar" id="playerBar">
   <button class="pplay" id="btnPlayPainel" onclick="alternarPlayPainel()" aria-label="Ouvir a rádio">▶</button>
   <img id="playerCover" src="logo.png" alt="">
   <div class="pttl"><b id="playerTitle">Radiooliveira2015</b><span id="playerSub">Toque no play para ouvir sua rádio</span></div>
-  <span class="noar2">● No ar</span>
+  <span class="noar2" id="playerEstado">● No ar</span>
   <span class="volwrap">🔊 <input type="range" id="playerVol" min="0" max="100" value="80" oninput="volumePainel(this.value)" aria-label="Volume"></span>
   <audio id="audioPainel" preload="none"></audio>
 </div>
@@ -686,9 +899,8 @@ async function enviarMusica(){
   }catch(e){ st.textContent=""; aviso(e.message); }
   btn.disabled=false;
 }
-function diagnosticar(){ aviso("Diagnóstico: servidor no ar, estação criada, aguardando as músicas. AutoDJ liga sozinho quando tiver música."); }
 
-const TITULOS={inicio:"Dashboard",ouvintes:"Ouvintes Conectados",playlists:"Gerenciar Playlists",pedidos:"Pedidos de Músicas",autodj:"Configurações do AutoDJ"};
+const TITULOS={inicio:"Dashboard",ouvintes:"Ouvintes Conectados",playlists:"Gerenciar Playlists",pedidos:"Pedidos de Músicas",autodj:"Configurações do AutoDJ",aplicativos:"Aplicativos",generica:"Streaming"};
 function ir(scr){
   document.querySelectorAll(".screen").forEach(s=>s.classList.remove("on"));
   $("scr-"+scr).classList.add("on");
@@ -707,47 +919,196 @@ function escolher(el){ [...el.parentElement.querySelectorAll(".opt")].forEach(o=
   aviso("Opção marcada. Salve para valer na próxima vez que o AutoDJ ligar.");
 }
 
-/* ===== Menu lateral (igual ao modelo) ===== */
+/* ===== Menu completo: TODOS os itens com setinha e submenu =====
+   Estrutura pronta para crescer: cada item novo das fotos do Alex
+   entra aqui como grupo/item, e o destino dele em destino(). */
 const MENU=[
- {ic:"⌂",nome:"Dashboard",acao:"ir('inicio')",sel:true},
+ {ic:"⌂",nome:"Dashboard",scr:"inicio",sub:[["",["Dashboard","Atualizar dados"]]]},
  {ic:"📻",nome:"Streaming",sub:[["AÇÕES RÁPIDAS",["Desconectar Source (kick)","Ativar/Desativar Proteção"]],["TRANSMISSÃO",["Dados Conexão","Gerenciar MultiPoint","Lives","Sala de Convidados"]],["AJUSTES & SEGURANÇA",["Geo-Blocking","Configurações","Configurações Relay"]]]},
- {ic:"🤖",nome:"AutoDJ",sub:[["AÇÕES RÁPIDAS",["Recarregar Playlist","Trocar Playlist","Pular Música","Disparar Conteúdo","Fábrica de Spots","Estúdio de Spots","AutoDJ ao vivo","Diagnosticar AutoDJ"]],["MÚSICAS & PLAYLISTS",["Gerenciar Músicas","Gestor de Faixas","Gerenciar Playlists","Configurações do AutoDJ"]]]},
- {ic:"🎙",nome:"WebDJ"},
- {ic:"📡",nome:"Live"},
+ {ic:"🤖",nome:"AutoDJ",sub:[["AÇÕES RÁPIDAS",["Recarregar Playlist","Trocar Playlist","Pular Música","Disparar Conteúdo","Fábrica de Spots","Estúdio de Spots","AutoDJ ao vivo","Diagnosticar AutoDJ"]],["MÚSICAS & PLAYLISTS",["Gerenciar Músicas","Gestor de Faixas","Gerenciar Playlists","Biblioteca Musical","Hora Certa"]],["PROGRAMAÇÃO",["Agendamentos","Agendamentos Calendário","Agendamento Relay"]],["EQUIPE & AJUSTES",["Locutores","Configurações AutoDJ"]]]},
+ {ic:"🎙",nome:"WebDJ",sub:[["AO VIVO",["Entrar ao vivo (WebDJ)","Locutores"]]]},
+ {ic:"📡",nome:"RO2015 Live",sub:[["AO VIVO",["Lives","Sala de Convidados"]]]},
  {ic:"👥",nome:"Ouvintes",sub:[["AUDIÊNCIA",["Ouvintes Conectados","Estatísticas","Programação Musical"]],["INTERAÇÃO",["Chat","Pedidos de Músicas","Mural de Recados","Grade de Programação"]]]},
  {ic:"📣",nome:"Campanhas",sub:[["",["Campanhas de Comerciais","Grade e Vinhetas"]]]},
- {ic:"📱",nome:"Aplicativos"},
+ {ic:"📱",nome:"Aplicativos",scr:"aplicativos",sub:[["",["Central de Apps","Editar app","Trocar layout","Compartilhar o app"]]]},
  {ic:"▶",nome:"Players",sub:[["",["Modelos & Integração","Widgets","Analytics dos Players"]]]},
  {ic:"🛠",nome:"Utilitários"},
  {ic:"🌐",nome:"Site Home Page"},
  {ic:"📄",nome:"Logs",sub:[["",["Logs Streaming","Logs AutoDJ","Logs Painel"]]]},
  {ic:"⚙",nome:"Painel de Controle",sub:[["",["Configurações Painel","API","Ajuda/Tutoriais","Downloads"]]]}
 ];
-function destino(item){
-  const mapa={"Ouvintes Conectados":"ouvintes","Gerenciar Playlists":"playlists","Pedidos de Músicas":"pedidos","Configurações do AutoDJ":"autodj","Dados Conexão":"inicio","Grade de Programação":"inicio","Programação Musical":"inicio","Trocar Playlist":"playlists"};
-  if(mapa[item]) ir(mapa[item]);
-  else if(item==="Diagnosticar AutoDJ") diagnosticar();
-  else acao(item);
+function emConstrucao(nome){
+  aviso(nome+": em construção — me manda a foto dessa tela que eu faço igualzinha. Nada foi alterado.");
 }
-$("menuList").innerHTML = MENU.map((m,i)=>{
-  let sub="";
-  if(m.sub){ sub='<div class="submenu" id="sub'+i+'">'+m.sub.map(g=>(g[0]?'<div class="cap">'+g[0]+'</div>':"")+g[1].map(s=>'<button onclick="destino(this.textContent.trim())">'+s+(s==="Sala de Convidados"?'<span class="novo">NOVO</span>':"")+'</button>').join("")).join("")+"</div>"; }
-  const click = m.sub ? "toggleSub("+i+")" : (m.acao||"acao('"+m.nome+"')");
-  return '<div class="mi-wrap"><button class="mi'+(m.sel?" sel":"")+'" onclick="'+click+'"><span>'+m.ic+'</span>'+m.nome+(m.sub?'<span class="chev">›</span>':"")+'</button>'+sub+"</div>";
-}).join("");
-function toggleSub(i){ $("sub"+i).classList.toggle("open"); }
-function filtrarSidebar(q){ q=q.toLowerCase(); document.querySelectorAll("#sideList .sitem").forEach(w=>{ w.style.display=w.textContent.toLowerCase().includes(q)?"":"none"; }); }
+function destino(item){
+  const simples={
+    "Dashboard":()=>ir("inicio"),
+    "Atualizar dados":()=>{ir("inicio");carregar(true);},
+    "Ouvintes Conectados":()=>ir("ouvintes"),
+    "Estatísticas":()=>ir("ouvintes"),
+    "Gerenciar Playlists":()=>ir("playlists"),
+    "Trocar Playlist":()=>ir("playlists"),
+    "Gerenciar Músicas":()=>telaBiblioteca(),
+    "Gestor de Faixas":()=>telaBiblioteca(),
+    "Hora certa e vinhetas":()=>ir("playlists"),
+    "Grade e Vinhetas":()=>ir("playlists"),
+    "Pedidos de Músicas":()=>{ir("pedidos");carregarPedidosRecados();},
+    "Configurações do AutoDJ":()=>ir("autodj"),
+    "Central de Apps":()=>ir("aplicativos"),
+    "Editar app":()=>{ir("aplicativos");setTimeout(()=>$("editarApp").scrollIntoView({behavior:"smooth"}),80);},
+    "Trocar layout":()=>{ir("aplicativos");setTimeout(()=>$("layoutsApp").scrollIntoView({behavior:"smooth"}),80);},
+    "Compartilhar o app":()=>ir("aplicativos"),
+    "Pular Música":()=>pularMusica(),
+    "Recarregar Playlist":()=>reiniciar("autodj"),
+    "Diagnosticar AutoDJ":()=>diagnosticar(),
+    "Desconectar Source (kick)":()=>desconectarSource(),
+    "Dados Conexão":()=>telaDadosConexao(),
+    "Lives":()=>telaLives(),
+    "Sala de Convidados":()=>telaSalaConvidados(),
+    "Entrar ao vivo (WebDJ)":()=>telaLives(),
+    "Locutores":()=>telaLives(),
+    "AutoDJ ao vivo":()=>telaLives(),
+    "Ativar/Desativar Proteção":()=>telaProtecao(),
+    "Geo-Blocking":()=>telaGeoBlocking(),
+    "Gerenciar MultiPoint":()=>telaMultiPoint(),
+    "Configurações Relay":()=>telaRelay(),
+    "Configurações":()=>telaConfigStreaming(),
+    "Programação Musical":()=>{ir("inicio");setTimeout(()=>$("gradeHoje").scrollIntoView({behavior:"smooth"}),80);},
+    "Ver o site":()=>window.open("https://radiooliveira2015.com.br","_blank"),
+    "Página do app":()=>window.open("/app","_blank"),
+    "Downloads":()=>telaDownloads(),
+    "Ajuda/Tutoriais":()=>telaAjuda(),
+    "Disparar Conteúdo":()=>telaDisparar(),
+    "Fábrica de Spots":()=>telaSpots("Fábrica de Spots"),
+    "Estúdio de Spots":()=>telaSpots("Estúdio de Spots"),
+    "AutoDJ ao vivo":()=>telaAutoDjAoVivo(),
+    "Biblioteca Musical":()=>telaBiblioteca(),
+    "Hora Certa":()=>{ir("playlists");setTimeout(()=>$("hcInfo").scrollIntoView({behavior:"smooth"}),80);},
+    "Agendamentos":()=>telaAgendamentos(false),
+    "Agendamentos Calendário":()=>telaAgendamentos(true),
+    "Agendamento Relay":()=>telaRelay(),
+    "Locutores":()=>telaLocutores(),
+    "Configurações AutoDJ":()=>ir("autodj"),
+    "Campanhas de Comerciais":()=>telaComerciais(),
+    "Grade e Vinhetas":()=>telaGradeVinhetas(),
+    "Modelos & Integração":()=>telaPlayers(),
+    "Widgets":()=>telaWidgets(),
+    "Analytics dos Players":()=>telaAnalytics(),
+    "Chat":()=>telaChat(),
+    "Mural de Recados":()=>telaRecados(),
+    "Programação Musical":()=>telaProgramacaoMusical(),
+    "Grade de Programação":()=>telaGradeVinhetas(),
+    "Logs Streaming":()=>telaLogs("streaming"),
+    "Logs AutoDJ":()=>telaLogs("autodj"),
+    "Logs Painel":()=>telaLogs("painel"),
+    "Configurações Painel":()=>telaConfigPainel(),
+    "API":()=>telaApi(),
+    "Utilitários":()=>telaUtilitarios(),
+    "Site Home Page":()=>telaSite()
+  };
+  fecharMenu();
+  if(simples[item]) simples[item]();
+  else emConstrucao(item);
+}
+function subHtml(m,classeBtn){
+  return m.sub.map(g=>(g[0]?'<div class="cap">'+g[0]+'</div>':"")+
+    g[1].map(s=>'<button class="'+classeBtn+'" onclick="destino(this.dataset.item)" data-item="'+s+'">'+s+
+      (s==="Sala de Convidados"?'<span class="novo">NOVO</span>':"")+'</button>').join("")).join("");
+}
+/* Menu do celular (gaveta) */
+$("menuList").innerHTML = MENU.map((m,i)=> m.sub ?
+  '<div class="mi-wrap"><button class="mi" id="mi'+i+'" onclick="toggleSub('+i+')"><span>'+m.ic+'</span>'+m.nome+'<span class="chev">›</span></button>'+
+  '<div class="submenu" id="sub'+i+'">'+subHtml(m,"")+'</div></div>' :
+  '<div class="mi-wrap"><button class="mi" onclick="destino(\''+m.nome+'\')"><span>'+m.ic+'</span>'+m.nome+'</button></div>'
+).join("");
+function toggleSub(i){
+  const aberto=$("sub"+i).classList.toggle("open");
+  $("mi"+i).querySelector(".chev").textContent=aberto?"⌄":"›";
+}
+/* Menu lateral do computador: mesma estrutura, setinha em todos */
+$("sideList").innerHTML = MENU.map((m,i)=> m.sub ?
+  '<div class="swrap"><button class="sitem" id="si'+i+'" data-scr="'+(m.scr||"")+'" onclick="toggleSideSub('+i+')"><span class="sic">'+m.ic+'</span><span class="snome">'+m.nome+'</span><span class="seta">›</span></button>'+
+  '<div class="ssub" id="ssub'+i+'">'+subHtml(m,"")+'</div></div>' :
+  '<div class="swrap"><button class="sitem" onclick="destino(\''+m.nome+'\')"><span class="sic">'+m.ic+'</span><span class="snome">'+m.nome+'</span></button></div>'
+).join("")+
+  '<div class="swrap"><button class="sitem" onclick="sair()"><span class="sic">↩</span><span class="snome">Sair</span></button></div>';
+function toggleSideSub(i){
+  if(!document.body.classList.contains("menu-aberto")){
+    document.body.classList.add("menu-aberto");
+    $("expandirTxt").textContent="Recolher o menu";
+  }
+  const aberto=$("ssub"+i).classList.toggle("open");
+  $("si"+i).classList.toggle("aberto",aberto);
+}
+function filtrarSidebar(q){
+  q=q.trim().toLowerCase();
+  document.querySelectorAll("#sideList .swrap").forEach(w=>{
+    if(!q){ w.style.display=""; return; }
+    const bate=w.textContent.toLowerCase().includes(q);
+    w.style.display=bate?"":"none";
+    if(bate){
+      const sub=w.querySelector(".ssub");
+      if(sub){ sub.classList.add("open");
+        sub.querySelectorAll("button").forEach(b=>{
+          b.style.display=b.textContent.toLowerCase().includes(q)?"":"none";
+        });
+      }
+    }
+  });
+}
+function filtrarMenu(q){
+  q=q.trim().toLowerCase();
+  document.querySelectorAll(".mi-wrap").forEach(w=>{
+    if(!q){ w.style.display=""; return; }
+    const bate=w.textContent.toLowerCase().includes(q);
+    w.style.display=bate?"":"none";
+    if(bate){ const sub=w.querySelector(".submenu"); if(sub) sub.classList.add("open"); }
+  });
+}
+document.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){
+    e.preventDefault();
+    if(window.innerWidth>=1024){
+      if(!document.body.classList.contains("menu-aberto")) alternarMenuLateral();
+      $("sideSearch").focus(); $("sideSearch").select();
+    } else {
+      abrirMenu();
+      const d=document.querySelector(".dsearch"); if(d){ d.focus(); d.select(); }
+    }
+  }
+});
+
 function alternarMenuLateral(){
   const aberto=document.body.classList.toggle("menu-aberto");
   $("expandirTxt").textContent=aberto?"Recolher o menu":"Expandir o menu";
 }
-function alternarPlayPainel(){
-  const a=$("audioPainel"), b=$("btnPlayPainel");
-  if(a.paused){ if(!a.src) a.src=CONFIG.streamUrl; a.volume=$("playerVol").value/100; a.play().then(()=>{b.textContent="⏸";}).catch(()=>aviso("Não consegui tocar agora. Confira a internet e tente de novo.")); }
-  else { a.pause(); a.removeAttribute("src"); a.load(); b.textContent="▶"; }
+function estadoPlayer(tocando){
+  const b=$("btnPlayPainel"), est=$("playerEstado");
+  if(!b||!est) return;
+  b.textContent=tocando?"⏸":"▶";
+  est.textContent=tocando?"● Ao vivo":"● No ar";
+  est.classList.toggle("ao-vivo",!!tocando);
 }
+function alternarPlayPainel(){
+  const a=$("audioPainel");
+  if(a.paused){
+    if(!a.src) a.src=CONFIG.streamUrl;
+    a.volume=$("playerVol").value/100;
+    a.play().catch(()=>{ estadoPlayer(false); aviso("Não consegui tocar agora. Confira a internet e tente de novo."); });
+  } else {
+    a.pause(); a.removeAttribute("src"); a.load();
+    estadoPlayer(false);
+  }
+}
+/* Quem manda no texto é o áudio de verdade: tocando = Ao vivo */
+(function(){
+  const a=$("audioPainel"); if(!a) return;
+  a.addEventListener("playing",()=>estadoPlayer(true));
+  a.addEventListener("pause",()=>estadoPlayer(false));
+  a.addEventListener("ended",()=>estadoPlayer(false));
+  a.addEventListener("error",()=>estadoPlayer(false));
+})();
 function volumePainel(v){ $("audioPainel").volume=v/100; }
-function filtrarMenu(q){ q=q.toLowerCase(); document.querySelectorAll(".mi-wrap").forEach(w=>{ w.style.display=w.textContent.toLowerCase().includes(q)?"":"none"; }); }
 
 /* ===== Grade / programação ===== */
 function gradeDoDia(d){ const dia=d.getDay(); return (dia===0||dia===6)?GRADE_FDS:GRADE_SEMANA; }
@@ -1010,6 +1371,7 @@ async function carregar(manual){
     const tocando=!!(np&&np.title);
     $("connNote").style.display="none";
     $("statusTxt").textContent=tocando?"Transmitindo":"No ar — aguardando músicas";
+    avisoDoServidor(d.is_online===false?"fora-do-ar":tocando?"ok":"sem-musica");
     $("ouvAgora").textContent=ouv; $("stOuv").textContent=ouv; $("stPess").textContent=ouv;
     $("stPessSub").textContent=ouv?"pessoas escutando agora":"Ninguém conectado agora";
     $("ouvBar").style.width=(ouv>0?Math.min(100,ouv*4):0)+"%";
@@ -1045,11 +1407,725 @@ async function carregar(manual){
     $("ouvUpd").textContent="atualizado agora";
     if(manual) aviso("Painel atualizado com o servidor.");
   }catch(e){
-    $("connNote").style.display="block";
+    avisoDoServidor("sem-resposta");
+    $("connNote").style.display="none";
     $("connNote").innerHTML="⏳ <b>Aguardando conexão com o servidor novo.</b> O painel já está pronto; assim que as músicas subirem e a conexão for liberada, tocando agora, ouvintes e histórico aparecem aqui sozinhos. Sua rádio segue no ar normalmente.";
     $("statusTxt").textContent="Servidor criado — aguardando músicas";
     if(manual) aviso("Ainda sem resposta do servidor novo. Nada mudou na sua rádio.");
   }
+}
+
+/* ===== Mensagem automática do topo (sem IA: lê o servidor de verdade) ===== */
+const DICAS=[
+ "Se o AutoDJ não conectar ou não ligar, abra <b>AutoDJ → Diagnosticar AutoDJ</b> aqui no painel: ele confere o servidor, as playlists e o espaço livre e mostra a causa do problema, com a correção quando dá para corrigir daqui.",
+ "A <b>hora certa</b> fala a hora daquele momento a cada X músicas. Você muda o número em <b>Playlists → Hora certa e vinhetas</b>, do seu jeito.",
+ "Quer divulgar a rádio? Em <b>Aplicativos</b> tem o link de instalação e o QR do app para mandar pros ouvintes.",
+ "Para falar ao vivo, entre com seu usuário de locutor pelo Mixxx. Se travar, <b>Streaming → Desconectar Source (kick)</b> derruba o locutor e o AutoDJ volta sozinho.",
+ "Subiu música nova? Em <b>Playlists → Enviar música</b> ela vai direto pro seu servidor e já entra na playlist que você escolher."
+];
+let avisoAtual={tipo:"info",chave:""};
+function mostrarAvisoTopo(tipo,icone,html){
+  const chave=tipo+":"+html;
+  avisoAtual={tipo,chave};
+  const caixa=$("avisoTopo");
+  if(!caixa) return;
+  if(tipo==="info" && sessionStorage.getItem("ro2015-aviso-fechado")===chave){ caixa.style.display="none"; return; }
+  if(tipo!=="info"){
+    const fechadoAte=Number(localStorage.getItem("ro2015-aviso-erro-fechado")||0);
+    if(Date.now()<fechadoAte && localStorage.getItem("ro2015-aviso-erro-chave")===chave){ caixa.style.display="none"; return; }
+  }
+  caixa.style.display="flex";
+  caixa.className="aviso-topo"+(tipo==="erro"?" erro":tipo==="alerta"?" alerta":"");
+  $("avisoIcone").textContent=icone;
+  $("avisoTexto").innerHTML=html;
+}
+function fecharAvisoTopo(){
+  $("avisoTopo").style.display="none";
+  if(avisoAtual.tipo==="info") sessionStorage.setItem("ro2015-aviso-fechado",avisoAtual.chave);
+  else{
+    localStorage.setItem("ro2015-aviso-erro-chave",avisoAtual.chave);
+    localStorage.setItem("ro2015-aviso-erro-fechado",String(Date.now()+5*60*1000));
+  }
+}
+function avisoDoServidor(estado){
+  if(estado==="sem-resposta"){
+    mostrarAvisoTopo("erro","⚠️","<b>Não consegui falar com o seu servidor agora.</b> Confira se ele está ligado e tente atualizar. Se continuar, abra <b>AutoDJ → Diagnosticar AutoDJ</b> aqui no painel.");
+  }else if(estado==="fora-do-ar"){
+    mostrarAvisoTopo("erro","🔴","<b>A rádio está fora do ar no seu servidor.</b> Tente <b>Reiniciar STR/ADJ</b> aqui no dashboard. Se não voltar, abra <b>AutoDJ → Diagnosticar AutoDJ</b>.");
+  }else if(estado==="sem-musica"){
+    mostrarAvisoTopo("alerta","⏳","<b>O servidor respondeu, mas nenhuma música está tocando.</b> Confira se as playlists têm músicas e se o AutoDJ está ligado; depois toque em <b>Pular música</b> para ele acordar.");
+  }else{
+    const dia=Math.floor(Date.now()/86400000);
+    mostrarAvisoTopo("info","💡",DICAS[dia%DICAS.length]);
+  }
+}
+
+/* ===== Exibição: mostrar/esconder blocos + compacto, salvo no aparelho ===== */
+let exibicao={ocultos:[],compacto:false};
+try{ exibicao=Object.assign(exibicao,JSON.parse(localStorage.getItem("ro2015-exibicao")||"{}")); }catch(e){}
+function agruparBlocos(){
+  document.querySelectorAll("#scr-inicio .dash-col").forEach(col=>{
+    let atual=null;
+    [...col.children].forEach(el=>{
+      if(el.classList.contains("sect")){
+        atual=document.createElement("div");
+        atual.className="bloco-exib";
+        atual.dataset.nome=el.textContent.replace(/[↗🗓]/g,"").replace(/VER A SEMANA|VER HISTÓRICO/g,"").trim();
+        col.insertBefore(atual,el);
+      }
+      if(atual) atual.appendChild(el);
+    });
+  });
+}
+function aplicarExibicao(){
+  document.body.classList.toggle("compacto",!!exibicao.compacto);
+  const chk=$("exibCompacto"); if(chk) chk.checked=!!exibicao.compacto;
+  document.querySelectorAll(".bloco-exib").forEach(b=>{
+    b.style.display=exibicao.ocultos.includes(b.dataset.nome)?"none":"";
+  });
+  const lista=$("exibLista");
+  if(lista){
+    const nomes=[...new Set([...document.querySelectorAll(".bloco-exib")].map(b=>b.dataset.nome))];
+    lista.innerHTML=nomes.map(n=>'<label><input type="checkbox" data-bloco="'+n.replace(/"/g,"&quot;")+'" '+(exibicao.ocultos.includes(n)?"":"checked")+' onchange="salvarExibicao()"> '+n+"</label>").join("");
+  }
+}
+function salvarExibicao(){
+  exibicao.compacto=$("exibCompacto").checked;
+  exibicao.ocultos=[...document.querySelectorAll("#exibLista input[data-bloco]")]
+    .filter(i=>!i.checked).map(i=>i.dataset.bloco);
+  try{ localStorage.setItem("ro2015-exibicao",JSON.stringify(exibicao)); }catch(e){}
+  aplicarExibicao();
+}
+function alternarExibicao(ev){
+  ev.stopPropagation();
+  $("exibMenu").classList.toggle("aberto");
+}
+document.addEventListener("click",e=>{
+  const m=$("exibMenu");
+  if(m&&m.classList.contains("aberto")&&!m.contains(e.target)) m.classList.remove("aberto");
+});
+
+/* ===== Central de Apps ===== */
+let APP_ATUAL=null, LAYOUTS_APP=[];
+const FUNDO_LAYOUT={classico:"linear-gradient(180deg,#2a1450,#12082e)",escuro:"#050505",claro:"linear-gradient(180deg,#fff,#eef0f7)",dourado:"linear-gradient(180deg,#1a1206,#000)",verde:"linear-gradient(180deg,#06351f,#02180d)",minimalista:"#ffffff"};
+function esc(t){ return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+async function carregarApp(manual){
+  try{
+    const d=await chamar("/painel/api/app");
+    APP_ATUAL=d.app; LAYOUTS_APP=d.layouts||[];
+    $("appNome").value=d.app.nome||"";
+    $("appSlogan").value=d.app.slogan||"";
+    $("appDescricao").value=d.app.descricao||"";
+    $("appTextoBotao").value=d.app.textoBotao||"";
+    $("appCor").value=d.app.cor||"#5b2a86";
+    $("appCor2").value=d.app.cor2||"#f5b301";
+    $("appLogoUrl").value=(d.app.logoUrl&&!d.app.logoUrl.startsWith("/app/logo"))?d.app.logoUrl:"";
+    $("appWhatsapp").value=d.app.whatsapp||"";
+    $("appLink").value=d.linkInstalacao||"https://radiooliveira2015.com.br/app";
+    $("layoutsQtd").textContent=LAYOUTS_APP.length+" layouts";
+    montarLayouts(); previaApp();
+    if(manual) aviso("Central de Apps atualizada.");
+  }catch(e){ $("appStatus").textContent=e.message; }
+}
+function montarLayouts(){
+  const logo=(APP_ATUAL&&APP_ATUAL.logoUrl)||"logo.png";
+  $("layoutsGrid").innerHTML=LAYOUTS_APP.map(l=>{
+    const claro=l.id==="claro"||l.id==="minimalista";
+    return '<button class="layout-card'+(APP_ATUAL&&APP_ATUAL.layout===l.id?" on":"")+'" onclick="escolherLayout(\''+l.id+'\')">'+
+      '<div class="layout-mini" style="background:'+FUNDO_LAYOUT[l.id]+';color:'+(claro?"#141a2e":"#fff")+'">'+
+      '<img src="'+esc(logo)+'" alt=""><b>'+esc((APP_ATUAL&&APP_ATUAL.nome)||"Radiooliveira2015")+'</b><span class="lp">▶</span></div>'+
+      "<b>"+esc(l.nome)+"</b><p class='mut' style='margin-top:3px'>"+esc(l.descricao)+"</p></button>";
+  }).join("");
+}
+function escolherLayout(id){
+  if(!APP_ATUAL) APP_ATUAL={};
+  APP_ATUAL.layout=id;
+  montarLayouts(); previaApp();
+  aviso("Layout escolhido. Toque em Salvar o app para valer.");
+}
+function previaApp(){
+  const nome=$("appNome").value||"Radiooliveira2015";
+  const slogan=$("appSlogan").value||"";
+  const cor=$("appCor").value, cor2=$("appCor2").value;
+  const layout=(APP_ATUAL&&APP_ATUAL.layout)||"classico";
+  const logo=$("appLogoUrl").value||(APP_ATUAL&&APP_ATUAL.logoUrl)||"logo.png";
+  $("prevNome").textContent=nome;
+  $("prevSlogan").textContent=slogan;
+  $("prevLogo").src=logo;
+  const prev=$("appPreview");
+  prev.style.background=FUNDO_LAYOUT[layout];
+  prev.style.color=(layout==="claro"||layout==="minimalista")?"#141a2e":"#fff";
+  prev.style.border="6px solid "+cor;
+  $("prevLogo").style.borderColor=cor2;
+  $("appNomeAtual").textContent=nome;
+  const l=LAYOUTS_APP.find(x=>x.id===layout);
+  $("appLayoutAtual").textContent=l?l.nome:layout;
+}
+async function salvarApp(){
+  const btn=$("btnSalvarApp"); btn.disabled=true; btn.textContent="Salvando…";
+  try{
+    const d=await chamar("/painel/api/app",{method:"POST",body:JSON.stringify({
+      nome:$("appNome").value, slogan:$("appSlogan").value, descricao:$("appDescricao").value,
+      textoBotao:$("appTextoBotao").value, cor:$("appCor").value, cor2:$("appCor2").value,
+      logoUrl:$("appLogoUrl").value||((APP_ATUAL&&APP_ATUAL.logoUrl)||""),
+      whatsapp:$("appWhatsapp").value, layout:(APP_ATUAL&&APP_ATUAL.layout)||"classico"
+    })});
+    APP_ATUAL=d.app;
+    $("appStatus").textContent="✅ "+d.mensagem;
+    aviso(d.mensagem);
+    montarLayouts(); previaApp();
+  }catch(e){ $("appStatus").textContent=""; aviso(e.message); }
+  btn.disabled=false; btn.textContent="Salvar o app";
+}
+async function enviarLogoApp(){
+  const inp=$("appLogoArquivo");
+  if(!inp.files||!inp.files[0]){ aviso("Escolha primeiro a foto da logo."); return; }
+  const btn=$("btnEnviarLogo"); btn.disabled=true; btn.textContent="Enviando…";
+  try{
+    const r=await fetch("/painel/api/app/logo",{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:inp.files[0]});
+    const d=await r.json().catch(()=>null);
+    if(!r.ok) throw new Error((d&&d.erro)||("Erro "+r.status));
+    APP_ATUAL=d.app; inp.value="";
+    $("appLogoUrl").value="";
+    aviso(d.mensagem); montarLayouts(); previaApp();
+  }catch(e){ aviso(e.message); }
+  btn.disabled=false; btn.textContent="⬆ Enviar logo";
+}
+
+/* ===== Telas genéricas (Streaming, AutoDJ, Ouvintes, Campanhas, Players...) ===== */
+function telaGenerica(kicker,titulo,sub,html){
+  $("genKicker").textContent=kicker;
+  $("genTitulo").textContent=titulo;
+  $("genSub").textContent=sub||"";
+  $("genCorpo").innerHTML=html;
+  $("topTitle").textContent=titulo;
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("on"));
+  $("scr-generica").classList.add("on");
+  window.scrollTo({top:0});
+}
+function cartaoHonesto(texto){
+  return '<div class="card"><p style="line-height:1.6">'+texto+"</p></div>";
+}
+async function desconectarSource(){
+  if(!confirm("Desconectar o locutor que está ao vivo agora?\n\nO AutoDJ volta a tocar sozinho.")) return;
+  try{
+    const d=await chamar("/painel/api/desconectar-source",{method:"POST"});
+    aviso(d.mensagem||"Locutor desconectado.");
+    setTimeout(()=>carregar(false),2500);
+  }catch(e){ aviso(e.message); }
+}
+function telaDadosConexao(){
+  telaGenerica("Streaming","Dados Conexão","Os dados reais do seu servidor, para o programa de transmissão",
+    '<div class="card"><p class="mut" style="margin-bottom:14px">Para o seu programa de transmissão (Mixxx, BUTT e afins). A senha nunca aparece aqui: ela fica só com você.</p>'+
+    '<div class="row" style="margin-bottom:18px"><div class="tabs" id="connTabs2" style="flex:1">'+
+    '<button class="on" onclick="connTab2(\'streaming\',this)">Streaming</button>'+
+    '<button onclick="connTab2(\'autodj\',this)">AutoDJ</button>'+
+    '<button onclick="connTab2(\'ftp\',this)">FTP</button></div>'+
+    '<button class="pillbtn" onclick="copiarTudo()">⧉ Copiar tudo</button></div>'+
+    '<div id="connFields2"></div></div>'+
+    '<div class="card"><h3 style="font-size:19px">Endereços da sua rádio</h3><div style="margin-top:10px">'+
+    campoCopiavel("Ouvir a rádio (stream)","https://"+CONFIG.servidor+"/listen/"+CONFIG.estacao+"/radio.mp3")+
+    campoCopiavel("Página do player","https://"+CONFIG.servidor+"/public/"+CONFIG.estacao)+
+    campoCopiavel("Página do app","https://radiooliveira2015.com.br/app")+
+    "</div></div>");
+  connTab2("streaming",document.querySelector("#connTabs2 button"));
+}
+function campoCopiavel(rotulo,valor){
+  return '<div class="field"><label>'+esc(rotulo)+'</label><div class="box"><div class="val">'+esc(valor)+
+    '</div><button class="copy" onclick="copiar(\''+esc(valor)+'\')" aria-label="Copiar">⧉</button></div></div>';
+}
+function connTab2(t,btn){
+  connAtual=t;
+  document.querySelectorAll("#connTabs2 button").forEach(b=>b.classList.toggle("on",b===btn));
+  $("connFields2").innerHTML=CONN[t].map(f=>
+    '<div class="field"><label>'+f[0]+'</label><small>'+f[1]+'</small><div class="box"><div class="val">'+f[2]+
+    '</div><button class="copy" onclick="copiar(\''+f[2]+'\')" aria-label="Copiar">⧉</button></div></div>'
+  ).join("");
+}
+function telaLives(){
+  telaGenerica("RO2015 Live","Lives","Você ao vivo, por cima da música",
+    cartaoHonesto("🎙 <b>Como entrar ao vivo hoje:</b> abra o <b>Mixxx</b> no computador, conecte com seu usuário de locutor <b>alex</b> na porta <b>8005</b> do servidor <b>"+CONFIG.servidor+"</b> e aperte o <b>TALK</b> para falar por cima da música. Quando você desconecta, o AutoDJ volta sozinho.")+
+    cartaoHonesto("⚠️ Sendo honesto: no último teste sua voz saiu baixa e a música não abaixou o bastante. Isso ainda estamos arrumando (ganho do microfone e abaixamento da música) — não vou dizer que está perfeito antes de você confirmar no seu ouvido.")+
+    '<div class="card"><h3 style="font-size:19px">Ações rápidas</h3><div class="chiprow" style="margin-top:14px">'+
+    '<button class="pillbtn" onclick="desconectarSource()">⊘ Desconectar Source (kick)</button>'+
+    '<button class="pillbtn" onclick="telaDadosConexao()">📻 Dados Conexão</button>'+
+    '<button class="pillbtn" onclick="telaLocutores()">👥 Locutores</button></div></div>');
+}
+function telaSalaConvidados(){
+  telaGenerica("RO2015 Live","Sala de Convidados","Convidado falando junto com você, ao vivo",
+    cartaoHonesto("🚧 <b>Recurso futuro.</b> A sala para o convidado entrar pelo link e falar junto ainda não existe no seu servidor — não vou fingir que funciona. Hoje, o convidado pode participar pelo telefone/WhatsApp perto do seu microfone, ou com uma conta de locutor própria entrando pelo programa dele.")+
+    '<div class="card"><div class="chiprow">'+
+    '<button class="pillbtn" onclick="telaLocutores()">👥 Criar locutor para o convidado</button>'+
+    '<button class="pillbtn" onclick="telaLives()">🎙 Como entrar ao vivo</button></div></div>');
+}
+function telaProtecao(){
+  telaGenerica("Streaming","Ativar/Desativar Proteção","Proteção contra abuso do streaming",
+    cartaoHonesto("🛡 No seu servidor próprio, a proteção básica já vem ligada: só quem tem usuário e senha de locutor entra ao vivo, e o painel só abre com a sua senha. Um botão liga/desliga de “proteção” como o da referência não existe na API do seu servidor — por isso não coloquei um botão de mentira aqui.")+
+    '<div class="card"><div class="chiprow"><button class="pillbtn" onclick="telaDadosConexao()">📻 Dados Conexão</button>'+
+    '<button class="pillbtn" onclick="desconectarSource()">⊘ Desconectar Source (kick)</button></div></div>');
+}
+function telaGeoBlocking(){
+  telaGenerica("Streaming","Geo-Blocking","Bloquear ou liberar países",
+    cartaoHonesto("🌎 O seu servidor ainda não tem bloqueio por país configurado, e a API dele não oferece esse ajuste pelo painel. Hoje a rádio toca para o mundo todo. Se um dia você quiser bloquear algum país, isso se faz no servidor — me chama que a gente configura junto, sem botão falso aqui."));
+}
+function telaMultiPoint(){
+  telaGenerica("Streaming","Gerenciar MultiPoint","Vários pontos de transmissão da mesma rádio",
+    '<div class="card"><h3 style="font-size:19px">Seus pontos hoje</h3><div id="mpLista" style="margin-top:10px"><p class="mut">Lendo do servidor…</p></div></div>'+
+    cartaoHonesto("Hoje sua rádio tem <b>um ponto principal</b> (MP3 128), que é o que o site e o app vão usar. Criar pontos extras (outra qualidade, outro formato) dá para fazer no servidor quando você quiser — me fala a qualidade que eu configuro."));
+  chamar("/painel/api/estacao").then(e=>{
+    $("mpLista").innerHTML=(e.mounts&&e.mounts.length)?e.mounts.map(m=>
+      '<div class="kv"><span>'+esc(m.nome)+(m.padrao?" · principal":"")+'</span><b>'+esc(String(m.formato||"").toUpperCase())+" "+(m.bitrate||"")+" Kbps</b></div>").join("")
+      :'<p class="mut">Nenhum ponto lido do servidor.</p>';
+  }).catch(err=>{ $("mpLista").innerHTML='<p class="mut">'+esc(err.message)+"</p>"; });
+}
+function telaRelay(){
+  telaGenerica("Streaming","Configurações Relay","Repetir outra rádio ou espelhar a sua",
+    cartaoHonesto("📡 Relay é quando um servidor repete o som de outro. Na sua rádio isso <b>não está ligado</b> — quem toca é o seu AutoDJ, com as suas músicas. Se um dia você vender rádios e quiser espelhar uma programação em vários servidores, a gente configura no servidor. Sem botão falso aqui."));
+}
+function telaConfigStreaming(){
+  telaGenerica("Streaming","Configurações","Os dados reais da sua estação",
+    '<div class="card"><div id="cfgEstacao"><p class="mut">Lendo do servidor…</p></div></div>'+
+    cartaoHonesto("Nome, gênero e qualidade da estação se mudam no servidor. O que você muda todo dia — playlists, hora certa, vinhetas, comerciais e o app — já está aqui no painel."));
+  chamar("/painel/api/estacao").then(e=>{
+    const linhas=[["Nome da rádio",e.nome],["Nome curto",e.nomeCurto],["Descrição",e.descricao],
+      ["Gênero",e.genero],["Site",e.site],["Fuso horário",e.fuso],
+      ["Motor do AutoDJ",e.backend],["Servidor de streaming",e.frontend]];
+    $("cfgEstacao").innerHTML=linhas.map(l=>'<div class="kv"><span>'+l[0]+'</span><b>'+esc(l[1]||"—")+"</b></div>").join("");
+  }).catch(err=>{ $("cfgEstacao").innerHTML='<p class="mut">'+esc(err.message)+"</p>"; });
+}
+async function diagnosticar(){
+  telaGenerica("AutoDJ","Diagnosticar AutoDJ","Checagens reais no seu servidor, agora",
+    '<div class="card"><div id="diagLista"><p class="mut">Conferindo…</p></div></div>');
+  const itens=[];
+  const add=(ok,txt)=>itens.push({ok,txt});
+  try{
+    const d=await (await fetch(CONFIG.apiNowPlaying,{cache:"no-store"})).json();
+    const np=d.now_playing&&d.now_playing.song;
+    add(true,"Servidor respondeu: <b>"+esc((d.station&&d.station.name)||"Radiooliveira2015")+"</b>");
+    add(d.is_online!==false,d.is_online!==false?"Transmissão <b>no ar</b>":"Transmissão <b>fora do ar</b> — tente Reiniciar STR/ADJ no dashboard");
+    add(!!(np&&np.title),np&&np.title?("Tocando agora: <b>"+esc((np.artist?np.artist+" – ":"")+np.title)+"</b>"):"Nenhuma música tocando — confira as playlists e aperte Pular música");
+    add(true,"Ouvintes agora: <b>"+((d.listeners&&d.listeners.current)||0)+"</b>");
+    if(d.live&&d.live.is_live) add(true,"Locutor ao vivo: <b>"+esc(d.live.streamer_name||"sim")+"</b>");
+    else add(true,"Nenhum locutor ao vivo; quem toca é o AutoDJ");
+  }catch(e){ add(false,"Servidor <b>não respondeu</b>. Confira se ele está ligado."); }
+  try{
+    const pls=await chamar("/painel/api/playlists");
+    const faixas=pls.reduce((t,p)=>t+(p.num_songs||0),0);
+    add(pls.length>0,"Playlists no servidor: <b>"+pls.length+"</b> · músicas nas playlists: <b>"+faixas.toLocaleString("pt-BR")+"</b>");
+    const vazias=pls.filter(p=>!p.num_songs&&p.is_enabled).map(p=>p.name);
+    if(vazias.length) add(false,"Playlists ligadas mas vazias: <b>"+esc(vazias.slice(0,6).join(", "))+"</b>");
+  }catch(e){ add(false,"Não consegui ler as playlists: "+esc(e.message)); }
+  try{
+    const a=await chamar("/painel/api/audiencia?dias=7");
+    if(a.armazenamento) add(true,"Armazenamento: <b>"+esc(a.armazenamento.used||"—")+"</b> usados"+(a.armazenamento.available?(" · "+esc(a.armazenamento.available)+" livres"):""));
+  }catch(e){ add(false,"Armazenamento sem leitura agora: "+esc(e.message)); }
+  const el=$("diagLista"); if(!el) return;
+  el.innerHTML=itens.map(i=>'<div class="kv"><span>'+(i.ok?"✅":"⚠️")+"</span><b style='text-align:left;flex:1'>"+i.txt+"</b></div>").join("")+
+    '<div class="chiprow" style="margin-top:16px"><button class="pillbtn" onclick="diagnosticar()">↻ Conferir de novo</button>'+
+    '<button class="pillbtn" onclick="ir(\'inicio\')">⌂ Voltar ao dashboard</button></div>';
+}
+function telaDisparar(){
+  telaGenerica("AutoDJ","Disparar Conteúdo","Vinheta ou comercial na hora",
+    cartaoHonesto("📣 Suas <b>vinhetas</b> e a <b>hora certa</b> já entram sozinhas no ciclo que você escolheu. Disparar uma vinheta específica no meio da música, na hora do clique, o seu servidor ainda não permite pelo painel — não vou colocar um botão que finge.")+
+    '<div class="card"><div class="chiprow">'+
+    '<button class="pillbtn" onclick="ir(\'playlists\')">🕖 Hora certa e vinhetas</button>'+
+    '<button class="pillbtn" onclick="telaComerciais()">📣 Comerciais</button>'+
+    '<button class="pillbtn" onclick="pularMusica()">⏭ Pular música</button></div></div>');
+}
+function telaSpots(titulo){
+  telaGenerica("AutoDJ",titulo,"Crie o texto do spot e ouça a prévia com voz",
+    '<div class="card"><div class="campo"><label for="spotTexto">Texto do spot</label>'+
+    '<textarea id="spotTexto" maxlength="300">Radiooliveira2015, a melhor web rádio do Brasil. Sertanejo o dia todo!</textarea>'+
+    '<small>A prévia usa a voz do seu aparelho. Para virar vinheta da rádio, grave esse texto e envie o áudio em Playlists → Enviar música, colocando na playlist Vinhetas.</small></div>'+
+    '<div class="chiprow" style="margin-top:14px"><button class="darkbtn" onclick="ouvirSpot()">▶ Ouvir a prévia</button>'+
+    '<button class="pillbtn" onclick="pararSpot()">⏹ Parar</button>'+
+    '<button class="pillbtn" onclick="ir(\'playlists\')">⬆ Enviar o áudio gravado</button></div></div>'+
+    cartaoHonesto("Sendo honesto: gerar o arquivo de áudio pronto aqui dentro ainda não dá — a voz do navegador toca, mas não salva em arquivo. A prévia serve para você aprovar o texto; o áudio final entra pelo Enviar música."));
+}
+function ouvirSpot(){
+  const t=$("spotTexto").value.trim();
+  if(!t){ aviso("Escreva o texto do spot."); return; }
+  if(!("speechSynthesis" in window)){ aviso("Este aparelho não tem voz de prévia."); return; }
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(t);
+  u.lang="pt-BR"; u.rate=0.98;
+  speechSynthesis.speak(u);
+}
+function pararSpot(){ if("speechSynthesis" in window) speechSynthesis.cancel(); }
+async function telaAutoDjAoVivo(){
+  telaGenerica("AutoDJ","AutoDJ ao vivo","O que está tocando e o que vem depois",
+    '<div class="card"><div id="adjVivo"><p class="mut">Lendo do servidor…</p></div></div>');
+  try{
+    const d=await (await fetch(CONFIG.apiNowPlaying,{cache:"no-store"})).json();
+    const np=d.now_playing&&d.now_playing.song, prox=d.playing_next&&d.playing_next.song;
+    const hist=(d.song_history||[]).slice(0,8).map(h=>{
+      const min=h.played_at?Math.max(0,Math.round((Date.now()/1000-h.played_at)/60)):null;
+      return '<div class="song"><img src="'+esc(h.song.art||"logo.png")+'" alt=""><div style="flex:1"><h4>'+esc(h.song.title)+"</h4><p>"+esc(h.song.artist)+'</p></div><span class="mut">'+(min===null?"":min+" min atrás")+"</span></div>";
+    }).join("");
+    $("adjVivo").innerHTML=
+      '<p class="mut">TOCANDO AGORA</p><h3 style="font-size:23px;margin:4px 0">'+esc(np&&np.title?((np.artist?np.artist+" – ":"")+np.title):"—")+"</h3>"+
+      '<p class="mut" style="margin-top:12px">A SEGUIR</p><p style="font-size:18px;font-weight:700">'+esc(prox&&prox.title?((prox.artist?prox.artist+" – ":"")+prox.title):"—")+"</p>"+
+      '<div class="chiprow" style="margin:16px 0"><button class="pillbtn" onclick="pularMusica()">⏭ Pular música</button>'+
+      '<button class="pillbtn" onclick="telaAutoDjAoVivo()">↻ Atualizar</button></div>'+
+      '<p class="mut">ÚLTIMAS QUE TOCARAM</p>'+(hist||'<p class="mut">Sem histórico ainda.</p>');
+  }catch(e){ $("adjVivo").innerHTML='<p class="mut">Não consegui ler o servidor agora.</p>'; }
+}
+async function telaBiblioteca(){
+  telaGenerica("AutoDJ","Biblioteca Musical","Suas músicas no servidor",
+    '<div class="card"><div class="row" style="margin-bottom:12px"><h3 style="font-size:19px">Pastas e arquivos</h3>'+
+    '<button class="pillbtn" onclick="ir(\'playlists\')">⬆ Enviar música</button></div>'+
+    '<input class="search" id="bibBusca" placeholder="⌕ Buscar na biblioteca" oninput="filtrarBiblioteca(this.value)">'+
+    '<div id="bibLista"><p class="mut">Lendo do servidor…</p></div></div>');
+  try{
+    const d=await chamar("/painel/api/arquivos");
+    const itens=Array.isArray(d)?d:(d.files||d.items||[]);
+    window._bibItens=itens;
+    montarBiblioteca("");
+  }catch(e){ $("bibLista").innerHTML='<p class="mut">'+esc(e.message)+"</p>"; }
+}
+function montarBiblioteca(q){
+  const itens=(window._bibItens||[]).filter(i=>{
+    const nome=String(i.path||i.name||i.title||"");
+    return nome.toLowerCase().includes((q||"").toLowerCase());
+  });
+  $("bibLista").innerHTML=itens.slice(0,200).map(i=>{
+    const nome=String(i.path||i.name||i.title||"arquivo");
+    const pasta=i.is_dir||i.type==="directory";
+    return '<div class="kv"><span>'+(pasta?"📁":"🎵")+" "+esc(nome)+'</span><b>'+(pasta?"pasta":"")+"</b></div>";
+  }).join("")||'<p class="mut">Nada encontrado aqui. Envie músicas em Playlists → Enviar música.</p>';
+  if(itens.length>200) $("bibLista").innerHTML+='<p class="mut" style="margin-top:10px">Mostrando os primeiros 200. Use a busca para achar o resto.</p>';
+}
+function filtrarBiblioteca(v){ montarBiblioteca(v); }
+function telaAgendamentos(calendario){
+  const dias=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
+  let corpo="";
+  if(calendario){
+    corpo=dias.map((nome,d)=>{
+      const g=(d===0||d===6)?GRADE_FDS:GRADE_SEMANA;
+      return '<div class="kv"><span>'+nome+'</span><b>'+g.map(p=>p.hora+" "+esc(p.nome)).join(" · ")+"</b></div>";
+    }).join("");
+  }else{
+    montarGrade();
+    corpo='<div class="tl">'+$("gradeHoje").innerHTML+"</div>";
+  }
+  telaGenerica("AutoDJ",calendario?"Agendamentos Calendário":"Agendamentos",
+    calendario?"Sua grade da semana inteira":"A grade que toca sozinha, todo dia",
+    '<div class="card">'+corpo+"</div>"+
+    cartaoHonesto("Essa é a grade real da sua rádio: <b>04:45 SERTANEJOS 2024-2025</b>, sábado e domingo <b>14:00 Musicas De Pagode</b>, <b>18:00 Dance</b> e <b>22:00 Internacional</b>. Hora certa, vinhetas e comerciais você muda a frequência aqui no painel; trocar os horários da grade ainda se faz comigo, para não quebrar a programação.")+
+    '<div class="card"><div class="chiprow"><button class="pillbtn" onclick="ir(\'playlists\')">🕖 Hora certa e vinhetas</button>'+
+    '<button class="pillbtn" onclick="telaComerciais()">📣 Comerciais</button></div></div>');
+}
+async function telaLocutores(){
+  telaGenerica("AutoDJ","Locutores","Quem pode entrar ao vivo na sua rádio",
+    '<div class="card"><h3 style="font-size:19px">Locutores cadastrados</h3><div id="locLista" style="margin-top:10px"><p class="mut">Lendo do servidor…</p></div>'+
+    '<p class="mut" style="margin-top:12px">Conexão: servidor <b>'+CONFIG.servidor+'</b> · porta <b>8005</b>. A senha de cada locutor fica só com ele.</p></div>'+
+    '<div class="card"><h3 style="font-size:19px">Criar locutor</h3>'+
+    '<div class="form-grid" style="margin-top:14px">'+
+    '<div class="campo"><label for="locNome">Nome que aparece no ar</label><input type="text" id="locNome" maxlength="60" placeholder="Ex.: Alex Oliveira"></div>'+
+    '<div class="campo"><label for="locUsuario">Usuário (sem espaço)</label><input type="text" id="locUsuario" maxlength="40" autocapitalize="none" placeholder="Ex.: alex"></div>'+
+    '<div class="campo"><label for="locSenha">Senha do locutor</label><input type="text" id="locSenha" maxlength="60" placeholder="Pelo menos 6 caracteres"><small>Você cria e passa para o locutor. Não fica guardada aqui.</small></div>'+
+    '</div><button class="darkbtn" style="width:100%;margin-top:16px" id="btnCriarLocutor" onclick="criarLocutor()">Criar locutor</button></div>');
+  try{
+    const d=await chamar("/painel/api/locutores");
+    $("locLista").innerHTML=(d.locutores&&d.locutores.length)?d.locutores.map(l=>
+      '<div class="kv"><span>🎙 <b>'+esc(l.nome||l.usuario)+'</b> · usuário '+esc(l.usuario)+'</span><b>'+(l.ativo?"ativo":"desativado")+"</b></div>").join("")
+      :'<p class="mut">Nenhum locutor lido do servidor.</p>';
+  }catch(e){ $("locLista").innerHTML='<p class="mut">'+esc(e.message)+"</p>"; }
+}
+async function criarLocutor(){
+  const btn=$("btnCriarLocutor"); btn.disabled=true; btn.textContent="Criando…";
+  try{
+    const d=await chamar("/painel/api/locutores",{method:"POST",body:JSON.stringify({
+      nome:$("locNome").value, usuario:$("locUsuario").value, senha:$("locSenha").value
+    })});
+    aviso(d.mensagem); telaLocutores();
+  }catch(e){ aviso(e.message); btn.disabled=false; btn.textContent="Criar locutor"; }
+}
+async function telaComerciais(){
+  telaGenerica("Campanhas","Campanhas de Comerciais","Seus comerciais tocando no automático",
+    '<div class="card"><div id="comInfo"><p class="mut">Lendo do servidor…</p></div>'+
+    '<div id="comControles" style="display:none;margin-top:16px">'+
+    '<div class="row" style="margin-bottom:12px"><label for="comFreq" style="font-weight:700">Toca um comercial a cada</label>'+
+    '<span><input type="number" id="comFreq" min="1" max="100" value="6" style="width:84px;padding:12px;border:1px solid var(--line);border-radius:12px;font-size:16px;text-align:center"> músicas</span></div>'+
+    '<div class="row" style="margin-bottom:14px"><span style="font-weight:700">Comerciais ligados</span>'+
+    '<input type="checkbox" id="comLigada" checked style="width:26px;height:26px"></div>'+
+    '<button class="darkbtn" style="width:100%" id="btnSalvarCom" onclick="salvarComerciais()">Salvar comerciais</button></div></div>'+
+    '<div class="card"><h3 style="font-size:19px">Enviar comercial</h3>'+
+    '<p class="mut" style="margin:5px 0 14px">Escolha o áudio do comercial. Ele sobe para o servidor e entra na playlist Comerciais.</p>'+
+    '<input type="file" id="arqComercial" accept="audio/*,.mp3,.m4a,.aac,.ogg,.flac,.wav" style="width:100%;margin-bottom:12px">'+
+    '<button class="darkbtn" style="width:100%" id="btnEnviarCom" onclick="enviarComercial()">⬆ Enviar comercial</button>'+
+    '<p class="mut" id="comStatus" style="margin-top:10px"></p></div>');
+  try{
+    const pls=await chamar("/painel/api/playlists");
+    const com=pls.find(p=>/^comerciais$/i.test(String(p.name||"").trim()));
+    window._comerciais=com||null;
+    if(!com){
+      $("comInfo").innerHTML='<p style="line-height:1.6">Ainda não existe a playlist <b>Comerciais</b> no seu servidor.</p>'+
+        '<button class="darkbtn" style="margin-top:14px" onclick="criarPlaylistComerciais()">Criar playlist Comerciais</button>';
+    }else{
+      $("comInfo").innerHTML='<p style="line-height:1.6">Playlist <b>Comerciais</b>: '+(com.num_songs||0)+' comerciais'+
+        (com.type==="once_per_x_songs"?(" · toca um a cada "+(com.play_per_songs||"?")+" músicas"):"")+
+        (com.is_enabled?"":" · <b>desligada</b>")+".</p>";
+      $("comControles").style.display="block";
+      if(com.play_per_songs) $("comFreq").value=com.play_per_songs;
+      $("comLigada").checked=!!com.is_enabled;
+    }
+  }catch(e){ $("comInfo").innerHTML='<p class="mut">'+esc(e.message)+"</p>"; }
+}
+async function criarPlaylistComerciais(){
+  try{
+    await chamar("/painel/api/playlists",{method:"POST",body:JSON.stringify({nome:"Comerciais"})});
+    aviso("Playlist Comerciais criada! Envie os áudios aqui embaixo.");
+    telaComerciais();
+  }catch(e){ aviso(e.message); }
+}
+async function salvarComerciais(){
+  if(!window._comerciais){ aviso("Crie primeiro a playlist Comerciais."); return; }
+  const btn=$("btnSalvarCom"); btn.disabled=true; btn.textContent="Salvando…";
+  try{
+    const d=await chamar("/painel/api/playlist-frequencia",{method:"POST",body:JSON.stringify({
+      id:window._comerciais.id, frequencia:Number($("comFreq").value), ligada:$("comLigada").checked
+    })});
+    aviso(d.mensagem); telaComerciais();
+  }catch(e){ aviso(e.message); btn.disabled=false; btn.textContent="Salvar comerciais"; }
+}
+async function enviarComercial(){
+  const inp=$("arqComercial"), st=$("comStatus"), btn=$("btnEnviarCom");
+  if(!inp.files||!inp.files[0]){ aviso("Escolha primeiro o áudio do comercial."); return; }
+  if(!window._comerciais){ aviso("Crie primeiro a playlist Comerciais aqui em cima."); return; }
+  btn.disabled=true; st.textContent="Enviando "+inp.files[0].name+"…";
+  try{
+    const r=await fetch("/painel/api/enviar-musica?nome="+encodeURIComponent(inp.files[0].name),
+      {method:"POST",headers:{"Content-Type":"application/octet-stream"},body:inp.files[0]});
+    const d=await r.json().catch(()=>null);
+    if(!r.ok) throw new Error((d&&d.erro)||("Erro "+r.status));
+    if(d.arquivo&&d.arquivo.id){
+      await chamar("/painel/api/atribuir",{method:"POST",body:JSON.stringify({arquivoId:d.arquivo.id,playlists:[window._comerciais.id]})});
+      st.textContent="✅ Comercial enviado e colocado na playlist Comerciais!";
+    }else st.textContent="✅ Comercial enviado para o servidor!";
+    inp.value=""; telaComerciais();
+  }catch(e){ st.textContent=""; aviso(e.message); }
+  btn.disabled=false;
+}
+function telaGradeVinhetas(){
+  montarGrade();
+  telaGenerica("Campanhas","Grade e Vinhetas","A programação do dia e os intervalos",
+    '<div class="card"><div class="tl">'+$("gradeHoje").innerHTML+"</div></div>"+
+    '<div class="card"><div class="chiprow">'+
+    '<button class="pillbtn" onclick="ir(\'playlists\')">🕖 Hora certa e vinhetas</button>'+
+    '<button class="pillbtn" onclick="telaComerciais()">📣 Comerciais</button>'+
+    '<button class="pillbtn" onclick="telaAgendamentos(true)">🗓 Grade da semana</button></div></div>');
+}
+function telaPlayers(){
+  const base="https://radiooliveira2015.com.br";
+  const modelos=[["classico","Clássico (roxo e dourado)"],["escuro","Escuro"],["claro","Claro"]];
+  telaGenerica("Players","Modelos & Integração","Player da sua rádio para colocar em qualquer site",
+    modelos.map(m=>{
+      const codigo='<iframe src="'+base+'/app/player?modelo='+m[0]+'" width="100%" height="96" frameborder="0" allow="autoplay" title="Radiooliveira2015"></iframe>';
+      return '<div class="card"><h3 style="font-size:19px">'+m[1]+'</h3>'+
+        '<iframe src="/app/player?modelo='+m[0]+'" style="width:100%;height:96px;border:1px solid var(--line);border-radius:14px;margin:14px 0" title="Prévia do player"></iframe>'+
+        '<div class="campo"><label>Código para colar no site</label><textarea readonly onclick="this.select()">'+esc(codigo)+'</textarea></div>'+
+        '<button class="pillbtn" style="margin-top:10px" onclick="copiarCodigo(this)">⧉ Copiar código</button></div>';
+    }).join("")+
+    cartaoHonesto("O player toca o streaming do <b>seu servidor</b> e mostra a música que está tocando. Cole o código em qualquer página e ele funciona."));
+}
+function copiarCodigo(btn){
+  const ta=btn.parentElement.querySelector("textarea");
+  if(navigator.clipboard) navigator.clipboard.writeText(ta.value).then(()=>aviso("Código copiado!"));
+  else{ ta.select(); aviso("Selecione e copie o código."); }
+}
+function telaWidgets(){
+  const base="https://radiooliveira2015.com.br";
+  const widgets=[
+    ["Tocando agora","/app/widget/tocando",76],
+    ["Ouvintes agora","/app/widget/ouvintes",76]
+  ];
+  telaGenerica("Players","Widgets","Caixinhas prontas para o seu site",
+    widgets.map(w=>{
+      const codigo='<iframe src="'+base+w[1]+'" width="100%" height="'+w[2]+'" frameborder="0" title="'+w[0]+'"></iframe>';
+      return '<div class="card"><h3 style="font-size:19px">'+w[0]+'</h3>'+
+        '<iframe src="'+w[1]+'" style="width:100%;height:'+w[2]+'px;border:1px solid var(--line);border-radius:14px;margin:14px 0" title="Prévia"></iframe>'+
+        '<div class="campo"><label>Código para colar no site</label><textarea readonly onclick="this.select()">'+esc(codigo)+'</textarea></div>'+
+        '<button class="pillbtn" style="margin-top:10px" onclick="copiarCodigo(this)">⧉ Copiar código</button></div>';
+    }).join(""));
+}
+async function telaAnalytics(){
+  telaGenerica("Players","Analytics dos Players","Quem está ouvindo, de verdade",
+    '<div class="card"><div id="anaCorpo"><p class="mut">Lendo do servidor…</p></div></div>'+
+    '<div class="card"><button class="pillbtn" onclick="ir(\'ouvintes\')">👥 Ver ouvintes e gráfico</button></div>');
+  try{
+    const [agora,aud]=await Promise.all([
+      fetch(CONFIG.apiNowPlaying,{cache:"no-store"}).then(r=>r.json()).catch(()=>null),
+      chamar("/painel/api/audiencia?dias=7").catch(()=>null)
+    ]);
+    const ouv=agora&&agora.listeners?agora.listeners.current:0;
+    $("anaCorpo").innerHTML=
+      '<div class="kv"><span>Ouvintes agora</span><b>'+ouv+"</b></div>"+
+      '<div class="kv"><span>Conexões hoje</span><b>'+(aud&&aud.conexoesHoje!==null?aud.conexoesHoje:"—")+"</b></div>"+
+      '<div class="kv"><span>Pico do dia</span><b>'+(aud&&aud.picoHoje!==null?aud.picoHoje:"—")+"</b></div>"+
+      '<div class="kv"><span>Tempo médio de escuta</span><b>'+(aud?fmtTempoMedio(aud.tempoMedioSeg):"—")+"</b></div>"+
+      '<p class="mut" style="margin-top:12px">Números do seu servidor, somando site, app e players embutidos. Sem número inventado: o que ainda não tem leitura mostra “—”.</p>';
+  }catch(e){ $("anaCorpo").innerHTML='<p class="mut">'+esc(e.message)+"</p>"; }
+}
+function telaChat(){
+  telaGenerica("Ouvintes","Chat","Conversa com os ouvintes",
+    cartaoHonesto("💬 O chat ao vivo com os ouvintes <b>ainda não existe</b> na sua rádio — não vou fingir que existe. Hoje o ouvinte fala com você pelo <b>WhatsApp</b>, pelos <b>Pedidos de Músicas</b> e pelo <b>Mural de Recados</b> do site, que já estão aqui no painel.")+
+    '<div class="card"><div class="chiprow"><button class="pillbtn" onclick="ir(\'pedidos\');carregarPedidosRecados()">🎵 Pedidos de Músicas</button>'+
+    '<button class="pillbtn" onclick="telaRecados()">📌 Mural de Recados</button></div></div>');
+}
+async function carregarPedidosRecados(){
+  try{
+    const d=await chamar("/painel/api/pedidos-recados");
+    window._pedidos=d.pedidos||[]; window._recados=d.recados||[];
+    montarPedidos();
+  }catch(e){ aviso(e.message); }
+}
+function montarPedidos(){
+  const lista=window._pedidos||[];
+  const hoje=new Date(); hoje.setHours(0,0,0,0);
+  const deHoje=lista.filter(p=>p.quando>=hoje.getTime()).length;
+  const nums=document.querySelectorAll("#scr-pedidos .grid2 .num");
+  if(nums.length>=4){ nums[0].textContent=deHoje; nums[1].textContent=lista.filter(p=>!p.tocado).length; nums[2].textContent="—"; nums[3].textContent=lista.length; }
+  const caixa=document.querySelector("#scr-pedidos .card:last-child");
+  if(!caixa) return;
+  const itens=lista.slice(0,50).map(p=>
+    '<div class="kv"><span><b>'+esc(p.nome)+'</b> pediu: '+esc(p.pedido)+
+    '<br><small class="mut">'+new Date(p.quando).toLocaleString("pt-BR")+(p.tocado?" · tocado ✓":"")+'</small></span>'+
+    '<span class="chiprow"><button class="pillbtn" onclick="pedidoTocado(\''+p.id+'\')">'+(p.tocado?"Desmarcar":"✓ Tocado")+'</button>'+
+    '<button class="pillbtn" onclick="pedidoApagar(\''+p.id+'\')">Apagar</button></span></div>').join("");
+  caixa.innerHTML='<h3 style="font-size:20px">Pedidos do site</h3>'+
+    '<p class="mut" style="margin:4px 0 14px">Do mais novo para o mais antigo, direto do seu site</p>'+
+    (itens||'<p class="mut">Nenhum pedido ainda. Quando o ouvinte pedir pelo site, aparece aqui.</p>');
+}
+async function pedidoTocado(id){
+  try{ const d=await chamar("/painel/api/pedido-tocado",{method:"POST",body:JSON.stringify({id})});
+    window._pedidos=d.pedidos||[]; montarPedidos(); }catch(e){ aviso(e.message); }
+}
+async function pedidoApagar(id){
+  if(!confirm("Apagar este pedido?")) return;
+  try{ const d=await chamar("/painel/api/pedido-apagar",{method:"POST",body:JSON.stringify({id})});
+    window._pedidos=d.pedidos||[]; montarPedidos(); }catch(e){ aviso(e.message); }
+}
+async function telaRecados(){
+  telaGenerica("Ouvintes","Mural de Recados","Recados que os ouvintes deixam no site",
+    '<div class="card"><div id="recLista"><p class="mut">Lendo do site…</p></div></div>');
+  try{
+    const d=await chamar("/painel/api/pedidos-recados");
+    window._recados=d.recados||[];
+    montarRecados();
+  }catch(e){ $("recLista").innerHTML='<p class="mut">'+esc(e.message)+"</p>"; }
+}
+function montarRecados(){
+  const lista=window._recados||[];
+  $("recLista").innerHTML=lista.slice(0,50).map(r=>
+    '<div class="kv"><span><b>'+esc(r.nome)+'</b>: '+esc(r.texto)+
+    '<br><small class="mut">'+new Date(r.quando).toLocaleString("pt-BR")+'</small></span>'+
+    '<button class="pillbtn" onclick="recadoApagar(\''+r.id+'\')">Apagar</button></div>').join("")
+    ||'<p class="mut">Nenhum recado ainda. Quando o ouvinte escrever no site, aparece aqui.</p>';
+}
+async function recadoApagar(id){
+  if(!confirm("Apagar este recado do mural?")) return;
+  try{ const d=await chamar("/painel/api/recado-apagar",{method:"POST",body:JSON.stringify({id})});
+    window._recados=d.recados||[]; montarRecados(); }catch(e){ aviso(e.message); }
+}
+async function telaProgramacaoMusical(){
+  telaGenerica("Ouvintes","Programação Musical","O que tocou e o que vem aí",
+    '<div class="card"><div id="progMus"><p class="mut">Lendo do servidor…</p></div></div>');
+  try{
+    const d=await (await fetch(CONFIG.apiNowPlaying,{cache:"no-store"})).json();
+    const np=d.now_playing&&d.now_playing.song, prox=d.playing_next&&d.playing_next.song;
+    const hist=(d.song_history||[]).slice(0,10).map(h=>
+      '<div class="song"><img src="'+esc(h.song.art||"logo.png")+'" alt=""><div style="flex:1"><h4>'+esc(h.song.title)+"</h4><p>"+esc(h.song.artist)+"</p></div></div>").join("");
+    $("progMus").innerHTML='<p class="mut">TOCANDO AGORA</p><h3 style="font-size:22px;margin:4px 0">'+
+      esc(np&&np.title?((np.artist?np.artist+" – ":"")+np.title):"—")+'</h3>'+
+      '<p class="mut" style="margin-top:12px">A SEGUIR</p><p style="font-weight:700">'+
+      esc(prox&&prox.title?((prox.artist?prox.artist+" – ":"")+prox.title):"—")+"</p>"+
+      '<p class="mut" style="margin:18px 0 6px">ÚLTIMAS QUE TOCARAM</p>'+(hist||'<p class="mut">Sem histórico ainda.</p>');
+  }catch(e){ $("progMus").innerHTML='<p class="mut">Não consegui ler o servidor agora.</p>'; }
+}
+async function telaLogs(qual){
+  const titulos={streaming:"Logs Streaming",autodj:"Logs AutoDJ",painel:"Logs Painel"};
+  telaGenerica("Logs",titulos[qual]||"Logs","Registros reais, sem inventar",
+    '<div class="card"><div id="logLista"><p class="mut">Lendo…</p></div></div>');
+  try{
+    if(qual==="painel"){
+      const d=await chamar("/painel/api/logs-painel");
+      $("logLista").innerHTML=(d.logs&&d.logs.length)?d.logs.map(l=>
+        '<div class="kv"><span>'+esc(l.texto)+'</span><b>'+new Date(l.quando).toLocaleString("pt-BR")+"</b></div>").join("")
+        :'<p class="mut">Nenhum registro ainda. As ações feitas aqui no painel (entrar, pular música, editar o app) ficam registradas aqui.</p>';
+      return;
+    }
+    const d=await (await fetch(CONFIG.apiNowPlaying,{cache:"no-store"})).json();
+    const hist=(d.song_history||[]).map(h=>{
+      const quando=h.played_at?new Date(h.played_at*1000).toLocaleString("pt-BR"):"";
+      return '<div class="kv"><span>🎵 '+esc((h.song.artist?h.song.artist+" – ":"")+h.song.title)+'</span><b>'+quando+"</b></div>";
+    }).join("");
+    const cab=qual==="streaming"
+      ? '<div class="kv"><span>Transmissão</span><b>'+(d.is_online!==false?"no ar":"fora do ar")+"</b></div>"+
+        '<div class="kv"><span>Ouvintes agora</span><b>'+((d.listeners&&d.listeners.current)||0)+"</b></div>"+
+        (d.live&&d.live.is_live?'<div class="kv"><span>Locutor ao vivo</span><b>'+esc(d.live.streamer_name||"sim")+"</b></div>":"")
+      : '<div class="kv"><span>AutoDJ</span><b>'+(d.live&&d.live.is_live?"locutor ao vivo":"tocando a programação")+"</b></div>";
+    $("logLista").innerHTML=cab+(hist||'<p class="mut" style="margin-top:12px">Sem histórico de músicas ainda.</p>')+
+      '<p class="mut" style="margin-top:14px">O registro técnico completo do servidor fica no servidor; aqui mostro o que a API entrega de verdade.</p>';
+  }catch(e){ $("logLista").innerHTML='<p class="mut">'+esc(e.message)+"</p>"; }
+}
+function telaConfigPainel(){
+  telaGenerica("Painel de Controle","Configurações Painel","Sua conta e a cara do painel",
+    '<div class="card"><h3 style="font-size:19px">Sua conta</h3>'+
+    '<p class="mut" style="margin:8px 0 14px">Porta/e-mail guardada neste aparelho: <b>'+esc(localStorage.getItem("ro2015-porta")||"—")+'</b></p>'+
+    '<div class="chiprow"><button class="pillbtn" onclick="sair()">↩ Sair do painel</button>'+
+    '<button class="pillbtn" onclick="aviso(\'Para trocar a senha: saia, toque em Esqueci a senha e use o código de segurança.\')">🔑 Trocar a senha</button></div></div>'+
+    '<div class="card"><h3 style="font-size:19px">Exibição</h3>'+
+    '<p class="mut" style="margin:8px 0 14px">Mostrar ou esconder os blocos do dashboard e o modo compacto ficam no botão <b>Exibição</b>, lá no topo do dashboard.</p>'+
+    '<button class="pillbtn" onclick="ir(\'inicio\')">⌂ Ir ao dashboard</button></div>');
+}
+function telaApi(){
+  const base="https://"+CONFIG.servidor;
+  telaGenerica("Painel de Controle","API","Endereços públicos da sua rádio, para integrar onde quiser",
+    '<div class="card">'+
+    campoCopiavel("Tocando agora (JSON)",base+"/api/nowplaying/"+CONFIG.estacao)+
+    campoCopiavel("Ouvir a rádio (stream)",base+"/listen/"+CONFIG.estacao+"/radio.mp3")+
+    campoCopiavel("Página do player",base+"/public/"+CONFIG.estacao)+
+    campoCopiavel("Playlist .m3u",base+"/public/"+CONFIG.estacao+"/playlist.m3u")+
+    campoCopiavel("Página do app","https://radiooliveira2015.com.br/app")+
+    '<p class="mut" style="line-height:1.6">Esses endereços são públicos e podem ser compartilhados. A <b>chave da API</b> que comanda o servidor nunca aparece aqui nem no navegador: ela fica guardada no servidor do painel.</p></div>');
+}
+function telaAjuda(){
+  telaGenerica("Painel de Controle","Ajuda/Tutoriais","O caminho das pedras do seu painel",
+    '<div class="card">'+
+    '<details class="faq"><summary>Como subo uma música nova?</summary><p>Playlists → Enviar música: escolha o MP3, escolha a playlist e envie. Ela entra no servidor na hora.</p></details>'+
+    '<details class="faq"><summary>Como mudo a hora certa e as vinhetas?</summary><p>Playlists → Hora certa e vinhetas: escolha a cada quantas músicas cada uma entra e salve.</p></details>'+
+    '<details class="faq"><summary>Como entro ao vivo?</summary><p>Pelo Mixxx no computador, com seu usuário de locutor na porta 8005. Os dados estão em Streaming → Dados Conexão.</p></details>'+
+    '<details class="faq"><summary>Como divulgo o app?</summary><p>Aplicativos → Compartilhar o app: copie o link ou baixe o QR e mande pros ouvintes.</p></details>'+
+    '<details class="faq"><summary>Esqueci a senha do painel</summary><p>Na tela de entrada, toque em “Esqueci a senha” e use o código de segurança que a Muse te passou.</p></details>'+
+    "</div>");
+}
+function telaDownloads(){
+  const base="https://"+CONFIG.servidor;
+  telaGenerica("Painel de Controle","Downloads","Arquivos da sua rádio para baixar",
+    '<div class="card"><div class="chiprow">'+
+    '<a class="darkbtn" href="/Radiooliveira2015.apk" style="text-decoration:none">📲 Aplicativo Android</a>'+
+    '<a class="pillbtn" href="'+base+"/public/"+CONFIG.estacao+'/playlist.m3u" style="text-decoration:none">🎵 Playlist .m3u</a>'+
+    '<a class="pillbtn" href="'+base+"/public/"+CONFIG.estacao+'/playlist.pls" style="text-decoration:none">🎵 Playlist .pls</a>'+
+    '<a class="pillbtn" href="/app/qr.svg?baixar=1" style="text-decoration:none">⬇ QR do app</a>'+
+    '</div><p class="mut" style="margin-top:14px;line-height:1.6">As playlists .m3u e .pls abrem a sua rádio em programas como VLC e Winamp, direto do seu servidor.</p></div>');
+}
+function telaUtilitarios(){
+  telaGenerica("Utilitários","Utilitários","Ferramentas rápidas da sua rádio",
+    '<div class="card"><div class="chiprow">'+
+    '<button class="pillbtn" onclick="diagnosticar()">ⓘ Diagnosticar AutoDJ</button>'+
+    '<button class="pillbtn" onclick="telaDadosConexao()">📻 Dados Conexão</button>'+
+    '<button class="pillbtn" onclick="copiar(\'https://radiooliveira2015.com.br/app\')">🔗 Copiar link do app</button>'+
+    '<button class="pillbtn" onclick="copiar(\'https://\'+CONFIG.servidor+\'/listen/\'+CONFIG.estacao+\'/radio.mp3\')">🎵 Copiar link do stream</button>'+
+    '<button class="pillbtn" onclick="desconectarSource()">⊘ Desconectar Source (kick)</button>'+
+    '</div><p class="mut" style="margin-top:14px">O play fixo aqui embaixo testa o som da rádio na hora, sem sair do painel.</p></div>');
+}
+function telaSite(){
+  telaGenerica("Site Home Page","Site Home Page","O site da sua rádio",
+    '<div class="card"><h3 style="font-size:20px">radiooliveira2015.com.br</h3>'+
+    '<p class="mut" style="margin:8px 0 16px;line-height:1.6">Seu site com player, vídeos, fotos, enquete, anunciantes e ouvintes. Para editar o conteúdo, use a <b>Área do Alex</b>, que só você entra.</p>'+
+    '<div class="chiprow"><a class="darkbtn" href="https://radiooliveira2015.com.br" target="_blank" rel="noopener" style="text-decoration:none">🌐 Abrir o site</a>'+
+    '<a class="pillbtn" href="/app" target="_blank" rel="noopener" style="text-decoration:none">📱 Página do app</a></div></div>');
 }
 
 /* ===== Entrada / login de verdade =====
@@ -1065,7 +2141,7 @@ async function verificarSessao(){
   try{
     const d=await (await fetch("/painel/api/status")).json();
     primeiroAcesso=!d.contaCriada;
-    if(d.logado){ $("loginScreen").classList.add("oculta"); ir("inicio"); carregar(false); carregarPlaylists(); carregarAudiencia(); return; }
+    if(d.logado){ $("loginScreen").classList.add("oculta"); ir("inicio"); carregar(false); carregarPlaylists(); carregarAudiencia(); carregarApp(false); return; }
     if(primeiroAcesso){
       $("loginTitulo").textContent="Primeiro acesso";
       $("loginSub").textContent="Crie sua conta do painel com o código de segurança";
@@ -1088,7 +2164,7 @@ async function entrar(ev){
     $("loginSenha").value=""; $("loginCodigo").value="";
     $("loginMsg").className="login-msg";
     $("loginScreen").classList.add("oculta");
-    ir("inicio"); carregar(false); carregarPlaylists(); carregarAudiencia();
+    ir("inicio"); carregar(false); carregarPlaylists(); carregarAudiencia(); carregarApp(false);
     aviso(d.mensagem||"Bem-vindo ao painel RO2015 STREAMING!");
   }catch(e){
     if(e.message && e.message.includes("Primeiro acesso")){ primeiroAcesso=true; verificarSessao(); }
@@ -1131,6 +2207,7 @@ function alternarLocutor(){
 try{ const p=localStorage.getItem("ro2015-porta"); if(p) $("loginPorta").value=p; }catch(e){}
 
 connTab("streaming",document.querySelector("#connTabs button"));
+agruparBlocos(); aplicarExibicao();
 montarGrade(); desenharGrafico(); verificarSessao();
 setInterval(()=>carregar(false),30000);
 </script>

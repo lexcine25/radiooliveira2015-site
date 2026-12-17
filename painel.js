@@ -1808,7 +1808,8 @@ async function api(req, res, url) {
       let pastas = [], playlists = [];
       try {
         const d = await azura("GET", S + "/files/directories");
-        pastas = (Array.isArray(d) ? d : []).map(x => typeof x === "string" ? x : (x.path || x.name)).filter(Boolean);
+        const linhas = Array.isArray(d) ? d : (d.rows || d.directories || d.items || []);
+        pastas = linhas.map(x => typeof x === "string" ? x : (x.path || x.name)).filter(Boolean);
       } catch {}
       try { playlists = (await listarPlaylists()).map(p => ({ id: p.id, nome: p.name, faixas: p.num_songs || 0 })); } catch {}
       const agendados = dados.disparos.filter(d => d.quando && d.estado === "agendado")
@@ -2024,7 +2025,9 @@ async function api(req, res, url) {
           playlists: (m.playlists || []).map(x => typeof x === "object" ? x.id : x)
         };
       });
-      const pastas = (Array.isArray(pastasR) ? pastasR : []).map(x =>
+      const pastasBrutas = Array.isArray(pastasR) ? pastasR :
+        (pastasR.rows || pastasR.directories || pastasR.items || []);
+      const pastas = pastasBrutas.map(x =>
         typeof x === "string" ? { caminho: x, nome: x.split("/").pop() } :
         { caminho: x.path || x.name, nome: (x.path || x.name || "").split("/").pop(), qtd: x.num_files ?? x.count ?? null })
         .filter(x => x.caminho);

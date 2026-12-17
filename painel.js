@@ -545,7 +545,10 @@ async function azura(metodo, rota, corpo) {
   try {
     r = await fetch(AZURA_URL + rota, {
       method: metodo,
-      headers: { "X-API-Key": AZURA_KEY, "Content-Type": "application/json", "Accept": "application/json" },
+      headers: { "X-API-Key": AZURA_KEY, "Content-Type": "application/json", "Accept": "application/json",
+        /* Sem isto o servidor trata o pedido como robô de busca e recusa
+           ("Search engine crawlers are not permitted" — visto em 17/12/2026). */
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 RO2015-Streaming" },
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
       signal: AbortSignal.timeout(30000)
     });

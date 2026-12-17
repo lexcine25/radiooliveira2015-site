@@ -1844,7 +1844,9 @@ async function api(req, res, url) {
           { signal: AbortSignal.timeout(15000) });
         if (r.ok) np = (await r.json()).now_playing || {};
       } catch {}
-      const alvo = await dispararHoraMinutos(np);
+      let alvo;
+      try { alvo = await dispararHoraMinutos(np); }
+      catch (e) { return json(res, 502, { erro: "Não consegui colocar a hora certa na fila: " + e.message }); }
       logPainel("Teste da hora com minutos: " + alvo.hora + ":" + alvo.minuto + ".");
       return json(res, 200, { ok: true, horaFalada: alvo.hora + ":" + alvo.minuto,
         mensagem: "Tudo certo! Coloquei na fila: quando a música atual acabar, ela fala " +

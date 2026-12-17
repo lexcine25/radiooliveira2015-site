@@ -22,6 +22,7 @@ const LOG_FILE = path.join(DATA_DIR, "painel-log.json");
 const STREAMING_FILE = path.join(DATA_DIR, "streaming.json");
 const MAX_UPLOAD = 60 * 1024 * 1024; // 60 MB por música
 const STREAM_URL = AZURA_URL + "/listen/" + SHORT_NAME + "/radio.mp3";
+let cacheBuscaBiblioteca = { quando: 0, itens: [] };
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -2000,19 +2001,20 @@ async function api(req, res, url) {
     /* ===== Vídeo meio: músicas, faixas, playlists, agendamentos ===== */
     if (rota === "/painel/api/biblioteca" && req.method === "GET") {
       const pasta = url.searchParams.get("pasta") || "";
-      const busca = url.searchParams.get("busca") || "";
-      const params = new URLSearchParams();
-      if (pasta) params.set("currentDirectory", pasta);
-      if (busca) params.set("searchPhrase", busca);
-      const q = params.toString() ? "?" + params.toString() : "";
-      const [lista, pastasR, quotaR, playlistsR] = await Promise.all([
-        azura("GET", S + "/files/list" + q).catch(e => ({ erro: e.message })),
+      const busca = (url.searchParams.get("busca") || "").trim();
+      const escopo = url.searchParams.get("escopo") || "";
+      const [pastasR, quotaR, playlistsR] = await Promise.all([
         azura("GET", S + "/files/directories").catch(() => []),
         azura("GET", S + "/quota").catch(() => null),
         listarPlaylists().catch(() => [])
       ]);
-      const itensBrutos = Array.isArray(lista) ? lista : (lista.files || lista.items || lista.rows || []);
-      const itens = itensBrutos.map(i => {
+      const pastasBrutas = Array.isArray(pastasR) ? pastasR :
+        (pastasR.rows || pastasR.directories || pastasR.items || []);
+      const pastas = pastasBrutas.map(x =>
+        typeof x === "string" ? { caminho: x, nome: x.split("/").pop() } :
+        { caminho: x.path || x.name, nome: (x.path || x.name || "").split("/").pop(), qtd: x.num_files ?? x.count ?? null })
+        .filter(x => x.caminho);
+      const mapearItem = i => {
         const m = i.media || i;
         return {
           id: m.id || i.id || null,
@@ -2024,13 +2026,55 @@ async function api(req, res, url) {
           capa: m.art || null, duracao: m.duration || m.length || null,
           playlists: (m.playlists || []).map(x => typeof x === "object" ? x.id : x)
         };
-      });
-      const pastasBrutas = Array.isArray(pastasR) ? pastasR :
-        (pastasR.rows || pastasR.directories || pastasR.items || []);
-      const pastas = pastasBrutas.map(x =>
-        typeof x === "string" ? { caminho: x, nome: x.split("/").pop() } :
-        { caminho: x.path || x.name, nome: (x.path || x.name || "").split("/").pop(), qtd: x.num_files ?? x.count ?? null })
-        .filter(x => x.caminho);
+      };
+      const listarPasta = async dir => {
+        const q = dir ? "?currentDirectory=" + encodeURIComponent(dir) : "";
+        const d = await azura("GET", S + "/files/list" + q);
+        const brutos = Array.isArray(d) ? d : (d.files || d.items || d.rows || []);
+        return brutos.map(mapearItem).filter(i => !i.pasta);
+      };
+      let itens = [], erroBusca = null;
+      if (busca) {
+        /* A busca do servidor só olha título/artista e exige a frase inteira.
+           Para o Alex achar pelo nome do arquivo/pasta também, lemos as
+           pastas (com cache curto) e filtramos aqui, sem acento e por
+           palavras: "TOP 40 ... ZANELLA" acha os arquivos dessa pasta. */
+        const normalizar = v => String(v || "").normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "").toLowerCase();
+        const termos = normalizar(busca).split(/[^a-z0-9]+/).filter(t => t.length >= 2);
+        let todos;
+        if (escopo === "pasta") {
+          todos = await listarPasta(pasta).catch(e => { erroBusca = e.message; return []; });
+        } else if (Date.now() - cacheBuscaBiblioteca.quando < 60000 && cacheBuscaBiblioteca.itens.length) {
+          todos = cacheBuscaBiblioteca.itens;
+        } else {
+          const dirs = ["", ...pastas.map(x => x.caminho)];
+          todos = [];
+          for (let i = 0; i < dirs.length; i += 3) {
+            const lote = await Promise.all(dirs.slice(i, i + 3).map(dir =>
+              listarPasta(dir).catch(e => { erroBusca = erroBusca || e.message; return []; })));
+            for (const parte of lote) todos.push(...parte);
+          }
+          const vistos = new Set();
+          todos = todos.filter(i => {
+            const chave = i.id || i.caminho;
+            if (vistos.has(chave)) return false;
+            vistos.add(chave); return true;
+          });
+          if (todos.length) cacheBuscaBiblioteca = { quando: Date.now(), itens: todos };
+        }
+        itens = todos.filter(i => {
+          const texto = normalizar([i.titulo, i.artista, i.album, i.nome, i.caminho].join(" "));
+          return termos.length ? termos.every(t => texto.includes(t)) : texto.includes(normalizar(busca));
+        });
+      } else {
+        const lista = await azura("GET", S + "/files/list" +
+          (pasta ? "?currentDirectory=" + encodeURIComponent(pasta) : ""))
+          .catch(e => ({ erro: e.message }));
+        erroBusca = lista.erro || null;
+        const brutos = Array.isArray(lista) ? lista : (lista.files || lista.items || lista.rows || []);
+        itens = brutos.map(mapearItem);
+      }
       const artistas = new Set(itens.map(i => i.artista).filter(Boolean));
       const arquivos = itens.filter(i => !i.pasta).map(i => ({
         ...i, titulo: i.titulo || String(i.nome || i.caminho || "").split("/").pop().replace(/\.[a-z0-9]+$/i, ""),
@@ -2048,7 +2092,7 @@ async function api(req, res, url) {
         totalPlaylists: playlistsR.length,
         faixasPlaylists: playlistsR.reduce((t, x) => t + (x.num_songs || 0), 0),
         artistasNestaLista: artistas.size,
-        erro: lista.erro || null });
+        erro: erroBusca });
     }
     if (rota === "/painel/api/arquivo-metadados" && req.method === "POST") {
       const b = await lerJSON(req);

@@ -3698,7 +3698,8 @@ async function telaGerenciarMusicas(){
       '<div class="stat"><div class="lab">Espaço usado</div><div class="num">'+esc(q.used||"—")+'</div><div class="prog" style="margin:8px 0"><i style="width:'+pct+'%"></i></div><small>'+esc(q.available?("de "+(q.total||"")+" · "+q.available+" livres"):"no seu servidor")+"</small></div>"+
       statCard("Pastas",d.pastas.length)+statCard("Músicas",d.totalItens.toLocaleString("pt-BR"),"na biblioteca")+"</div>"+
       '<div class="duas-colunas"><div class="card"><h3 style="font-size:19px">Pastas</h3><div style="margin-top:10px">'+
-      (d.pastas.length?d.pastas.map(p=>'<label class="lista-linha"><span><input type="checkbox" class="gm-pasta" value="'+esc(p.nome)+'"> 📁 <b>'+esc(p.nome)+'</b></span><span class="mut">'+(p.itens==null?"":p.itens+" itens")+"</span></label>").join("")
+      '<button class="lista-linha" onclick="abrirPastaGerenciar(\'\')"><span>📁 <b>Raiz</b></span><span>Abrir ›</span></button>'+
+      (d.pastas.length?d.pastas.map(p=>'<div class="lista-linha"><span><input type="checkbox" class="gm-pasta" value="'+esc(p.caminho||p.nome)+'" aria-label="Selecionar pasta '+esc(p.nome)+'"> <button class="linkbtn" style="font:inherit;color:inherit;background:none;border:none;cursor:pointer;padding:0" onclick="abrirPastaGerenciar(\''+esc(p.caminho||p.nome).replace(/'/g,"\\'")+'\')">📁 <b>'+esc(p.nome)+'</b></button></span><span class="mut">'+(p.itens==null?"":p.itens+" itens")+' · Abrir ›</span></div>').join("")
         :'<p class="mut">Nenhuma pasta ainda.</p>')+"</div>"+
       '<div class="chiprow" style="margin-top:12px"><button class="pillbtn" onclick="telaBiblioteca()">🎵 Abrir biblioteca</button>'+
       '<button class="pillbtn" onclick="telaGestorFaixas()">🏷 Gestor de Faixas</button></div></div>'+
@@ -3710,7 +3711,7 @@ async function telaGerenciarMusicas(){
       '<div class="campo"><label for="gmPlaylist">Colocar na playlist</label><select id="gmPlaylist"><option value="">Sem playlist por enquanto</option>'+
       d.playlists.map(p=>'<option value="'+p.id+'">'+esc(p.nome)+"</option>").join("")+"</select></div>"+
       '<button class="darkbtn" id="gmEnviar" onclick="enviarMusicasGerenciar()">⬆ Enviar músicas</button>'+
-      '<p class="mut" id="gmStatus" style="margin-top:10px"></p></div></div>';
+      '<p class="mut" id="gmStatus" style="margin-top:10px"></p></div></div><div id="gmPastaAberta" style="margin-top:16px"></div>';
     const drop=$("gmDrop"), inp=$("gmArquivos");
     drop.onclick=()=>inp.click();
     drop.ondragover=e=>{e.preventDefault();drop.classList.add("sobre");};
@@ -3718,7 +3719,44 @@ async function telaGerenciarMusicas(){
     drop.ondrop=e=>{e.preventDefault();drop.classList.remove("sobre");
       inp.files=e.dataTransfer.files; $("gmStatus").textContent=inp.files.length+" arquivo(s) prontos para enviar.";};
     inp.onchange=()=>{ $("gmStatus").textContent=inp.files.length+" arquivo(s) prontos para enviar."; };
+    if(GM.pastaAberta!==null) abrirPastaGerenciar(GM.pastaAberta,true);
   }catch(e){ $("gmCorpo").innerHTML=cartaoHonesto(esc(e.message)); }
+}
+
+let GM={pastaAberta:null,itens:[],pagina:1,busca:""};
+async function abrirPastaGerenciar(pasta,manter){
+  GM.pastaAberta=pasta; if(!manter){GM.pagina=1;GM.busca="";}
+  const dest=$("gmPastaDestino"); if(dest) dest.value=pasta;
+  const box=$("gmPastaAberta"); if(!box) return;
+  box.innerHTML='<div class="card"><p class="mut">Abrindo a pasta '+(pasta?esc(pasta):"Raiz")+'…</p></div>';
+  try{
+    const d=await chamar("/painel/api/biblioteca?pasta="+encodeURIComponent(pasta));
+    GM.itens=d.itens||[]; pintarMusicasPastaGerenciar();
+  }catch(e){ box.innerHTML=cartaoHonesto(esc(e.message)); }
+}
+function pintarMusicasPastaGerenciar(){
+  const box=$("gmPastaAberta"); if(!box) return;
+  const q=semAcento(GM.busca||"");
+  const lista=GM.itens.filter(i=>!q||semAcento([i.titulo,i.artista,i.nome,i.caminho].join(" ")).includes(q));
+  const paginas=Math.max(1,Math.ceil(lista.length/50));
+  if(GM.pagina>paginas)GM.pagina=paginas;
+  const ini=(GM.pagina-1)*50;
+  box.innerHTML='<div class="card"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap">'+
+    '<h3 style="font-size:20px">📁 '+(GM.pastaAberta?esc(GM.pastaAberta):"Raiz")+'</h3>'+
+    '<button class="pillbtn" onclick="adicionarMusicaNestaPasta()">➕ Adicionar música nesta pasta</button></div>'+
+    '<p class="mut" style="margin-top:6px">'+GM.itens.length.toLocaleString("pt-BR")+' música(s) nesta pasta. Para enviar, a pasta de destino já fica preenchida aqui em cima.</p>'+
+    '<input class="search" style="margin-top:12px" placeholder="🔍 Procurar nesta pasta" value="'+esc(GM.busca)+'" oninput="GM.busca=this.value;GM.pagina=1;pintarMusicasPastaGerenciar()">'+
+    '<div style="margin-top:12px">'+(lista.slice(ini,ini+50).map(i=>
+      '<div class="lista-linha"><span><b>'+esc(i.titulo)+'</b><br><small class="mut">'+esc(i.artista||"sem artista")+' · '+fmtDur(i.duracao)+'</small></span><span>🎵</span></div>').join("")
+      ||'<p class="mut">Nenhuma música encontrada nesta pasta.</p>')+'</div>'+
+    '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="pillbtn" onclick="GM.pagina=Math.max(1,GM.pagina-1);pintarMusicasPastaGerenciar()">◀ Anterior</button>'+
+    '<span class="mut">'+lista.length.toLocaleString("pt-BR")+' música(s) · página '+GM.pagina+' de '+paginas+'</span>'+
+    '<button class="pillbtn" onclick="GM.pagina=Math.min('+paginas+',GM.pagina+1);pintarMusicasPastaGerenciar()">Próxima ▶</button></div></div>';
+}
+function adicionarMusicaNestaPasta(){
+  const dest=$("gmPastaDestino"); if(dest)dest.value=GM.pastaAberta||"";
+  const inp=$("gmArquivos"); if(inp)inp.click();
+  const st=$("gmStatus"); if(st)st.textContent="Escolha as músicas: elas vão para a pasta "+(GM.pastaAberta||"Raiz")+".";
 }
 async function enviarMusicasGerenciar(){
   const inp=$("gmArquivos"), st=$("gmStatus"), btn=$("gmEnviar");

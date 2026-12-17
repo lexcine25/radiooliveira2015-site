@@ -258,6 +258,21 @@ details.faq p{color:var(--mut);margin-top:9px;line-height:1.55}
 .pers-menu h4{font-size:16px;margin-bottom:8px}
 .pers-menu button{display:flex;width:100%;justify-content:space-between;gap:12px;text-align:left;padding:11px 6px;font-weight:600;border-radius:10px}
 .pers-menu button:hover{background:#f4f6fa}
+.quem-wrap{position:relative}
+button.quem{background:transparent;color:inherit;display:flex;align-items:center;gap:10px;font-weight:700;padding:6px 8px;border-radius:14px}
+button.quem:hover{background:#ffffff1f}
+.quem .seta-conta{font-size:13px;opacity:.85}
+.conta-menu{display:none;position:absolute;right:0;top:calc(100% + 10px);z-index:90;background:#fff;color:var(--txt);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px #0003;padding:14px;width:min(320px,90vw)}
+.conta-menu.aberto{display:block}
+.conta-menu .conta-cab{display:flex;gap:12px;align-items:center;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.conta-menu .conta-cab img{width:52px;height:52px;border-radius:50%;object-fit:cover;background:#fff}
+.conta-menu .conta-cab b{display:block;font-size:17px}
+.conta-menu .conta-cab small{color:var(--mut)}
+.conta-menu button.item{display:flex;width:100%;justify-content:space-between;gap:12px;text-align:left;padding:12px 8px;font-weight:600;border-radius:10px}
+.conta-menu button.item:hover{background:#f4f6fa}
+.conta-menu button.item.sair{color:#b91c1c}
+body.escuro .conta-menu{background:var(--card);color:var(--txt)}
+@media(max-width:1023px){.topbar .quem .nome-conta{display:none}.topbar .quem{display:flex}}
 body.escuro{--bg:#11162b;--card:#1b2242;--txt:#f2f4ff;--mut:#aab3d6;--line:#303a68}
 body.escuro .card,body.escuro .pillbtn,body.escuro .grid2,body.escuro .grid3,body.escuro .playerbar,body.escuro .tabbar,body.escuro .exib-menu,body.escuro .pers-menu{background:var(--card);color:var(--txt)}
 body.escuro .act,body.escuro .field .val,body.escuro .tabs,body.escuro select,body.escuro .search,body.escuro .campo input[type=text],body.escuro .campo textarea,body.escuro .geo-busca,body.escuro .prot-texto{background:#141b3d;color:var(--txt);border-color:var(--line)}
@@ -312,7 +327,7 @@ body.escuro .prot-stat{background:var(--card)}
 @media(min-width:1024px){
  .topbar{background:linear-gradient(90deg,#141b3d,#0a1030);color:#fff;border-bottom:none;padding:15px 22px}
  .topbar .ttl{font-size:19px}
- .sidebar .slogo{width:58px;height:58px;object-fit:cover;object-position:left center;border-radius:14px;margin:0 auto 10px}
+ .sidebar .slogo{width:100px;max-width:100%;height:auto;object-fit:contain;border-radius:0;margin:0 auto 12px}
  body.menu-aberto .sidebar .slogo{width:190px;height:auto;object-fit:contain;border-radius:0}
  body:not(.menu-aberto) .sidebar .ssearch-wrap{display:none}
  .sidebar .sbuscar-icone{display:flex}
@@ -478,7 +493,21 @@ button.lista-linha{cursor:pointer}
   </span>
   <button class="ic hide-sm" id="btnTema" onclick="alternarTema()" aria-label="Modo escuro">☾</button>
   <button class="ic" onclick="verAvisos()" aria-label="Avisos">🔔</button>
-  <span class="quem"><img class="avatar" src="logo.png" alt="">Radiooliveira2015</span>
+  <span class="quem-wrap">
+    <button class="quem" id="btnConta" aria-haspopup="menu" aria-expanded="false" onclick="alternarMenuConta(event)">
+      <img class="avatar" src="logo.png" alt=""><span class="nome-conta">Radiooliveira2015</span><span class="seta-conta">⌄</span>
+    </button>
+    <span class="conta-menu" id="contaMenu" role="menu" aria-label="Conta e rádio">
+      <span class="conta-cab"><img src="logo.png" alt="">
+        <span><b>Radiooliveira2015</b><small id="contaResumo">Sertanejo o dia todo · painel RO2015</small></span>
+      </span>
+      <button class="item" role="menuitem" onclick="fecharMenuConta();destino('Configurações')"><span>⚙️ Configurações da rádio</span><span>›</span></button>
+      <button class="item" role="menuitem" onclick="fecharMenuConta();alternarPersonalizar(event)"><span>🎨 Personalizar painel</span><span>›</span></button>
+      <button class="item" role="menuitem" onclick="fecharMenuConta();destino('Configurações Painel')"><span>🔑 Trocar senha do painel</span><span>›</span></button>
+      <button class="item" role="menuitem" onclick="fecharMenuConta();destino('Ajuda/Tutoriais')"><span>❓ Ajuda e tutoriais</span><span>›</span></button>
+      <button class="item sair" role="menuitem" onclick="fecharMenuConta();sair()"><span>↩ Sair</span><span>›</span></button>
+    </span>
+  </span>
 </header>
 
 <aside class="sidebar" id="sidebar" aria-label="Menu do painel">
@@ -665,7 +694,7 @@ button.lista-linha{cursor:pointer}
   <p class="sub"><span class="live-dot">Ao vivo</span> <span id="ouvUpd">atualizado agora</span></p>
   <div class="row" style="margin-bottom:16px">
     <button class="pillbtn" style="flex:1;justify-content:center">🖥 Monitor</button>
-    <button class="pillbtn" style="flex:1;justify-content:center" onclick="aviso('Histórico de ouvintes em breve.')">📊 Histórico</button>
+    <button class="pillbtn" style="flex:1;justify-content:center" onclick="destino('Estatísticas')">📊 Histórico</button>
     <button class="pillbtn" onclick="carregar(true)" aria-label="Atualizar">↻</button>
   </div>
   <div class="grid2">
@@ -684,7 +713,7 @@ button.lista-linha{cursor:pointer}
   </div>
   <div class="card">
     <div class="row" style="margin-bottom:14px"><h3 style="font-size:20px">Mapa</h3>
-      <div class="tabs"><button class="on">Pontos</button><button onclick="aviso('Mapa de calor em breve.')">Calor</button></div></div>
+      <div class="tabs"><button class="on">Pontos</button><button onclick="destino('Estatísticas')">Calor</button></div></div>
     <div class="map">🗺️<br>O mapa mostra de onde os ouvintes estão escutando, assim que entrarem no servidor novo.</div>
   </div>
 </section>
@@ -709,7 +738,7 @@ button.lista-linha{cursor:pointer}
     <h3 style="font-size:24px;margin:4px 0" id="plNoAr">—</h3>
     <p class="mut" id="plNoArInfo">—</p>
     <div class="row" style="justify-content:flex-start;margin-top:16px">
-      <button class="pillbtn" onclick="acao('Abrir playlist no editor')">✎ Abrir no editor</button>
+      <button class="pillbtn" onclick="editarPlaylistNoAr()">✎ Abrir no editor</button>
       <button class="pillbtn" onclick="document.getElementById('plSearch').focus()">☰ Ver na lista</button>
     </div>
   </div>
@@ -769,7 +798,7 @@ button.lista-linha{cursor:pointer}
   </div>
   <div class="card plist">
     <h3 style="font-size:20px">Suas playlists</h3>
-    <p class="mut" style="margin:4px 0 14px">⏸ liga/desliga a playlist · ⇄ coloca no ar agora · 🗓 agenda</p>
+    <p class="mut" style="margin:4px 0 14px">✏️ Editar abre tudo: nome, tipo, horário e músicas · ⏸ liga/desliga · ⇄ coloca no ar</p>
     <input class="search" id="plSearch" placeholder="⌕ Buscar playlist" oninput="filtrarPlaylists(this.value)">
     <div id="plList"></div>
   </div>
@@ -786,7 +815,7 @@ button.lista-linha{cursor:pointer}
   </div>
   <div class="tabs" style="margin-bottom:16px">
     <button class="on">Pedidos recebidos</button>
-    <button onclick="aviso('Configuração da página de pedidos em breve.')">Página de pedidos</button>
+    <button onclick="window.open('/app/widget/pedidos','_blank')">Página de pedidos</button>
   </div>
   <div class="grid2">
     <div><div class="lab">Pedidos hoje</div><div class="num">0</div><small>desde a meia-noite</small></div>
@@ -800,7 +829,7 @@ button.lista-linha{cursor:pointer}
     <div class="chiprow" style="margin-bottom:14px">
       <span class="noar" style="margin:0;padding:9px 14px">📶 Ao vivo</span>
       <button class="pillbtn" onclick="carregar(true)">↻ Atualizar</button>
-      <button class="pillbtn" onclick="aviso('Seleção de pedidos em breve.')">☑ Selecionar</button>
+      <button class="pillbtn" onclick="destino('Pedidos de Músicas')">☑ Selecionar</button>
     </div>
     <div class="tabs" style="margin-bottom:14px">
       <button class="on">Todos</button><button>Pelo nome</button><button>Do acervo</button>
@@ -814,7 +843,7 @@ button.lista-linha{cursor:pointer}
   <div class="kicker">AutoDJ</div>
   <h1 class="pg">Configurações do AutoDJ</h1>
   <p class="sub">Qualidade, transições e comportamento do AutoDJ</p>
-  <button class="pillbtn" style="margin-bottom:16px" onclick="aviso('Configurações recarregadas.')">↻</button>
+  <button class="pillbtn" style="margin-bottom:16px" onclick="destino('Configurações AutoDJ')">↻</button>
   <div class="tabs" style="margin-bottom:16px;overflow-x:auto">
     <button class="on">Qualidade</button>
     <button onclick="aviso('Transições entre músicas: ajuste fino na conexão do servidor.')">Transições</button>
@@ -835,7 +864,7 @@ button.lista-linha{cursor:pointer}
     <h4 style="font-size:17px;margin:20px 0 4px">Taxa de amostragem</h4>
     <p class="mut" style="margin-bottom:12px">Quantas vezes por segundo o som é medido. Valores acima de 44.100 Hz pesam mais e não melhoram a transmissão.</p>
     <select id="taxa"><option>44.100 Hz — padrão</option><option selected>48.000 Hz — profissional</option></select>
-    <button class="darkbtn" style="width:100%;margin-top:18px" onclick="acao('Salvar configurações do AutoDJ')">Salvar alterações</button>
+    <button class="darkbtn" style="width:100%;margin-top:18px" onclick="salvarConfigAutoDjAntiga()">Salvar alterações</button>
   </div>
   <div class="card"><p class="mut">🎧 Não precisa mexer em tudo: as opções marcadas como <b>recomendado</b> já são as ideais para a maioria das rádios. O canal, o formato e a taxa salvos aqui já vêm preenchidos na hora de <b>ligar o AutoDJ</b>.</p></div>
 </section>
@@ -1005,7 +1034,7 @@ button.lista-linha{cursor:pointer}
   <audio id="audioPainel" preload="none"></audio>
 </div>
 <button class="mini" id="miniPlayer" onclick="ir('inicio')">⌃ Rádio</button>
-<button class="fab" onclick="acao('Ações rápidas')" aria-label="Ações rápidas">⚡</button>
+<button class="fab" onclick="abrirMenu()" aria-label="Ações rápidas">⚡</button>
 <nav class="tabbar" id="tabbar">
   <button data-scr="inicio" class="on" onclick="ir('inicio')"><span class="ic">⌂</span>Início</button>
   <button data-scr="ouvintes" onclick="ir('ouvintes')"><span class="ic">👥</span>Ouvintes</button>
@@ -1115,12 +1144,259 @@ async function desligar(alvo){
   try{ await chamar("/painel/api/desligar",{method:"POST",body:JSON.stringify({alvo})}); aviso(nomes[alvo]+" desligado."); }
   catch(e){ aviso(e.message); }
 }
-async function novaPlaylist(){
-  const nome=prompt("Nome da nova playlist:");
-  if(!nome) return;
-  try{ await chamar("/painel/api/playlists",{method:"POST",body:JSON.stringify({nome})}); aviso("Playlist \""+nome+"\" criada!"); carregarPlaylists(); }
-  catch(e){ aviso(e.message); }
+function novaPlaylist(){ abrirEditorPlaylist(null); }
+async function salvarConfigAutoDjAntiga(){
+  const taxa=Number(($("taxa").value||"").replace(/[^0-9]/g,""))||48000;
+  try{
+    const d=await chamar("/painel/api/config-autodj",{method:"POST",
+      body:JSON.stringify({canal:"estereo",formato:"mp3",bitrate:128,taxa})});
+    sucesso(d.mensagem||"Tudo certo! Configurações do AutoDJ salvas.");
+  }catch(e){ aviso(e.message); }
 }
+function editarPlaylistNoAr(){
+  const nome=($("plNoAr")||{}).textContent||"";
+  const p=(PLAYLISTS_REAIS||[]).find(x=>x.name===nome);
+  if(p) abrirEditorPlaylist(p.id);
+  else { document.getElementById('plSearch').focus(); aviso("Escolha a playlist na lista e toque em ✏️ Editar."); }
+}
+/* ===== Editor completo de playlist =====
+   Editar tudo pelo painel: nome, descrição, tipo, ordem, peso,
+   frequência, opções, agendamento e as músicas. */
+let PL_EDIT=null, PL_MUS_PAGINA=1, PL_MUS_BUSCA="";
+const PL_TIPOS=[["default","Rotação geral (toca na grade)"],["once_per_x_songs","Uma a cada X músicas"],
+  ["once_per_x_minutes","Uma a cada X minutos"],["once_per_hour","Uma por hora (no minuto escolhido)"],
+  ["advanced","Avançada (script do servidor)"]];
+function plEspecial(nome){
+  const n=String(nome||"").trim();
+  if(/^hora certa (\d{2}h|minutos)$/i.test(n)) return "hora certa";
+  if(/^vinhetas$/i.test(n)) return "vinhetas";
+  if(/^(sertanejos 2024-2025|musicas de pagode|dance|internacional)$/i.test(n)) return "grade";
+  return null;
+}
+function plCampo(rotulo,id,valor,tipo,extra){
+  return '<div class="campo"><label for="'+id+'">'+rotulo+'</label>'+
+    '<input id="'+id+'" type="'+(tipo||"text")+'" value="'+esc(valor==null?"":valor)+'" '+(extra||"")+'></div>';
+}
+function plChave(rotulo,id,ligada,ajuda){
+  return '<div class="row" style="margin:10px 0"><span><b>'+rotulo+'</b>'+
+    (ajuda?'<br><small class="mut">'+ajuda+'</small>':"")+'</span>'+
+    '<input type="checkbox" id="'+id+'" '+(ligada?"checked":"")+' style="width:26px;height:26px"></div>';
+}
+function plHoraFmt(v){ const n=Number(v)||0; return String(Math.floor(n/100)).padStart(2,"0")+":"+String(n%100).padStart(2,"0"); }
+function plHoraNum(v){ const p=String(v||"").split(":"); return (Number(p[0])||0)*100+(Number(p[1])||0); }
+function plAgendamentoHtml(itens){
+  return (itens||[]).map((item,i)=>
+    '<div class="card" style="margin:10px 0;padding:14px"><div class="row"><b>Horário '+(i+1)+'</b>'+
+    '<button class="pillbtn" onclick="plRemoverHorario('+i+')">🗑 Remover</button></div>'+
+    '<div class="row" style="margin-top:10px;gap:10px;flex-wrap:wrap">'+
+    '<label>Começa <input type="time" id="plAgIni'+i+'" value="'+plHoraFmt(item.start_time)+'"></label>'+
+    '<label>Termina <input type="time" id="plAgFim'+i+'" value="'+plHoraFmt(item.end_time)+'"></label></div>'+
+    '<div class="chiprow" style="margin-top:10px">'+
+    ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"].map((dia,d)=>
+      '<label class="pillbtn"><input type="checkbox" class="pl-ag-dia-'+i+'" value="'+d+'" '+
+      (((item.days||[]).includes(d))?"checked":"")+"> "+dia+"</label>").join("")+"</div>"+
+    '<p class="mut" style="margin-top:8px">Nenhum dia marcado = todos os dias.</p></div>').join("")+
+    '<button class="pillbtn" onclick="plAdicionarHorario()">+ Adicionar horário</button>';
+}
+function plLerAgendamento(){
+  const itens=[];
+  document.querySelectorAll('[id^="plAgIni"]').forEach(el=>{
+    const i=el.id.replace("plAgIni","");
+    itens.push({inicio:plHoraNum(el.value),fim:plHoraNum($("plAgFim"+i).value),
+      dias:[...document.querySelectorAll(".pl-ag-dia-"+i+":checked")].map(x=>Number(x.value))});
+  });
+  return itens;
+}
+function plAdicionarHorario(){
+  PL_EDIT.schedule_items=plLerAgendamento().map(x=>({start_time:x.inicio,end_time:x.fim,days:x.dias}));
+  PL_EDIT.schedule_items.push({start_time:800,end_time:1200,days:[1,2,3,4,5]});
+  $("plAgendamento").innerHTML=plAgendamentoHtml(PL_EDIT.schedule_items);
+}
+function plRemoverHorario(i){
+  PL_EDIT.schedule_items=plLerAgendamento().map(x=>({start_time:x.inicio,end_time:x.fim,days:x.dias}));
+  PL_EDIT.schedule_items.splice(i,1);
+  $("plAgendamento").innerHTML=plAgendamentoHtml(PL_EDIT.schedule_items);
+}
+async function abrirEditorPlaylist(id){
+  try{
+    const p=id?await chamar("/painel/api/playlists/"+id)
+      :{name:"",description:"",type:"default",order:"shuffle",weight:3,priority:3,
+        is_enabled:true,is_jingle:false,play_per_songs:5,play_per_minutes:15,play_per_hour_minute:0,
+        avoid_duplicates:true,include_in_requests:true,include_in_on_demand:false,
+        include_in_automation:true,preserve_queue_on_restart:false,schedule_items:[],num_songs:0};
+    PL_EDIT=p; PL_MUS_PAGINA=1; PL_MUS_BUSCA="";
+    const especial=plEspecial(p.name);
+    abrirModal('<h3 style="font-size:22px;margin-bottom:6px">'+(id?"✏️ Editar playlist":"➕ Nova playlist")+'</h3>'+
+      (especial?'<p class="note" style="margin-bottom:12px">⚠️ Esta playlist é da <b>'+especial+'</b> da sua rádio. Editar com cuidado: mudar tipo, horário ou desligar muda o que toca no ar.</p>':"")+
+      plCampo("Nome da playlist","plNome",p.name)+
+      '<div class="campo"><label for="plDescricao">Descrição</label>'+
+      '<textarea id="plDescricao" rows="2" style="width:100%">'+esc(p.description||"")+'</textarea></div>'+
+      '<div class="campo"><label for="plTipo">Tipo da playlist</label><select id="plTipo">'+
+      PL_TIPOS.map(t=>'<option value="'+t[0]+'" '+(p.type===t[0]?"selected":"")+">"+t[1]+"</option>").join("")+"</select></div>"+
+      '<div class="campo"><label for="plOrdem">Ordem das músicas</label><select id="plOrdem">'+
+      [["shuffle","Aleatória (embaralhada)"],["sequential","Sequencial (na ordem da lista)"]]
+        .map(o=>'<option value="'+o[0]+'" '+((p.order===o[0]||(o[0]==="shuffle"&&p.order==="random"))?"selected":"")+">"+o[1]+"</option>").join("")+"</select></div>"+
+      '<div class="row" style="gap:10px;flex-wrap:wrap">'+
+      plCampo("A cada X músicas","plACadaMusicas",p.play_per_songs||5,"number",'min="1" max="10000" style="width:110px"')+
+      plCampo("A cada X minutos","plACadaMinutos",p.play_per_minutes||15,"number",'min="1" max="1440" style="width:110px"')+
+      plCampo("Minuto da hora","plMinutoHora",p.play_per_hour_minute||0,"number",'min="0" max="59" style="width:110px"')+"</div>"+
+      '<div class="row" style="gap:10px;flex-wrap:wrap">'+
+      plCampo("Peso (1 a 25)","plPeso",p.weight||3,"number",'min="1" max="25" style="width:110px"')+
+      plCampo("Prioridade (1 a 25)","plPrioridade",p.priority||3,"number",'min="1" max="25" style="width:110px"')+"</div>"+
+      '<p class="mut">Peso maior = esta playlist entra mais na rotação. Prioridade maior = passa na frente das outras.</p>'+
+      plChave("Playlist ligada","plLigada",p.is_enabled!==false)+
+      plChave("É vinheta/jingle","plVinheta",!!p.is_jingle,"O nome não aparece para o ouvinte")+
+      plChave("Evitar música repetida","plEvitarDup",p.avoid_duplicates!==false)+
+      plChave("Aceitar pedidos dos ouvintes","plPedidos",!!p.include_in_requests)+
+      plChave("Mostrar sob demanda","plSobDemanda",!!p.include_in_on_demand)+
+      plChave("Entrar na automação","plAutomacao",p.include_in_automation!==false)+
+      plChave("Preservar a fila ao reiniciar","plPreservarFila",!!p.preserve_queue_on_restart)+
+      '<h4 style="font-size:18px;margin:18px 0 6px">🗓 Agendamento (dias e horários)</h4>'+
+      '<div id="plAgendamento">'+plAgendamentoHtml(p.schedule_items||[])+"</div>"+
+      (id?'<h4 style="font-size:18px;margin:20px 0 6px">🎵 Músicas desta playlist ('+(p.num_songs||0)+')</h4>'+
+        '<input class="search" id="plMusBusca" placeholder="⌕ Buscar música nesta playlist" oninput="plBuscarMusicas(this.value)">'+
+        '<div id="plMusicas"><p class="mut">Lendo as músicas…</p></div>'+
+        '<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">'+
+        '<button class="pillbtn" onclick="plPaginaMusicas(-1)">◀ Anterior</button>'+
+        '<span id="plMusPaginaInfo" class="mut"></span>'+
+        '<button class="pillbtn" onclick="plPaginaMusicas(1)">Próxima ▶</button></div>'+
+        '<h4 style="font-size:18px;margin:20px 0 6px">➕ Adicionar da biblioteca</h4>'+
+        '<input class="search" id="plBibBusca" placeholder="⌕ Buscar na biblioteca para adicionar">'+
+        '<button class="pillbtn" style="margin-top:8px" onclick="plBuscarBiblioteca()">Buscar</button>'+
+        '<div id="plBiblioteca" style="margin-top:10px"></div>'+
+        '<h4 style="font-size:18px;margin:20px 0 6px">⬆ Enviar MP3 direto para esta playlist</h4>'+
+        '<input type="file" id="plArquivo" accept="audio/*,.mp3,.m4a,.aac,.ogg,.flac,.wav" style="width:100%">'+
+        '<button class="pillbtn" style="margin-top:8px" onclick="plEnviarMusica()">⬆ Enviar para esta playlist</button>'+
+        '<p class="mut" id="plUpStatus" style="margin-top:8px"></p>'+
+        '<div class="chiprow" style="margin-top:16px">'+
+        '<button class="pillbtn" onclick="plReembaralhar()">🔀 Reembaralhar</button>'+
+        '<button class="pillbtn" onclick="plDuplicar()">⧉ Duplicar playlist</button>'+
+        '<button class="pillbtn" style="color:#b91c1c" onclick="plExcluir()">🗑 Excluir playlist</button></div>'
+      :"")+
+      '<div class="modal-acoes" style="margin-top:20px"><button class="btn-claro" onclick="fecharModal()">Cancelar</button>'+
+      '<button class="darkbtn" id="plSalvar" onclick="salvarEditorPlaylist()">💾 Salvar playlist</button></div>');
+    if(id) plCarregarMusicas();
+  }catch(e){ aviso(e.message); }
+}
+async function salvarEditorPlaylist(){
+  const corpo={nome:$("plNome").value.trim(),descricao:$("plDescricao").value,
+    tipo:$("plTipo").value,ordem:$("plOrdem").value,
+    aCadaMusicas:Number($("plACadaMusicas").value),aCadaMinutos:Number($("plACadaMinutos").value),
+    minutoDaHora:Number($("plMinutoHora").value),peso:Number($("plPeso").value),
+    prioridade:Number($("plPrioridade").value),ligada:$("plLigada").checked,
+    vinheta:$("plVinheta").checked,evitarDuplicadas:$("plEvitarDup").checked,
+    aceitarPedidos:$("plPedidos").checked,sobDemanda:$("plSobDemanda").checked,
+    automacao:$("plAutomacao").checked,preservarFila:$("plPreservarFila").checked,
+    agendamento:plLerAgendamento()};
+  if(!corpo.nome){ aviso("Dê um nome para a playlist."); return; }
+  const btn=$("plSalvar"); btn.disabled=true; btn.textContent="Salvando…";
+  try{
+    const rota=PL_EDIT.id?"/painel/api/playlists/"+PL_EDIT.id:"/painel/api/playlists";
+    const d=await chamar(rota,{method:"POST",body:JSON.stringify(corpo)});
+    sucesso(d.mensagem||"Tudo certo! Playlist salva.");
+    fecharModal(); carregarPlaylists();
+  }catch(e){ aviso(e.message); btn.disabled=false; btn.textContent="💾 Salvar playlist"; }
+}
+let plBuscaT=null;
+function plBuscarMusicas(v){ clearTimeout(plBuscaT);
+  plBuscaT=setTimeout(()=>{ PL_MUS_BUSCA=v; PL_MUS_PAGINA=1; plCarregarMusicas(); },350); }
+function plPaginaMusicas(d){ PL_MUS_PAGINA=Math.max(1,PL_MUS_PAGINA+d); plCarregarMusicas(); }
+async function plCarregarMusicas(){
+  try{
+    const d=await chamar("/painel/api/playlists/"+PL_EDIT.id+"/musicas?pagina="+PL_MUS_PAGINA+
+      "&busca="+encodeURIComponent(PL_MUS_BUSCA));
+    if(PL_MUS_PAGINA>d.paginas){ PL_MUS_PAGINA=d.paginas; return plCarregarMusicas(); }
+    PL_MUS_ATUAIS=d.musicas;
+    $("plMusicas").innerHTML=d.musicas.map((m,k)=>
+      '<div class="lista-linha"><span><b>'+esc(m.titulo)+'</b>'+
+      (m.artista?'<br><small class="mut">'+esc(m.artista)+"</small>":"")+"</span>"+
+      '<span class="chiprow"><button class="pillbtn" onclick="plEditarMusica('+k+')">✏️ Editar</button>'+
+      '<button class="pillbtn" onclick="plRemoverMusica('+m.id+')">Remover</button></span></div>').join("")||
+      '<p class="mut">Nenhuma música aqui'+(PL_MUS_BUSCA?" com essa busca":" ainda")+'.</p>';
+    $("plMusPaginaInfo").textContent="Página "+d.pagina+" de "+d.paginas+" · "+d.encontradas+" música(s)";
+  }catch(e){ $("plMusicas").innerHTML='<p class="mut">'+esc(e.message)+"</p>"; }
+}
+let PL_MUS_ATUAIS=[];
+function plEditarMusica(k){
+  const voltar=async()=>{
+    const pag=PL_MUS_PAGINA, busca=PL_MUS_BUSCA, id=PL_EDIT.id;
+    await abrirEditorPlaylist(id);
+    PL_MUS_PAGINA=pag; PL_MUS_BUSCA=busca;
+    const inp=$("plMusBusca"); if(inp) inp.value=busca;
+    plCarregarMusicas();
+  };
+  abrirEditorMusica(PL_MUS_ATUAIS[k],voltar,voltar);
+}
+async function plRemoverMusica(id){
+  try{
+    const d=await chamar("/painel/api/playlists/"+PL_EDIT.id+"/musicas/remover",
+      {method:"POST",body:JSON.stringify({arquivoId:id})});
+    sucesso(d.mensagem); plCarregarMusicas(); carregarPlaylists();
+  }catch(e){ aviso(e.message); }
+}
+async function plBuscarBiblioteca(){
+  const busca=$("plBibBusca").value.trim();
+  $("plBiblioteca").innerHTML='<p class="mut">Buscando…</p>';
+  try{
+    const d=await chamar("/painel/api/biblioteca?busca="+encodeURIComponent(busca));
+    const itens=(d.itens||[]).filter(i=>i.id&&!(i.playlists||[]).includes(PL_EDIT.id)).slice(0,50);
+    $("plBiblioteca").innerHTML=itens.map(m=>
+      '<div class="lista-linha"><span><b>'+esc(m.titulo)+'</b>'+
+      (m.artista?'<br><small class="mut">'+esc(m.artista)+"</small>":"")+"</span>"+
+      '<button class="pillbtn" onclick="plAdicionarMusica('+m.id+')">➕ Adicionar</button></div>').join("")||
+      '<p class="mut">Nada encontrado fora desta playlist. Tente outra busca.</p>';
+  }catch(e){ $("plBiblioteca").innerHTML='<p class="mut">'+esc(e.message)+"</p>"; }
+}
+async function plAdicionarMusica(id){
+  try{
+    const d=await chamar("/painel/api/playlists/"+PL_EDIT.id+"/musicas/adicionar",
+      {method:"POST",body:JSON.stringify({arquivoId:id})});
+    sucesso(d.mensagem); plCarregarMusicas(); plBuscarBiblioteca(); carregarPlaylists();
+  }catch(e){ aviso(e.message); }
+}
+async function plEnviarMusica(){
+  const inp=$("plArquivo"), st=$("plUpStatus");
+  if(!inp.files||!inp.files[0]){ aviso("Escolha primeiro o arquivo da música."); return; }
+  const arq=inp.files[0];
+  st.textContent="Enviando "+arq.name+"… não feche esta tela.";
+  try{
+    const r=await fetch("/painel/api/enviar-musica?nome="+encodeURIComponent(arq.name),
+      {method:"POST",headers:{"Content-Type":"application/octet-stream"},body:arq});
+    const d=await r.json().catch(()=>null);
+    if(!r.ok) throw new Error((d&&d.erro)||("Erro "+r.status));
+    if(d.arquivo&&d.arquivo.id)
+      await chamar("/painel/api/playlists/"+PL_EDIT.id+"/musicas/adicionar",
+        {method:"POST",body:JSON.stringify({arquivoId:d.arquivo.id})});
+    st.textContent="✅ "+arq.name+" enviada e colocada nesta playlist!";
+    inp.value=""; plCarregarMusicas(); carregarPlaylists();
+  }catch(e){ st.textContent=""; aviso(e.message); }
+}
+async function plReembaralhar(){
+  try{
+    await chamar("/painel/api/playlists/"+PL_EDIT.id+"/reshuffle",{method:"POST"});
+    sucesso("Tudo certo! Playlist reembaralhada.");
+  }catch(e){ aviso(e.message); }
+}
+async function plDuplicar(){
+  try{
+    const d=await chamar("/painel/api/playlists/"+PL_EDIT.id+"/duplicar",{method:"POST",body:"{}"});
+    sucesso(d.mensagem); fecharModal(); carregarPlaylists();
+  }catch(e){ aviso(e.message); }
+}
+async function plExcluir(){
+  const especial=plEspecial(PL_EDIT.name);
+  const sim=await confirmarJanela("Excluir esta playlist?",
+    '"'+PL_EDIT.name+'" sai do servidor.'+
+    (especial?" ⚠️ Ela é da "+especial+" da sua rádio: excluir muda o que toca no ar.":"")+
+    " As músicas continuam na biblioteca, só a playlist é apagada. Não tem volta.","Sim, excluir");
+  if(!sim) return;
+  try{
+    const d=await chamar("/painel/api/playlists/"+PL_EDIT.id+"/apagar",
+      {method:"POST",body:JSON.stringify({confirmar:true})});
+    sucesso(d.mensagem); fecharModal(); carregarPlaylists();
+  }catch(e){ aviso(e.message); }
+}
+
 async function enviarMusica(){
   const inp=$("arqMusica"), st=$("upStatus"), btn=$("btnEnviar");
   if(!inp.files || !inp.files[0]){ aviso("Escolha primeiro o arquivo da música."); return; }
@@ -1338,6 +1614,29 @@ function focarBuscaPainel(){
   }
 }
 function fecharPersonalizar(){ const m=$("persMenu"); if(m) m.classList.remove("aberto"); }
+function fecharMenuConta(){
+  const m=$("contaMenu"); if(m) m.classList.remove("aberto");
+  const b=$("btnConta"); if(b) b.setAttribute("aria-expanded","false");
+}
+function alternarMenuConta(ev){
+  if(ev) ev.stopPropagation();
+  fecharPersonalizar();
+  const m=$("contaMenu"), abrir=!m.classList.contains("aberto");
+  m.classList.toggle("aberto",abrir);
+  $("btnConta").setAttribute("aria-expanded",abrir?"true":"false");
+  if(abrir){
+    const ouv=$("playerSub")?$("playerSub").textContent:"";
+    if(ouv) $("contaResumo").textContent=ouv;
+    const primeiro=m.querySelector("button.item"); if(primeiro) primeiro.focus();
+  }
+}
+document.addEventListener("click",e=>{
+  const m=$("contaMenu");
+  if(m&&m.classList.contains("aberto")&&!e.target.closest(".quem-wrap")) fecharMenuConta();
+});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"){ fecharMenuConta(); fecharPersonalizar(); }
+});
 function alternarPersonalizar(ev){
   if(ev) ev.stopPropagation();
   atualizarPersonalizar();
@@ -1535,7 +1834,7 @@ function montarPlaylists(filtro){
   $("plList").innerHTML=PLAYLISTS_REAIS.filter(p=>p.name.toLowerCase().includes(q)).map(p=>{
     const dur=p.total_length?Math.floor(p.total_length/3600)+" h "+Math.floor(p.total_length%3600/60)+" min":"";
     const tipo={default:"Rotação geral",once_per_x_songs:"Uma a cada X músicas",once_per_x_minutes:"Uma a cada X minutos",once_per_hour:"Uma por hora",advanced:"Avançada"}[p.type]||p.type||"";
-    return '<div class="pl"><button class="playpl" onclick="alternarPlaylist('+p.id+')" title="Ligar/desligar" aria-label="Ligar ou desligar">'+(p.is_enabled?"⏸":"▶")+'</button><h4>'+esc(p.name)+'</h4><p>'+(p.num_songs||0)+' faixas'+(dur?" · "+dur:"")+(tipo?" · "+tipo:"")+(p.is_enabled?"":" · desligada")+"</p></div>";
+    return '<div class="pl"><button class="playpl" onclick="alternarPlaylist('+p.id+')" title="Ligar/desligar" aria-label="Ligar ou desligar">'+(p.is_enabled?"⏸":"▶")+'</button><h4>'+esc(p.name)+'</h4><p>'+(p.num_songs||0)+' faixas'+(dur?" · "+dur:"")+(tipo?" · "+tipo:"")+(p.is_enabled?"":" · desligada")+'</p><div class="chiprow" style="margin-top:10px"><button class="pillbtn" onclick="abrirEditorPlaylist('+p.id+')">✏️ Editar</button><button class="pillbtn" onclick="abrirTrocarPlaylist()">⇄ Colocar no ar</button></div></div>';
   }).join("")||'<p class="mut">Nenhuma playlist com esse nome.</p>';
 }
 async function alternarPlaylist(id){
@@ -3434,7 +3733,7 @@ async function enviarMusicasGerenciar(){
   btn.disabled=false;
   if(ok){ sucesso("Tudo certo! "+ok+" música(s) enviada(s) para o seu servidor."); telaGerenciarMusicas(); carregarPlaylists(); }
 }
-let GESTOR={pasta:"",itens:[]};
+let GESTOR={pasta:"",itens:[],pagina:1,busca:"",escopo:"pasta"};
 async function telaGestorFaixas(){
   telaGenerica("AutoDJ","Gestor de Faixas","Corrija título, artista e os dados de cada música",
     '<div id="gestorCorpo"><div class="card"><p class="mut">Lendo a biblioteca…</p></div></div>');
@@ -3446,23 +3745,58 @@ function pintarGestor(d){
     '<div class="card"><h3 style="font-size:19px">Pastas</h3><div style="margin-top:10px">'+
     '<button class="lista-linha" onclick="abrirPastaGestor(\'\')"><span>📁 <b>Raiz</b></span><span>›</span></button>'+
     (GESTOR.pastas||[]).map(p=>'<button class="lista-linha" onclick="abrirPastaGestor(\''+esc(p.nome).replace(/'/g,"\\'")+'\')"><span>📁 <b>'+esc(p.nome)+'</b></span><span class="mut">'+(p.itens==null?"":p.itens)+"</span></button>").join("")+
-    '</div><div id="gestorItens" style="margin-top:14px"></div></div>'+
+    '</div>'+
+    '<div style="margin-top:14px"><input class="search" id="gestorBusca" placeholder="⌕ Buscar por título, artista ou arquivo" onkeydown="if(event.key===\'Enter\')buscarGestor()">'+
+    '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><select id="gestorEscopo" style="flex:1;min-width:160px">'+
+    '<option value="pasta">Buscar nesta pasta</option><option value="tudo">Buscar na biblioteca inteira</option></select>'+
+    '<button class="pillbtn" onclick="buscarGestor()">Buscar</button></div>'+
+    '<div id="gestorItens" style="margin-top:14px"></div>'+
+    '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="pillbtn" onclick="gestorPagina(-1)">◀ Anterior</button>'+
+    '<span id="gestorPaginaInfo" class="mut"></span>'+
+    '<button class="pillbtn" onclick="gestorPagina(1)">Próxima ▶</button></div></div></div>'+
     '<div class="card"><h3 style="font-size:19px">Editor de metadados</h3><div id="gestorEditor" style="margin-top:10px">'+
     '<p class="mut">Escolha uma pasta e toque numa música para editar.</p></div></div></div>';
   montarItensGestor(d.itens);
 }
 async function abrirPastaGestor(pasta){
-  GESTOR.pasta=pasta;
+  GESTOR.pasta=pasta; GESTOR.busca=""; GESTOR.pagina=1;
+  const b=$("gestorBusca"); if(b) b.value="";
   $("gestorItens").innerHTML='<p class="mut">Lendo a pasta…</p>';
   try{ const d=await chamar("/painel/api/biblioteca?pasta="+encodeURIComponent(pasta));
     montarItensGestor(d.itens);
   }catch(e){ $("gestorItens").innerHTML='<p class="mut">'+esc(e.message)+"</p>"; }
 }
+async function buscarGestor(){
+  const busca=($("gestorBusca").value||"").trim();
+  GESTOR.busca=busca; GESTOR.escopo=$("gestorEscopo").value; GESTOR.pagina=1;
+  if(!busca){ abrirPastaGestor(GESTOR.pasta); return; }
+  $("gestorItens").innerHTML='<p class="mut">Buscando…</p>';
+  try{
+    const q="/painel/api/biblioteca?busca="+encodeURIComponent(busca)+
+      (GESTOR.escopo==="pasta"&&GESTOR.pasta?"&pasta="+encodeURIComponent(GESTOR.pasta):"");
+    const d=await chamar(q);
+    montarItensGestor(d.itens);
+  }catch(e){ $("gestorItens").innerHTML='<p class="mut">'+esc(e.message)+"</p>"; }
+}
+function gestorPagina(d){
+  const paginas=Math.max(1,Math.ceil(GESTOR.itens.length/50));
+  GESTOR.pagina=Math.min(paginas,Math.max(1,GESTOR.pagina+d));
+  pintarItensGestor();
+}
 function montarItensGestor(itens){
-  GESTOR.itens=itens||[];
-  $("gestorItens").innerHTML=GESTOR.itens.slice(0,100).map((i,idx)=>
-    '<button class="lista-linha" onclick="editarFaixaGestor('+idx+')"><span><b>'+esc(i.titulo)+'</b><br><small class="mut">'+esc(i.artista||"sem artista")+" · "+fmtDur(i.duracao)+"</small></span><span>✎</span></button>").join("")
-    ||'<p class="mut">Nenhuma música aqui.</p>';
+  GESTOR.itens=itens||[]; GESTOR.pagina=1;
+  pintarItensGestor();
+}
+function pintarItensGestor(){
+  const porPagina=50;
+  const paginas=Math.max(1,Math.ceil(GESTOR.itens.length/porPagina));
+  if(GESTOR.pagina>paginas) GESTOR.pagina=paginas;
+  const ini=(GESTOR.pagina-1)*porPagina;
+  $("gestorItens").innerHTML=GESTOR.itens.slice(ini,ini+porPagina).map((i,k)=>
+    '<button class="lista-linha" onclick="editarFaixaGestor('+(ini+k)+')"><span><b>'+esc(i.titulo)+'</b><br><small class="mut">'+esc(i.artista||"sem artista")+" · "+fmtDur(i.duracao)+"</small></span><span>✏️ Editar</span></button>").join("")
+    ||'<p class="mut">Nenhuma música encontrada'+(GESTOR.busca?' para "'+esc(GESTOR.busca)+'"':" aqui")+'.</p>';
+  const info=$("gestorPaginaInfo");
+  if(info) info.textContent=GESTOR.itens.length.toLocaleString("pt-BR")+" música(s) · página "+GESTOR.pagina+" de "+paginas;
 }
 function editarFaixaGestor(idx){
   const i=GESTOR.itens[idx]; GESTOR.atual=i;
@@ -3470,18 +3804,54 @@ function editarFaixaGestor(idx){
     '<div class="now"><img src="'+esc(i.capa||"logo.png")+'" alt=""><div><h3 style="font-size:19px">'+esc(i.titulo)+'</h3><div class="art">'+esc(i.caminho)+"</div></div></div>"+
     campo("metaTitulo","Título",i.titulo)+campo("metaArtista","Artista",i.artista)+
     campo("metaAlbum","Álbum",i.album)+campo("metaGenero","Gênero",i.genero)+
-    campo("metaAno","Ano","","placeholder=\"o servidor não guarda o ano\"")+
+
     campo("metaIsrc","ISRC",i.isrc)+
     '<button class="darkbtn" onclick="salvarMetadados()">💾 Salvar metadados</button>'+
-    '<p class="mut" style="line-height:1.6;margin-top:10px">Título, artista, álbum, gênero e ISRC salvam de verdade no servidor. O ano ele não expõe para edição, então não finjo que salvou.</p>';
+    '<p class="mut" style="line-height:1.6;margin-top:10px">Título, artista, álbum, gênero e ISRC salvam de verdade no servidor e a lista atualiza na hora.</p>';
 }
 async function salvarMetadados(){
+  const titulo=$("metaTitulo").value.trim();
+  if(!titulo){ aviso("O título da música não pode ficar vazio."); return; }
   try{ const d=await chamar("/painel/api/arquivo-metadados",{method:"POST",body:JSON.stringify({
-      arquivoId:GESTOR.atual.id,titulo:$("metaTitulo").value,artista:$("metaArtista").value,
-      album:$("metaAlbum").value,genero:$("metaGenero").value,isrc:$("metaIsrc").value,
-      ano:$("metaAno").value})});
-    sucesso(d.mensagem); abrirPastaGestor(GESTOR.pasta);
+      arquivoId:GESTOR.atual.id,titulo:titulo,artista:$("metaArtista").value,
+      album:$("metaAlbum").value,genero:$("metaGenero").value,isrc:$("metaIsrc").value})});
+    Object.assign(GESTOR.atual,{titulo:titulo,artista:$("metaArtista").value,
+      album:$("metaAlbum").value,genero:$("metaGenero").value,isrc:$("metaIsrc").value});
+    sucesso(d.mensagem); pintarItensGestor(); editarFaixaGestor(GESTOR.itens.indexOf(GESTOR.atual));
   }catch(e){ aviso(e.message); }
+}
+/* Editor de música reutilizável (Biblioteca e playlist): mesmo salvar do Gestor. */
+let MUSICA_EDIT=null, MUSICA_EDIT_CB=null, MUSICA_EDIT_CANCEL=null;
+function abrirEditorMusica(item,aoSalvar,aoCancelar){
+  MUSICA_EDIT=item; MUSICA_EDIT_CB=aoSalvar||null; MUSICA_EDIT_CANCEL=aoCancelar||null;
+  abrirModal('<h3 style="font-size:22px;margin-bottom:6px">✏️ Editar música</h3>'+
+    '<p class="mut" style="margin-bottom:10px">'+esc(item.caminho||item.nome||"")+"</p>"+
+    campo("musTitulo","Título (nome da música)",item.titulo)+
+    campo("musArtista","Artista",item.artista)+
+    campo("musAlbum","Álbum",item.album)+
+    campo("musGenero","Gênero",item.genero)+
+    campo("musIsrc","ISRC",item.isrc)+
+    '<p class="mut" style="line-height:1.6">Salva de verdade no servidor, sem mexer nas playlists nem na capa.</p>'+
+    '<div class="modal-acoes"><button class="btn-claro" onclick="cancelarEditorMusica()">Cancelar</button>'+
+    '<button class="darkbtn" id="musSalvar" onclick="salvarEditorMusica()">💾 Salvar</button></div>');
+}
+function cancelarEditorMusica(){
+  fecharModal();
+  if(MUSICA_EDIT_CANCEL) MUSICA_EDIT_CANCEL();
+}
+async function salvarEditorMusica(){
+  const titulo=$("musTitulo").value.trim();
+  if(!titulo){ aviso("O título da música não pode ficar vazio."); return; }
+  const btn=$("musSalvar"); btn.disabled=true; btn.textContent="Salvando…";
+  try{
+    const d=await chamar("/painel/api/arquivo-metadados",{method:"POST",body:JSON.stringify({
+      arquivoId:MUSICA_EDIT.id,titulo:titulo,artista:$("musArtista").value,
+      album:$("musAlbum").value,genero:$("musGenero").value,isrc:$("musIsrc").value})});
+    Object.assign(MUSICA_EDIT,{titulo:titulo,artista:$("musArtista").value,
+      album:$("musAlbum").value,genero:$("musGenero").value,isrc:$("musIsrc").value});
+    fecharModal(); sucesso(d.mensagem);
+    if(MUSICA_EDIT_CB) MUSICA_EDIT_CB();
+  }catch(e){ aviso(e.message); btn.disabled=false; btn.textContent="💾 Salvar"; }
 }
 let BIBLIOTECA={itens:[],playlists:[]};
 async function telaBiblioteca(busca){
@@ -3489,7 +3859,7 @@ async function telaBiblioteca(busca){
     '<div id="bibCorpo"><div class="card"><p class="mut">Lendo a biblioteca…</p></div></div>');
   try{
     const d=await chamar("/painel/api/biblioteca"+(busca?"?busca="+encodeURIComponent(busca):""));
-    BIBLIOTECA=d;
+    BIBLIOTECA=d; BIBLIOTECA.buscaAtual=busca||"";
     $("bibCorpo").innerHTML=
       '<div class="stats-grid">'+statCard("Músicas na biblioteca",d.totalItens.toLocaleString("pt-BR"))+
       statCard("Artistas catalogados",d.artistas,"na lista mostrada")+
@@ -3499,11 +3869,15 @@ async function telaBiblioteca(busca){
       '<div style="margin-top:8px">'+
       (d.itens.length?d.itens.slice(0,100).map((i,idx)=>
         '<div class="song"><img src="'+esc(i.capa||"logo.png")+'" alt=""><div style="flex:1"><h4>'+esc(i.titulo)+"</h4><p>"+esc(i.artista||"sem artista")+" · "+fmtDur(i.duracao)+"</p></div>"+
-        '<span class="chiprow"><button class="pillbtn" onclick="ouvirBiblioteca('+idx+')">▶ Ouvir</button>'+
+        '<span class="chiprow"><button class="pillbtn" onclick="editarBiblioteca('+idx+')">✏️ Editar</button>'+
+        '<button class="pillbtn" onclick="ouvirBiblioteca('+idx+')">▶ Ouvir</button>'+
         '<button class="pillbtn" onclick="adicionarPlaylistBiblioteca('+idx+')">+ Playlist</button>'+
         '<button class="pillbtn" onclick="apagarBiblioteca('+idx+')">Apagar</button></span></div>').join("")
         :'<p class="mut">Nenhuma música encontrada.</p>')+"</div></div>";
   }catch(e){ $("bibCorpo").innerHTML=cartaoHonesto(esc(e.message)); }
+}
+function editarBiblioteca(idx){
+  abrirEditorMusica(BIBLIOTECA.itens[idx],()=>telaBiblioteca(BIBLIOTECA.buscaAtual||""));
 }
 function ouvirBiblioteca(idx){
   const i=BIBLIOTECA.itens[idx];
@@ -3572,7 +3946,20 @@ async function telaHoraCertaPassos(){
       '<div class="kv"><span>Estado</span><b>'+(hc.ligada?"ligada":"desligada")+"</b></div>"+
       '<div class="kv"><span>Vinhetas</span><b>'+(vin.ligada?("a cada "+vin.frequencia+" músicas"):"desligadas")+"</b></div>"+
       '<button class="darkbtn" style="width:100%;margin-top:14px" onclick="ativarHoraCertaPassos()">🕖 Ativar a hora certa</button>'+
-      '<button class="pillbtn" style="width:100%;justify-content:center;margin-top:10px" onclick="ir(\'playlists\')">🔔 Ajustar vinhetas</button></div></div>';
+      '<button class="pillbtn" style="width:100%;justify-content:center;margin-top:10px" onclick="ir(\'playlists\')">🔔 Ajustar vinhetas</button></div>'+
+      '<div class="card"><h3 style="font-size:19px">Hora certa com minutos</h3>'+
+      '<p class="mut" style="line-height:1.6;margin-top:8px">Falando <b>hora e minutos</b> de verdade, na voz escolhida. O painel conta as músicas e dispara a hora certa no minuto certo.</p>'+
+      ((d.minutos&&d.minutos.playlistExiste)
+        ? '<div class="kv"><span>Playlist Hora Certa Minutos</span><b>pronta no servidor ✓</b></div>'
+        : '<p class="note" style="margin-top:10px">⏳ Ainda falta um passo no servidor: subir a pasta <b>hora-certa-minutos</b> e criar a playlist <b>Hora Certa Minutos</b>. Me chama que eu te guio — sem ela, não ligo pra não fingir.</p>')+
+      '<div class="row" style="margin-top:12px"><span style="font-weight:700">Falar hora e minutos</span>'+
+      '<input type="checkbox" id="hcMinLigado" '+((d.minutos&&d.minutos.ligado)?"checked":"")+' style="width:26px;height:26px"></div>'+
+      '<div class="row" style="margin-top:12px"><label for="hcMinFreq" style="font-weight:700">Fala a cada</label>'+
+      '<span><input type="number" id="hcMinFreq" min="1" max="100" value="'+((d.minutos&&d.minutos.frequencia)||5)+'" style="width:84px;padding:12px;border:1px solid var(--line);border-radius:12px;text-align:center"> músicas</span></div>'+
+      ((d.minutos&&d.minutos.ultimoDisparo)?'<p class="mut" style="margin-top:10px">Última vez que falou: <b>'+esc(d.minutos.ultimoDisparo.horaFalada)+'</b></p>':"")+
+      ((d.minutos&&d.minutos.ultimoErro)?'<p class="note" style="margin-top:10px">⚠️ '+esc(d.minutos.ultimoErro)+'</p>':"")+
+      '<button class="darkbtn" style="width:100%;margin-top:14px" onclick="salvarHoraMinutos()">💾 Salvar hora com minutos</button>'+
+      '<button class="pillbtn" style="width:100%;justify-content:center;margin-top:10px" onclick="testarHoraMinutos()">▶ Testar agora</button></div></div>';
   }catch(e){ $("hcCorpo").innerHTML=cartaoHonesto(esc(e.message)); }
 }
 let AMOSTRA_VOZ=null;
@@ -3586,6 +3973,17 @@ async function salvarVozHoraCerta(){
   if(!sel){ aviso("Escolha uma voz primeiro."); return; }
   try{ const d=await chamar("/painel/api/hora-certa/voz",{method:"POST",body:JSON.stringify({voz:sel.value})});
     sucesso(d.mensagem||"Voz salva."); telaHoraCertaPassos();
+  }catch(e){ aviso(e.message); }
+}
+async function salvarHoraMinutos(){
+  try{ const d=await chamar("/painel/api/hora-certa/minutos",{method:"POST",body:JSON.stringify({
+      frequencia:Number($("hcMinFreq").value),ligado:$("hcMinLigado").checked})});
+    sucesso(d.mensagem||"Tudo certo! Hora com minutos salva."); telaHoraCertaPassos();
+  }catch(e){ aviso(e.message); }
+}
+async function testarHoraMinutos(){
+  try{ const d=await chamar("/painel/api/hora-certa/minutos/testar",{method:"POST",body:"{}"});
+    sucesso(d.mensagem||"Tudo certo! Hora certa na fila.");
   }catch(e){ aviso(e.message); }
 }
 async function ativarHoraCertaPassos(){

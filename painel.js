@@ -563,6 +563,19 @@ async function azura(metodo, rota, corpo) {
   return dados;
 }
 const S = "/api/station/" + STATION_ID;
+/* Colocar um arquivo na fila do AutoDJ: o servidor NÃO aceita POST /queue
+   (só GET/OPTIONS — erro que o Alex viu em 17/12/2026). O caminho certo
+   é o pedido: POST /request/{unique_id do arquivo}. */
+async function enfileirarMedia(media) {
+  let unique = media && (media.uniqueId || media.unique_id);
+  const id = media && (media.id || media.media_id);
+  if (!unique && id) {
+    const atual = await azura("GET", S + "/file/" + id);
+    unique = atual && (atual.unique_id || (atual.media && atual.media.unique_id));
+  }
+  if (!unique) throw new Error("Não achei o código do arquivo no servidor para colocar na fila.");
+  return azura("POST", S + "/request/" + encodeURIComponent(unique), {});
+}
 
 /* ---------- hora certa e vinhetas ----------
    A hora certa são 24 playlists "Hora Certa 00h".."Hora Certa 23h".
@@ -648,7 +661,7 @@ function lerFrequencia(b) {
    Arquivo gravado não sabe o minuto, então quem fala a hora certa com
    minutos é o painel: ele vigia o tocando-agora, conta as músicas
    (ignora vinheta/hora/comercial) e a cada X músicas coloca na fila
-   (POST /queue, mesmo caminho do Disparar Conteúdo) o arquivo
+   (pedido POST /request/{unique_id}) o arquivo
    hora-certa-minutos/hora-HH-MM.mp3 do minuto em que ele vai tocar —
    calculado pelo tempo que falta da música atual. Os arquivos ficam
    na playlist "Hora Certa Minutos" (nunca toca sozinha). Se a playlist
@@ -679,7 +692,7 @@ async function idsHoraMinutos() {
   const mapa = {};
   for (const i of itens) {
     const m = String(i.nome || "").toLowerCase().match(/hora-(\d{2})-(\d{2})\.mp3$/);
-    if (m && i.id) mapa[m[1] + ":" + m[2]] = i.id;
+    if (m && i.id) mapa[m[1] + ":" + m[2]] = { id: i.id, uniqueId: i.uniqueId || null };
   }
   vigia.idsHora = mapa; vigia.idsQuando = Date.now();
   return mapa;
@@ -687,10 +700,10 @@ async function idsHoraMinutos() {
 async function dispararHoraMinutos(np) {
   const alvo = minutoAlvo(np || {});
   const ids = await idsHoraMinutos();
-  const id = ids[alvo.hora + ":" + alvo.minuto];
-  if (!id) throw new Error("Não achei o arquivo hora-" + alvo.hora + "-" + alvo.minuto +
+  const arquivo = ids[alvo.hora + ":" + alvo.minuto];
+  if (!arquivo) throw new Error("Não achei o arquivo hora-" + alvo.hora + "-" + alvo.minuto +
     ".mp3 na pasta " + PASTA_HORA_MINUTOS + " do servidor. Suba a pasta hora-certa-minutos primeiro.");
-  await azura("POST", S + "/queue", { media_id: id });
+  await enfileirarMedia(arquivo);
   return alvo;
 }
 async function playlistHoraMinutos() {
@@ -736,6 +749,7 @@ async function listarArquivosPasta(pasta) {
       if (!id || vistos.has(id)) continue;
       vistos.set(id, {
         id,
+        uniqueId: m.unique_id || i.unique_id || null,
         nome: String(i.name || m.path || i.path || "").split("/").pop(),
         playlists: Array.isArray(m.playlists)
           ? m.playlists.map(x => Number(typeof x === "object" ? x.id : x)).filter(Boolean)
@@ -2847,7 +2861,7 @@ async function api(req, res, url) {
 
     /* Enfileirar uma faixa (disparar conteúdo / spots gravados) */
     async function enfileirar(mediaId) {
-      return azura("POST", S + "/queue", { media_id: mediaId });
+      return enfileirarMedia({ id: mediaId });
     }
     async function arquivoPorNome(pasta, nome) {
       const q = pasta ? "?currentDirectory=" + encodeURIComponent(pasta) : "";
@@ -4691,7 +4705,7 @@ setInterval(async () => {
     for (const item of vencidos) {
       try {
         if ((item.tipo === "musica" || item.tipo === "audio") && item.arquivoId) {
-          await azura("POST", S + "/queue", { media_id: item.arquivoId });
+          await enfileirarMedia({ id: item.arquivoId });
           item.estado = "feito"; item.resultado = "Colocado na fila no horário agendado.";
         } else if (item.tipo === "hora-certa") {
           const hora = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", hour12: false })
@@ -4700,7 +4714,7 @@ setInterval(async () => {
           const itens = Array.isArray(d) ? d : (d.files || d.items || d.rows || []);
           const arq = itens.find(i => String(i.name || i.path || "").toLowerCase().endsWith("hora-" + hora + ".mp3"));
           if (!arq || !arq.id) throw new Error("Arquivo da hora certa não encontrado.");
-          await azura("POST", S + "/queue", { media_id: arq.id });
+          await enfileirarMedia({ id: arq.id, unique_id: arq.unique_id || (arq.media && arq.media.unique_id) });
           item.estado = "feito"; item.resultado = "Hora certa colocada na fila no horário agendado.";
         } else {
           item.estado = "erro";

@@ -16,8 +16,11 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const VISITAS_BASE = 16525980;
-const STREAM_URL = 'https://stm9.xcast.com.br:9880/stream';
-const AGORA_URL = 'https://player.xcast.com.br/agora.php?porta=9880';
+// Servidor próprio do Alex (autorizado por ele em 2026-12-18).
+// O público só vê radiooliveira2015.com.br/radio.mp3 (redirect abaixo);
+// o endereço do servidor fica só aqui no código.
+const STREAM_URL = 'https://perch-26293.masterdaweb.net/listen/radiooliveira2015_/radio.mp3';
+const AGORA_URL = 'https://perch-26293.masterdaweb.net/api/nowplaying/radiooliveira2015_';
 
 const TOP10 = [
   ['Jó Do Pó ao Ouro', 'Trap Gospel', '2_aR3wISlqo'],
@@ -289,17 +292,58 @@ function linkValido(v) {
   return null;
 }
 
-// "tocando agora" da XCast, com cache de 10s
+// "Tocando agora" do servidor próprio, com cache de 10s.
+// Etiqueta corrompida (ÿ/þ), vinheta e hora certa não aparecem como
+// música: mostra a programação, igual ao canal Roku.
+function programacaoAgora(playlist) {
+  const pl = String(playlist || '').toLowerCase();
+  if (/pagode/.test(pl)) return 'Pagode ao vivo';
+  if (/dance/.test(pl)) return 'Dance ao vivo';
+  if (/internacional/.test(pl)) return 'Internacional ao vivo';
+  if (/sertanej/.test(pl)) return 'Sertanejo ao vivo';
+  // Sem playlist conhecida, vale a grade pelo horário de Brasília.
+  try {
+    const partes = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
+    const dias = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+    const min = (+partes.find((x) => x.type === 'hour').value % 24) * 60 + (+partes.find((x) => x.type === 'minute').value);
+    const dia = dias[partes.find((x) => x.type === 'weekday').value];
+    if (min >= 22 * 60 || min < 4 * 60 + 45) return 'Internacional ao vivo';
+    if (min >= 18 * 60) return 'Dance ao vivo';
+    if (min >= 14 * 60 && (dia === 0 || dia === 6)) return 'Pagode ao vivo';
+    return 'Sertanejo ao vivo';
+  } catch { return 'Radiooliveira2015 ao vivo'; }
+}
+function limpaAgora(j) {
+  const padrao = { ok: false, musica: 'Programação ao vivo', artista: '', titulo: 'Programação ao vivo' };
+  if (!j || typeof j !== 'object') return padrao;
+  if (j.live && j.live.is_live) {
+    const quem = String(j.live.streamer_name || '').trim();
+    return { ok: true, musica: 'Ao vivo com ' + (quem || 'Alex Oliveira'), artista: quem || 'Alex Oliveira', titulo: 'Ao vivo na Radiooliveira2015' };
+  }
+  const np = j.now_playing || {};
+  const song = np.song || {};
+  const artista = String(song.artist || '').trim();
+  const titulo = String(song.title || '').trim();
+  const texto = String(song.text || '').trim();
+  const playlist = String(np.playlist || '');
+  const corrompido = /[ÿþ�]/.test(artista + titulo + texto);
+  const vinheta = /vinheta|hora[ -]?certa|disparo|spot|jingle/i.test(playlist)
+    || /^(vinheta|hora)[-_ ]?\d/i.test(titulo)
+    || /^(vinheta|hora)[-_ ]?\d/i.test(texto);
+  if (corrompido || vinheta || (!titulo && !texto)) {
+    const prog = programacaoAgora(playlist);
+    return { ok: true, musica: prog, artista: '', titulo: prog };
+  }
+  const tit = titulo || texto;
+  return { ok: true, musica: artista ? artista + ' - ' + tit : tit, artista, titulo: tit };
+}
 let agoraCache = { quando: 0, dados: null };
 function buscaAgora() {
   if (Date.now() - agoraCache.quando < 10000 && agoraCache.dados) return Promise.resolve(agoraCache.dados);
   return new Promise((resolve) => {
     const req = httpsGet(AGORA_URL, (txt) => {
       let dados = { ok: false, musica: 'Programação ao vivo', artista: '', titulo: 'Programação ao vivo' };
-      try {
-        const j = JSON.parse(txt);
-        if (j && j.ok && j.musica) dados = { ok: true, musica: j.musica, artista: j.artista || '', titulo: j.titulo || j.musica };
-      } catch {}
+      try { dados = limpaAgora(JSON.parse(txt)); } catch {}
       agoraCache = { quando: Date.now(), dados };
       resolve(dados);
     });
@@ -481,7 +525,7 @@ function estadoPublico() {
   return {
     config: db.config,
     siteHome: db.siteHome || null,
-    stream: STREAM_URL,
+    stream: '/radio.mp3',
     top10: db.top10,
     grade: db.grade || [],
     videos: db.videos,
@@ -533,24 +577,12 @@ const servidor = http.createServer(async (req, res) => {
     if (p === '/painel' || p.startsWith('/painel/')) return await painel.tratar(req, res, url);
     // Página pública do app (link de instalação + QR), editada no painel
     if (p === '/app' || p.startsWith('/app/')) return await painel.tratarApp(req, res, url);
-    if (req.method === 'GET' && p === '/radio.mp3') {
-      // O stream da XCast é AAC, que alguns celulares não tocam direto.
-      // Aqui ele é convertido para MP3 na hora, que toca em qualquer lugar.
-      const ff = spawn(FFMPEG, ['-nostdin', '-loglevel', 'error',
-        '-user_agent', 'Radiooliveira2015', '-rw_timeout', '15000000', '-i', STREAM_URL.replace('https://', 'http://'), '-vn', '-c:a', 'libmp3lame', '-b:a', '96k',
-        '-flush_packets', '1', '-f', 'mp3', 'pipe:1']);
-      let cabecalho = false;
-      ff.stdout.on('data', (d) => {
-        if (!cabecalho) {
-          cabecalho = true;
-          res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' });
-        }
-        res.write(d);
-      });
-      ff.on('error', () => { if (!cabecalho) { res.writeHead(502); res.end(); } });
-      ff.on('close', () => { try { res.end(); } catch {} });
-      req.on('close', () => { try { ff.kill('SIGKILL'); } catch {} });
-      return;
+    if ((req.method === 'GET' || req.method === 'HEAD') && p === '/radio.mp3') {
+      // Endereço bonito no domínio do Alex: só redireciona para o
+      // stream MP3 do servidor dele, sem transcodificar nem gastar
+      // banda do site. O player do navegador segue o redirect.
+      res.writeHead(302, { Location: STREAM_URL, 'Cache-Control': 'no-store' });
+      return res.end();
     }
     if (!p.startsWith('/api/') && !p.startsWith('/videos-celular/') && !p.startsWith('/apps-ingles/')) return serveEstatico(req, res, p);
 

@@ -4976,12 +4976,11 @@ function paginaSiteHome(req, previa) {
       '<p id="agoraTxt">Toque no play para ouvir</p></div>' +
       '<audio id="audio" preload="none"></audio><script>' +
       'var a=document.getElementById("audio"),b=document.getElementById("btnPlay");' +
-      'b.onclick=function(){if(a.paused){if(!a.src)a.src=' + JSON.stringify(STREAM_URL) +
+      'b.onclick=function(){if(a.paused){if(!a.src)a.src=' + JSON.stringify("/radio.mp3") +
       ';a.play().then(function(){b.textContent="⏸";}).catch(function(){alert("Não consegui tocar agora.");});}' +
       'else{a.pause();a.removeAttribute("src");a.load();b.textContent="▶";}};' +
-      'function ag(){fetch("/painel/api/agora").then(function(r){return r.json();}).then(function(d){' +
-      'var np=d&&d.now_playing&&d.now_playing.song;if(np&&np.title)' +
-      'document.getElementById("agoraTxt").textContent=(np.artist?np.artist+" – ":"")+np.title;' +
+      'function ag(){fetch("/api/agora").then(function(r){return r.json();}).then(function(d){' +
+      'if(d&&d.musica)document.getElementById("agoraTxt").textContent=d.musica;' +
       '}).catch(function(){});}ag();setInterval(ag,30000);</' + 'script>';
   }
   if (home.blocos.grade && grade.length) {
@@ -5103,16 +5102,15 @@ ${menusApp ? '<nav class="menus">' + menusApp + '</nav>' : ""}
 var audio=document.getElementById("audio"),btn=document.getElementById("btnPlay");
 btn.onclick=function(){
   if(audio.paused){
-    if(!audio.src)audio.src=${JSON.stringify(STREAM_URL)};
+    if(!audio.src)audio.src=${JSON.stringify("/radio.mp3")};
     audio.play().then(function(){btn.textContent="⏸";}).catch(function(){alert("Não consegui tocar agora. Confira a internet e tente de novo.");});
   }else{audio.pause();audio.removeAttribute("src");audio.load();btn.textContent="▶";}
 };
 function agora(){
-  fetch("/painel/api/agora",{cache:"no-store"}).then(function(r){return r.json();}).then(function(d){
-    var np=d&&d.now_playing&&d.now_playing.song;
-    if(np&&np.title){
-      document.getElementById("agoraTitulo").textContent=np.title;
-      document.getElementById("agoraArtista").textContent=np.artist||"";
+  fetch("/api/agora",{cache:"no-store"}).then(function(r){return r.json();}).then(function(d){
+    if(d&&d.titulo){
+      document.getElementById("agoraTitulo").textContent=d.titulo;
+      document.getElementById("agoraArtista").textContent=d.artista||"";
     }
   }).catch(function(){});
 }
@@ -5233,7 +5231,7 @@ async function tratarApp(req, res, url) {
         corpo = '<div id="lista"><p class="mut">Carregando…</p></div>' +
           '<script>function esc(t){return String(t||"").replace(/&/g,"&amp;").replace(/</g,"&lt;");}' +
           'fetch("/painel/api/agora").then(function(r){return r.json();}).then(function(d){' +
-          'var h=(d.song_history||[]).slice(0,8);' +
+          'var h=(d.song_history||[]).filter(function(x){var t=((x.song&&x.song.artist)||"")+((x.song&&x.song.title)||"");return !/[ÿþ]/.test(t)&&!/vinheta|hora[-_ ]?\d/i.test(t)&&!/vinheta|hora/i.test(x.playlist||"");}).slice(0,8);' +
           'document.getElementById("lista").innerHTML=h.map(function(x){' +
           'return "<div class=item>"+esc((x.song.artist?x.song.artist+" – ":"")+x.song.title)+"</div>";}).join("")||"<p class=mut>Sem histórico ainda.</p>";' +
           '}).catch(function(){});</' + 'script>';
@@ -5286,14 +5284,14 @@ async function tratarApp(req, res, url) {
             : "") +
           '<audio id="a" preload="none"></audio><script>' +
           'var a=document.getElementById("a"),b=document.getElementById("b");' +
-          'b.onclick=function(){if(a.paused){if(!a.src)a.src=' + JSON.stringify(STREAM_URL) + ';a.play().then(function(){b.textContent="⏸";});}else{a.pause();a.removeAttribute("src");a.load();b.textContent="▶";}};' +
-          'function ag(){fetch("/painel/api/agora").then(function(r){return r.json();}).then(function(d){var np=d.now_playing&&d.now_playing.song;if(np&&np.title)document.getElementById("t").textContent=(np.artist?np.artist+" – ":"")+np.title;}).catch(function(){});}ag();setInterval(ag,30000);' +
+          'b.onclick=function(){if(a.paused){if(!a.src)a.src=' + JSON.stringify("/radio.mp3") + ';a.play().then(function(){b.textContent="⏸";});}else{a.pause();a.removeAttribute("src");a.load();b.textContent="▶";}};' +
+          'function ag(){fetch("/api/agora").then(function(r){return r.json();}).then(function(d){if(d&&d.musica)document.getElementById("t").textContent=d.musica;}).catch(function(){});}ag();setInterval(ag,30000);' +
           '</' + 'script>';
       } else if (p === "/app/widget/tocando") {
         corpo = '<span style="font-size:22px">🎵</span><div style="flex:1;min-width:0">' +
           '<b style="display:block;font-size:13px;letter-spacing:.5px;opacity:.8">TOCANDO AGORA</b>' +
           '<span id="t" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Carregando…</span></div>' +
-          '<script>function ag(){fetch("/painel/api/agora").then(function(r){return r.json();}).then(function(d){var np=d.now_playing&&d.now_playing.song;document.getElementById("t").textContent=np&&np.title?((np.artist?np.artist+" – ":"")+np.title):"Radiooliveira2015 ao vivo";}).catch(function(){});}ag();setInterval(ag,30000);</' + 'script>';
+          '<script>function ag(){fetch("/api/agora").then(function(r){return r.json();}).then(function(d){document.getElementById("t").textContent=(d&&d.musica)||"Radiooliveira2015 ao vivo";}).catch(function(){});}ag();setInterval(ag,30000);</' + 'script>';
       } else {
         corpo = '<span style="font-size:22px">👥</span><div style="flex:1;min-width:0">' +
           '<b id="n" style="font-size:26px">—</b> <span style="opacity:.85">ouvintes agora</span></div>' +
@@ -5467,7 +5465,7 @@ function testarMic(){
 }
 function ouvir(){
   var a=document.getElementById("audio"),b=document.getElementById("btnOuvir");
-  if(a.paused){if(!a.src)a.src=${JSON.stringify(STREAM_URL)};
+  if(a.paused){if(!a.src)a.src=${JSON.stringify("/radio.mp3")};
     a.play().then(function(){b.textContent="⏸ Pausar a rádio";});}
   else{a.pause();a.removeAttribute("src");a.load();b.textContent="▶ Ouvir a rádio";}
 }

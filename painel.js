@@ -844,7 +844,7 @@ setInterval(() => { embaralharSePreciso().catch(() => {}); }, 10 * 60 * 1000).un
    AutoCue estiver ligado) e o campo certo é enable_auto_cue — a
    versão 2 conferia enable_autocue, nome que o servidor atual não
    usa, então o AutoCue podia continuar ligado sem a gente ver. */
-const TRANSICAO_VERSAO = 3;
+const TRANSICAO_VERSAO = 4;
 let ajustandoTransicao = false;
 function lerTransicaoServidor(estacao) {
   const bc = estacao && estacao.backend_config && typeof estacao.backend_config === "object"
@@ -858,8 +858,21 @@ function lerTransicaoServidor(estacao) {
     precisaReiniciar: !!estacao.needs_restart };
 }
 function volumeEstavelOk(t) {
+  /* Versão 4 (18/12/2026 20:05, Alex: "ainda está mexendo sozinho"):
+     medido no stream 20:05-20:10, sem processador o loudness curto
+     oscilava de -24 a -15 LUFS DENTRO das músicas (verso baixo,
+     refrão alto) e a vinheta (-12 LUFS) entrava ~5 dB acima da
+     música (-17 LUFS) — ReplayGain sozinho só nivela faixa a faixa
+     (e só nas que têm etiqueta), não segura a dinâmica interna.
+     Rádio profissional usa processador de broadcast: o master_me do
+     próprio servidor (AGC lento + compressor + limiter, alvo
+     -14 LUFS) segura o volume firme sem pumping audível e sem
+     estourar. Simulação na captura real: faixa de loudness caiu
+     de 5,2 para 1,7 LU. Nas versões antigas sem master_me, o
+     normalize do Liquidsoap (nrj) é o equivalente disponível. */
   return t.replaygain !== false && t.autocue !== true &&
-    (t.processamento === null || t.processamento === "" || t.processamento === "none");
+    (t.processamento === null || t.processamento === "master_me" ||
+     t.processamento === "nrj");
 }
 /* Vinheta só entre músicas completas: sem "interrupt" na playlist
    (essa opção corta a música que está tocando) e sem cue/fade
@@ -927,13 +940,19 @@ async function garantirTransicaoSemMontar(origem) {
            ele recalcula cue/overlay E o servidor desliga o ReplayGain. */
         if ("enable_auto_cue" in e.backend_config) e.backend_config.enable_auto_cue = false;
         if ("enable_autocue" in e.backend_config) e.backend_config.enable_autocue = false;
-        /* Volume estável sem pumping: ganho fixo por faixa
-           (ReplayGain) e nada de normalize/compressor em tempo real. */
+        /* Volume firme de rádio profissional: ReplayGain nivela
+           faixa a faixa e o master_me (AGC lento + compressor +
+           limiter, alvo -14 LUFS, também no ao vivo) segura a
+           dinâmica dentro da música e iguala música/vinheta/hora
+           certa, sem estourar. Sem o campo novo (servidor antigo),
+           liga o normalize do Liquidsoap. */
         if ("enable_replaygain_metadata" in e.backend_config)
           e.backend_config.enable_replaygain_metadata = true;
-        if ("audio_processing_method" in e.backend_config)
-          e.backend_config.audio_processing_method = "none";
-        if ("nrj" in e.backend_config) e.backend_config.nrj = false;
+        if ("audio_processing_method" in e.backend_config) {
+          e.backend_config.audio_processing_method = "master_me";
+          e.backend_config.master_me_loudness_target = -14;
+          e.backend_config.post_processing_include_live = true;
+        } else if ("nrj" in e.backend_config) e.backend_config.nrj = true;
       });
       depois = lerTransicaoServidor(conferido.estacao);
       if (depois.tipo !== "none" || depois.segundos !== 0 || depois.autocue === true ||
@@ -942,7 +961,8 @@ async function garantirTransicaoSemMontar(origem) {
           (depois.tipo || "?") + "/" + depois.segundos + "s" +
           (depois.autocue === true ? ", AutoCue ligado" : "") +
           (depois.replaygain === false ? ", ReplayGain desligado" : "") +
-          (depois.processamento && depois.processamento !== "none"
+          (depois.processamento && depois.processamento !== "master_me" &&
+           depois.processamento !== "nrj"
             ? ", processamento " + depois.processamento : "") + ").");
       /* Reinicia sempre que aplicamos: é o reinício que faz o
          Liquidsoap reler a configuração. Corte breve, uma vez. */
@@ -952,7 +972,7 @@ async function garantirTransicaoSemMontar(origem) {
       logPainel("Transição sem montar música aplicada (" + (origem || "automatico") +
         "): crossfade " + (antes.tipo || "?") + "/" + antes.segundos +
         "s -> desligado/0s" + (antes.autocue === true ? ", AutoCue desligado" : "") +
-        ", volume estável (ReplayGain por faixa, sem processamento dinâmico)" +
+        ", volume firme (ReplayGain + processador master_me -14 LUFS)" +
         ", AutoDJ reiniciado uma vez pra valer.");
     }
     const vinheta = await garantirVinhetaSemCortar();

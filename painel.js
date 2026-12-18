@@ -741,9 +741,15 @@ function minutoDoInstante(quandoMs, faltaSeg) {
 async function fimDaFila(np, d) {
   const agora = Date.now();
   const faltaAtual = Math.max(0, (Number(np && np.duration) || 0) - (Number(np && np.elapsed) || 0));
-  let fimMs = agora + faltaAtual * 1000;
+  /* Transições do AutoDJ começam ~3s antes do fim nominal (crossfade/
+     cue): conferido no histórico 18/12/2026 15:45-15:53, cada música
+     seguinte entrou 2-3s antes de inicio+duracao. Sem descontar, o
+     minuto alvo passa do minuto real perto da virada. */
+  const SOBREPOSICAO_SEG = 3;
+  let fimMs = agora + Math.max(0, faltaAtual - SOBREPOSICAO_SEG) * 1000;
   const proxima = d && d.playing_next;
-  if (proxima && Number(proxima.duration) > 0) fimMs += Number(proxima.duration) * 1000;
+  if (proxima && Number(proxima.duration) > 0)
+    fimMs += Math.max(0, Number(proxima.duration) - SOBREPOSICAO_SEG) * 1000;
   let ultimoEhVinheta = !!(proxima && ehJingle(proxima));
   let musicasNaFila = proxima ? 1 : 0;
   let vinhetaNaFila = ultimoEhVinheta;
@@ -764,7 +770,11 @@ async function fimDaFila(np, d) {
       /* carimbos do servidor vêm em segundos; aceita ms também */
       const inicioMs = inicioBruto > 1e12 ? inicioBruto : inicioBruto * 1000;
       if (inicioMs > agora - 10 * 60 * 1000 && dur > 0) {
-        const fim = inicioMs + dur * 1000;
+        /* cue_out do arquivo, se vier, manda no fim real; senão
+           desconta a sobreposição da transição (~3s) */
+        const cueOut = Number(item.cue_out || (item.media && item.media.cue_out)) || 0;
+        const fim = inicioMs + (cueOut > 0 && cueOut <= dur ? cueOut
+          : Math.max(0, dur - SOBREPOSICAO_SEG)) * 1000;
         if (fim > maiorFim) { maiorFim = fim; ultimo = item; }
       }
     }
@@ -822,7 +832,13 @@ async function idsHoraMinutos() {
 }
 async function dispararHoraMinutos(np, d, fila) {
   const f = fila || await fimDaFila(np || {}, d);
-  const alvo = minutoDoInstante(f.fimMs, (f.fimMs - Date.now()) / 1000);
+  /* O minuto falado sai ~4s depois do início do arquivo (vinheta da
+     rádio + hora): mira o minuto desse instante, não o do início —
+     senão começando 15:53:58 ele falaria "cinquenta e três" já
+     dentro dos 54. Conferido 18/12/2026: hora-15-53 entrou 15:53:28
+     e o Alex ouviu os minutos cortados/errados com a música seguinte
+     entrando 4s depois (15:53:32) por cima do fim da fala. */
+  const alvo = minutoDoInstante(f.fimMs + 4000, (f.fimMs - Date.now()) / 1000);
   const ids = await idsHoraMinutos();
   const arquivo = ids[alvo.hora + ":" + alvo.minuto];
   if (!arquivo) throw new Error("Não achei o arquivo hora-" + alvo.hora + "-" + alvo.minuto +

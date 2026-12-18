@@ -945,6 +945,8 @@ body.escuro .chave-nova{background:#1d2752}
     <button class="darkbtn" style="width:100%" id="btnSalvarVin" onclick="salvarVinhetas()">Salvar vinhetas</button>
     <button class="pillbtn" style="width:100%;justify-content:center;margin-top:10px" id="btnVinHomem1" onclick="trocarVinhetasHomem1()">🎙️ Trocar vinhetas para a voz Homem 1</button>
     <p class="mut" id="vinHomem1Status" style="margin-top:8px;font-weight:700"></p>
+    <button class="pillbtn" style="width:100%;justify-content:center;margin-top:10px" id="btnVinLongas" onclick="instalarVinhetasLongas()">🎙️ Instalar vinhetas longas profissionais</button>
+    <p class="mut" id="vinLongasStatus" style="margin-top:8px;font-weight:700"></p>
   </div>
   <div class="card plist">
     <h3 style="font-size:20px">Suas playlists</h3>
@@ -2055,6 +2057,20 @@ async function trocarVinhetasHomem1(){
     sucesso(d.mensagem||"Vinhetas trocadas para a voz Homem 1.");
   }catch(e){ if(status) status.textContent="⚠️ "+e.message; aviso(e.message); }
   if(btn){ btn.disabled=false; btn.textContent="🎙️ Trocar vinhetas para a voz Homem 1"; }
+}
+
+async function instalarVinhetasLongas(){
+  if(!confirm("Instalar as 6 vinhetas longas profissionais?\n\nElas entram na playlist Vinhetas e as curtinhas saem dela (ficam guardadas no servidor).")) return;
+  const btn=$("btnVinLongas"), status=$("vinLongasStatus");
+  if(btn){ btn.disabled=true; btn.textContent="⏳ Instalando as vinhetas longas…"; }
+  if(status) status.textContent="⏳ Clicou! Subindo as 6 vinhetas longas pro servidor…";
+  try{
+    const d=await chamar("/painel/api/vinhetas/instalar-longas",{method:"POST",body:JSON.stringify({confirmar:true})});
+    if(status) status.textContent="✅ "+(d.mensagem||"Vinhetas longas instaladas.");
+    sucesso(d.mensagem||"Vinhetas longas profissionais instaladas.");
+    carregarHoraVinhetas(); carregarPlaylists();
+  }catch(e){ if(status) status.textContent="⚠️ "+e.message; aviso(e.message); }
+  if(btn){ btn.disabled=false; btn.textContent="🎙️ Instalar vinhetas longas profissionais"; }
 }
 function montarPlaylists(filtro){
   const q=(filtro||"").toLowerCase();

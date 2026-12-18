@@ -619,9 +619,11 @@ body.escuro .chave-nova{background:#1d2752}
    a altura da linha: nada de vazio, nada cortado. Só computador;
    celular e as outras páginas ficam como estavam. */
 @media(min-width:1024px){
- #scr-inicio.on{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr);gap:14px;align-items:stretch;grid-auto-flow:row dense}
+ #scr-inicio.on{display:block}
  #scr-inicio .topo-linha,#scr-inicio #connNote{grid-column:1/-1;margin-bottom:0}
- #scr-inicio .dash-grid,#scr-inicio .baixo-grid,#scr-inicio .dash-col{display:contents}
+ #scr-inicio .dash-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr);gap:12px;align-items:start}
+ #scr-inicio .baixo-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr);gap:12px;align-items:start;margin-top:12px}
+ #scr-inicio .dash-col{display:flex;flex-direction:column;gap:12px;min-width:0}
  #scr-inicio .dash-col>[data-tour],#scr-inicio .dash-bloco{display:flex;flex-direction:column;min-width:0}
  #scr-inicio [data-tour="status"],#scr-inicio [data-tour="acoesStreaming"],
  #scr-inicio .b-conexao,#scr-inicio .b-informacoes{grid-column:1}
@@ -632,13 +634,13 @@ body.escuro .chave-nova{background:#1d2752}
  /* título colado no topo do bloco; cartão ocupa o resto da linha */
  #scr-inicio .sect{margin:0 2px 7px}
  #scr-inicio .b-informacoes .sect:not(:first-child){margin-top:14px}
- #scr-inicio .card{margin-bottom:0;flex:1 1 auto}
- #scr-inicio .status{margin-bottom:0;flex:1 1 auto}
+ #scr-inicio .card{margin-bottom:0}
+ #scr-inicio .status{margin-bottom:0}
  /* gráfico inteiro, sem corte nem espremido */
  #scr-inicio canvas.chart{height:160px;flex:none}
  /* ações: programa atual encosta no fim do bloco */
  #scr-inicio [data-tour="acoesAutodj"]{padding-bottom:14px}
- #scr-inicio [data-tour="acoesStreaming"]>div:last-child{margin-top:auto!important}
+ #scr-inicio [data-tour="acoesStreaming"]>div:last-child{margin-top:8px!important}
 }
 /* Menu expandido em tela estreita: 2 colunas empacotadas, sem buraco */
 @media(min-width:1024px) and (max-width:1250px){
@@ -662,27 +664,27 @@ body.escuro .chave-nova{background:#1d2752}
  /* campos/busca ocupam o cartão inteiro, sem branco à direita */
  .screen .campo,.screen .field,.screen .search{max-width:none}
  /* duas colunas (genéricas): cartões esticam até a mesma altura */
- .duas-colunas{align-items:stretch}
+ .duas-colunas{align-items:start}
  .duas-colunas>*{display:flex;flex-direction:column;gap:16px;min-width:0}
- .duas-colunas>.card,.duas-colunas>div>.card{flex:1 1 auto;margin-bottom:0}
+ .duas-colunas>.card,.duas-colunas>div>.card{margin-bottom:0}
  /* Geo-Blocking / Proteção / duas-col: lado curto acompanha o alto */
- .geo-grid,.duas-col{align-items:stretch}
+ .geo-grid,.duas-col{align-items:start}
  .geo-grid>*,.duas-col>*{display:flex;flex-direction:column;gap:16px;min-width:0}
- .geo-grid>.card,.duas-col>.card,.geo-grid>div>.card,.duas-col>div>.card{flex:1 1 auto;margin-bottom:0}
- .geo-modos{flex:1 1 auto}
+ .geo-grid>.card,.duas-col>.card,.geo-grid>div>.card,.duas-col>div>.card{margin-bottom:0}
+ .geo-modos{}
  /* Central de Apps: texto acompanha a altura do celular/QR */
- .app-hero{align-items:stretch}
+ .app-hero{align-items:start}
  .app-hero>*{min-width:0}
  .app-hero .qrbox{display:flex;flex-direction:column;align-items:center;justify-content:center}
  /* grades de cartões: sem trilha vazia, alturas iguais por linha */
  .grade-cards,.layouts-grid{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
  .layouts-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
- .tres-cards,.quatro-cards,.prot-grid,.stats-grid,.ajuda-destaques,.grade-modelos,.calendario{align-items:stretch}
- .tres-cards>*,.quatro-cards>*,.prot-grid>*,.stats-grid>*,.ajuda-destaques>*,.grade-modelos>*,.calendario>*,.grade-cards>*,.layouts-grid>*{height:100%;min-width:0}
+ .tres-cards,.quatro-cards,.prot-grid,.stats-grid,.ajuda-destaques,.grade-modelos,.calendario{align-items:start}
+ .tres-cards>*,.quatro-cards>*,.prot-grid>*,.stats-grid>*,.ajuda-destaques>*,.grade-modelos>*,.calendario>*,.grade-cards>*,.layouts-grid>*{min-width:0}
  /* formulário em 2 colunas: campo curto estica com o vizinho */
- .form-grid{align-items:stretch}
+ .form-grid{align-items:start}
  .form-grid>.campo{display:flex;flex-direction:column;margin-bottom:0}
- .form-grid>.campo textarea{flex:1 1 auto}
+ .form-grid>.campo textarea{}
  /* semana do calendário cabe inteira, sem corte nem rolagem */
  .cal-semana{grid-template-columns:repeat(7,minmax(0,1fr));overflow-x:visible}
  .cal-semana .cal-dia{min-width:0}
@@ -983,6 +985,31 @@ body.escuro .chave-nova{background:#1d2752}
  #scr-inicio .field .val{padding:7px 9px;font-size:12.5px;border-radius:9px}
  #scr-inicio .copy{width:36px;font-size:15px;border-radius:9px}
  #scr-inicio [data-tour="acoesAutodj"]{padding-bottom:10px}
+}
+
+/* ===== Correção foto 18/12 14:32: compacto de verdade, sem esticar =====
+   Cartão tem a altura do conteúdo (status verde = faixa baixa ~72px),
+   colunas independentes empacotam os blocos um embaixo do outro. */
+@media(min-width:1024px){
+ #scr-inicio .status{height:72px;min-height:72px;max-height:72px;align-items:center;box-sizing:border-box;padding:10px 14px}
+ #scr-inicio .status .disc{width:40px;height:40px}
+ /* ações do streaming empilhadas, uma por linha, como a referência */
+ #scr-inicio .dash-col1 .card{display:block;padding:10px 12px}
+ #scr-inicio .dash-col1 .card>.act{display:flex;width:100%;margin:0 0 6px;padding:8px 10px;min-height:36px;font-size:13px;box-sizing:border-box}
+ #scr-inicio .dash-col1 .card>.act:nth-child(3){margin-bottom:0}
+ #scr-inicio .autodj-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ #scr-inicio .autodj-grid .act{min-height:36px;padding:8px;font-size:12.5px}
+ #scr-inicio .card,#scr-inicio .status{flex:none;height:auto}
+ #scr-inicio .status{height:72px}
+ /* nenhuma página estica cartão até a altura da linha */
+ .duas-colunas,.geo-grid,.duas-col,.app-hero,.form-grid,
+ .tres-cards,.quatro-cards,.prot-grid,.stats-grid,.ajuda-destaques,
+ .grade-modelos,.calendario,.grade-cards,.layouts-grid{align-items:start}
+ .duas-colunas .card,.geo-grid .card,.duas-col .card{flex:none;height:auto}
+ .geo-modos .opt{height:auto}
+ .topo-linha{align-items:flex-start}
+ body.menu-aberto #scr-inicio .dash-grid,body.menu-aberto #scr-inicio .baixo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ body.menu-aberto #scr-inicio .dash-col3{grid-column:1/-1}
 }
 </style>
 </head>

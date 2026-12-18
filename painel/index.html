@@ -651,6 +651,52 @@ body.escuro .chave-nova{background:#1d2752}
  body.menu-aberto #scr-inicio .b-informacoes,
  body.menu-aberto #scr-inicio .b-ultimas-baixo{grid-column:2}
 }
+
+/* ===== Sem buraco branco em NENHUMA página (pedido do Alex 18/12/2026) =====
+   Auditoria de todas as telas no computador (menu recolhido e expandido):
+   colunas de alturas desiguais deixavam o fundo aparecer embaixo do cartão
+   mais curto; grades auto-fill guardavam trilhas vazias à direita; campos
+   limitados a 760px deixavam branco dentro do cartão. Agora tudo estica,
+   empacota e ocupa a largura útil. Só computador; celular intacto. */
+@media(min-width:1024px){
+ /* campos/busca ocupam o cartão inteiro, sem branco à direita */
+ .screen .campo,.screen .field,.screen .search{max-width:none}
+ /* duas colunas (genéricas): cartões esticam até a mesma altura */
+ .duas-colunas{align-items:stretch}
+ .duas-colunas>*{display:flex;flex-direction:column;gap:16px;min-width:0}
+ .duas-colunas>.card,.duas-colunas>div>.card{flex:1 1 auto;margin-bottom:0}
+ /* Geo-Blocking / Proteção / duas-col: lado curto acompanha o alto */
+ .geo-grid,.duas-col{align-items:stretch}
+ .geo-grid>*,.duas-col>*{display:flex;flex-direction:column;gap:16px;min-width:0}
+ .geo-grid>.card,.duas-col>.card,.geo-grid>div>.card,.duas-col>div>.card{flex:1 1 auto;margin-bottom:0}
+ .geo-modos{flex:1 1 auto}
+ /* Central de Apps: texto acompanha a altura do celular/QR */
+ .app-hero{align-items:stretch}
+ .app-hero>*{min-width:0}
+ .app-hero .qrbox{display:flex;flex-direction:column;align-items:center;justify-content:center}
+ /* grades de cartões: sem trilha vazia, alturas iguais por linha */
+ .grade-cards,.layouts-grid{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+ .layouts-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+ .tres-cards,.quatro-cards,.prot-grid,.stats-grid,.ajuda-destaques,.grade-modelos,.calendario{align-items:stretch}
+ .tres-cards>*,.quatro-cards>*,.prot-grid>*,.stats-grid>*,.ajuda-destaques>*,.grade-modelos>*,.calendario>*,.grade-cards>*,.layouts-grid>*{height:100%;min-width:0}
+ /* formulário em 2 colunas: campo curto estica com o vizinho */
+ .form-grid{align-items:stretch}
+ .form-grid>.campo{display:flex;flex-direction:column;margin-bottom:0}
+ .form-grid>.campo textarea{flex:1 1 auto}
+ /* semana do calendário cabe inteira, sem corte nem rolagem */
+ .cal-semana{grid-template-columns:repeat(7,minmax(0,1fr));overflow-x:visible}
+ .cal-semana .cal-dia{min-width:0}
+ /* tabelas e listas longas nunca cortam à direita */
+ .screen table{table-layout:auto;word-break:break-word}
+ .lista-linha h4,.song h4,.pl h4{min-width:0}
+}
+/* Menu expandido em tela estreita: grades encolhem sem espremer nem sobrar */
+@media(min-width:1024px) and (max-width:1250px){
+ body.menu-aberto .ajuda-destaques{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.menu-aberto .quatro-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.menu-aberto .paises-lista{grid-template-columns:repeat(3,minmax(0,1fr))}
+ body.menu-aberto .geo-grid,body.menu-aberto .duas-col{grid-template-columns:minmax(0,1fr) minmax(240px,.8fr)}
+}
 </style>
 </head>
 <body>

@@ -806,13 +806,78 @@ setInterval(() => { embaralharSePreciso().catch(() => {}); }, 10 * 60 * 1000).un
    pedir reinício, reinicia SÓ o AutoDJ uma vez (corte breve) pra
    valer na hora; se já estiver desligado, não mexe em nada.
    Roda na subida do painel, de 6 em 6h (garantia) e pelo botão
-   "Não montar música" na tela Playlists. */
+   "Não montar música" na tela Playlists.
+   REFORÇO 18/12/2026 17:41 (Alex: "entrou a vinheta, cortou a
+   música, falou a vinheta, depois começou outra"): mesmo depois da
+   correção acima publicada, o histórico público continuou mostrando
+   a seguinte entrando 2-3s antes do fim em TODA troca (17:37:56
+   +181s -> vinheta-longa-6 às 17:40:55; vinheta de 11,26s sem
+   silêncio no fim -> música seguinte só 8s depois, montada nos
+   últimos ~3s da fala; 17:41:03 +114s -> seguinte 112s depois).
+   Ou seja: a mistura continuava ativa no Liquidsoap — ou a
+   configuração não entrou no ar (perfil salvo sem reinício do
+   AutoDJ), ou o AutoCue estava recalculando cue/overlay por cima.
+   Por isso a versão 2 desta garantia: desliga também o AutoCue
+   (enable_autocue, se o servidor tiver o campo), tira a opção
+   "interrupt" da playlist Vinhetas se ela estiver lá (frequência
+   de 5 músicas intocada), zera cue/fade gravados nos arquivos
+   vinheta-longa-* e FORÇA um único reinício do AutoDJ na primeira
+   vez que esta versão roda (marcador transicao.versao), mesmo que
+   o perfil já diga "none/0" — é o reinício que faz o Liquidsoap
+   reler a configuração sem mistura. Nas garantias seguintes, já
+   desligado e com o marcador, não reinicia nem mexe em nada. */
+const TRANSICAO_VERSAO = 2;
 let ajustandoTransicao = false;
 function lerTransicaoServidor(estacao) {
   const bc = estacao && estacao.backend_config && typeof estacao.backend_config === "object"
     ? estacao.backend_config : {};
   return { tipo: String(bc.crossfade_type || ""), segundos: Number(bc.crossfade) || 0,
+    autocue: "enable_autocue" in bc ? !!bc.enable_autocue : null,
     precisaReiniciar: !!estacao.needs_restart };
+}
+/* Vinheta só entre músicas completas: sem "interrupt" na playlist
+   (essa opção corta a música que está tocando) e sem cue/fade
+   gravados nos arquivos vinheta-longa-* que façam a fala terminar
+   antes ou a próxima música montar no fim dela. Só mexe em campo
+   que já existe no arquivo; frequência, ordem e arquivos intactos,
+   nada é apagado. Falha aqui não desfaz o crossfade desligado. */
+async function garantirVinhetaSemCortar() {
+  const resumo = { interruptRemovido: false, arquivosAjustados: 0, falhas: [] };
+  try {
+    const { vinhetas } = classificarPlaylists(await listarPlaylists());
+    const opcoes = vinhetas && Array.isArray(vinhetas.backend_options)
+      ? vinhetas.backend_options : [];
+    if (vinhetas && opcoes.includes("interrupt")) {
+      await atualizarPlaylist(vinhetas.id,
+        { backend_options: opcoes.filter(o => o !== "interrupt") });
+      resumo.interruptRemovido = true;
+    }
+  } catch (e) { resumo.falhas.push("playlist Vinhetas: " + e.message); }
+  try {
+    const arquivos = (await listarArquivosPasta("vinhetas-longas"))
+      .filter(a => /^vinheta-longa-\d+\.mp3$/i.test(a.nome));
+    for (const arq of arquivos) {
+      try {
+        const atual = await azura("GET", S + "/file/" + arq.id);
+        const extra = atual && atual.extra_metadata &&
+          typeof atual.extra_metadata === "object" ? atual.extra_metadata : null;
+        if (!extra) continue;
+        const novo = Object.assign({}, extra);
+        let mudou = false;
+        for (const campo of ["cue_in", "fade_in", "fade_out", "fade_overlap"])
+          if (campo in novo && Number(novo[campo])) { novo[campo] = 0; mudou = true; }
+        for (const campo of ["cue_out", "cross_start_next"])
+          if (campo in novo && novo[campo] !== null && novo[campo] !== undefined) {
+            novo[campo] = null; mudou = true;
+          }
+        if (mudou) {
+          await azura("PUT", S + "/file/" + arq.id, { extra_metadata: novo });
+          resumo.arquivosAjustados++;
+        }
+      } catch (e) { resumo.falhas.push(arq.nome + ": " + e.message); }
+    }
+  } catch (e) { resumo.falhas.push("arquivos da vinheta: " + e.message); }
+  return resumo;
 }
 async function garantirTransicaoSemMontar(origem) {
   if (!AZURA_KEY || ajustandoTransicao) return null;
@@ -821,27 +886,41 @@ async function garantirTransicaoSemMontar(origem) {
   try {
     const { estacao } = await lerPerfilEstacao();
     const antes = lerTransicaoServidor(estacao);
+    /* Primeira vez desta versão: aplica e reinicia mesmo se o perfil
+       já disser desligado — em 18/12 17:41 o perfil podia dizer
+       "none" e a mistura seguir no ar por falta de reinício. */
+    const forcar = !dados.transicao || dados.transicao.versao !== TRANSICAO_VERSAO;
     let depois = antes, reiniciado = false;
-    if (antes.tipo !== "none" || antes.segundos !== 0) {
+    if (forcar || antes.tipo !== "none" || antes.segundos !== 0 || antes.autocue === true) {
       const conferido = await atualizarPerfilEstacao(e => {
         if (!e.backend_config || typeof e.backend_config !== "object") e.backend_config = {};
         e.backend_config.crossfade_type = "none";
         e.backend_config.crossfade = 0;
+        if ("enable_autocue" in e.backend_config) e.backend_config.enable_autocue = false;
       });
       depois = lerTransicaoServidor(conferido.estacao);
-      if (depois.tipo !== "none" || depois.segundos !== 0)
-        throw new Error("O servidor não confirmou o crossfade desligado (ficou " +
-          (depois.tipo || "?") + "/" + depois.segundos + "s).");
-      if (depois.precisaReiniciar) {
-        await azura("POST", S + "/backend/restart");
-        reiniciado = true;
-        depois.precisaReiniciar = false;
-      }
+      if (depois.tipo !== "none" || depois.segundos !== 0 || depois.autocue === true)
+        throw new Error("O servidor não confirmou a mistura desligada (ficou " +
+          (depois.tipo || "?") + "/" + depois.segundos + "s" +
+          (depois.autocue === true ? ", AutoCue ligado" : "") + ").");
+      /* Reinicia sempre que aplicamos: é o reinício que faz o
+         Liquidsoap reler a configuração. Corte breve, uma vez. */
+      await azura("POST", S + "/backend/restart");
+      reiniciado = true;
+      depois.precisaReiniciar = false;
       logPainel("Transição sem montar música aplicada (" + (origem || "automatico") +
         "): crossfade " + (antes.tipo || "?") + "/" + antes.segundos +
-        "s -> desligado/0s" + (reiniciado ? ", AutoDJ reiniciado uma vez pra valer" : "") + ".");
+        "s -> desligado/0s" + (antes.autocue === true ? ", AutoCue desligado" : "") +
+        ", AutoDJ reiniciado uma vez pra valer.");
     }
-    dados.transicao = { semMontar: true, aplicado: true, antes, depois,
+    const vinheta = await garantirVinhetaSemCortar();
+    if (vinheta.interruptRemovido || vinheta.arquivosAjustados || vinheta.falhas.length)
+      logPainel("Vinheta sem cortar música: " +
+        (vinheta.interruptRemovido ? "opção de interromper removida da playlist Vinhetas; " : "") +
+        vinheta.arquivosAjustados + " arquivo(s) de vinheta com cue/fade zerados" +
+        (vinheta.falhas.length ? "; falhas: " + vinheta.falhas.join("; ") : "") + ".");
+    dados.transicao = { semMontar: true, aplicado: true, versao: TRANSICAO_VERSAO,
+      antes, depois, vinheta,
       precisaReiniciar: !!depois.precisaReiniciar, reiniciado,
       erro: null, atualizadoEm: new Date().toISOString() };
     salvarStreaming(dados);

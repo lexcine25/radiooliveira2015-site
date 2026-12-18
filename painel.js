@@ -826,14 +826,40 @@ setInterval(() => { embaralharSePreciso().catch(() => {}); }, 10 * 60 * 1000).un
    o perfil já diga "none/0" — é o reinício que faz o Liquidsoap
    reler a configuração sem mistura. Nas garantias seguintes, já
    desligado e com o marcador, não reinicia nem mexe em nada. */
-const TRANSICAO_VERSAO = 2;
+/* VOLUME ESTÁVEL (18/12/2026 19:48, Alex: "o volume está com
+   problema / fica mexendo sozinho" — no vídeo a barrinha que anda é
+   o tempo do player do navegador, mas medindo o stream de verdade
+   ele estava alto e estourando: amostra de 20s do Dance às ~19:50
+   deu -8,8 LUFS integrados e pico verdadeiro +1,5 dBTP, ou seja,
+   distorcendo no topo e bem acima do resto da grade; sertanejo
+   antigo e vinheta/hora certa (gravadas em -13 LUFS) soam bem mais
+   baixos ao lado disso — é essa diferença entre músicas que o Alex
+   ouve como volume mexendo). Correção sem pumping: ReplayGain por
+   faixa (ganho FIXO calculado por música, mira ~89 dB ≈ -14 LUFS,
+   não sobe/desce dentro da música) e processamento dinâmico
+   DESLIGADO (audio_processing_method="none"; nas versões antigas,
+   nrj=false) — o normalize/compressor em tempo real é o que faz o
+   volume "respirar" (pumping) e pode distorcer. ReplayGain só vale
+   com AutoCue desligado (o servidor força replaygain=false se o
+   AutoCue estiver ligado) e o campo certo é enable_auto_cue — a
+   versão 2 conferia enable_autocue, nome que o servidor atual não
+   usa, então o AutoCue podia continuar ligado sem a gente ver. */
+const TRANSICAO_VERSAO = 3;
 let ajustandoTransicao = false;
 function lerTransicaoServidor(estacao) {
   const bc = estacao && estacao.backend_config && typeof estacao.backend_config === "object"
     ? estacao.backend_config : {};
   return { tipo: String(bc.crossfade_type || ""), segundos: Number(bc.crossfade) || 0,
-    autocue: "enable_autocue" in bc ? !!bc.enable_autocue : null,
+    autocue: "enable_auto_cue" in bc ? !!bc.enable_auto_cue
+      : ("enable_autocue" in bc ? !!bc.enable_autocue : null),
+    replaygain: "enable_replaygain_metadata" in bc ? !!bc.enable_replaygain_metadata : null,
+    processamento: "audio_processing_method" in bc ? String(bc.audio_processing_method || "")
+      : ("nrj" in bc ? (bc.nrj ? "nrj" : "none") : null),
     precisaReiniciar: !!estacao.needs_restart };
+}
+function volumeEstavelOk(t) {
+  return t.replaygain !== false && t.autocue !== true &&
+    (t.processamento === null || t.processamento === "" || t.processamento === "none");
 }
 /* Vinheta só entre músicas completas: sem "interrupt" na playlist
    (essa opção corta a música que está tocando) e sem cue/fade
@@ -891,18 +917,33 @@ async function garantirTransicaoSemMontar(origem) {
        "none" e a mistura seguir no ar por falta de reinício. */
     const forcar = !dados.transicao || dados.transicao.versao !== TRANSICAO_VERSAO;
     let depois = antes, reiniciado = false;
-    if (forcar || antes.tipo !== "none" || antes.segundos !== 0 || antes.autocue === true) {
+    if (forcar || antes.tipo !== "none" || antes.segundos !== 0 || antes.autocue === true ||
+        !volumeEstavelOk(antes)) {
       const conferido = await atualizarPerfilEstacao(e => {
         if (!e.backend_config || typeof e.backend_config !== "object") e.backend_config = {};
         e.backend_config.crossfade_type = "none";
         e.backend_config.crossfade = 0;
+        /* AutoCue desligado nos dois nomes (atual e antigo): sem isso
+           ele recalcula cue/overlay E o servidor desliga o ReplayGain. */
+        if ("enable_auto_cue" in e.backend_config) e.backend_config.enable_auto_cue = false;
         if ("enable_autocue" in e.backend_config) e.backend_config.enable_autocue = false;
+        /* Volume estável sem pumping: ganho fixo por faixa
+           (ReplayGain) e nada de normalize/compressor em tempo real. */
+        if ("enable_replaygain_metadata" in e.backend_config)
+          e.backend_config.enable_replaygain_metadata = true;
+        if ("audio_processing_method" in e.backend_config)
+          e.backend_config.audio_processing_method = "none";
+        if ("nrj" in e.backend_config) e.backend_config.nrj = false;
       });
       depois = lerTransicaoServidor(conferido.estacao);
-      if (depois.tipo !== "none" || depois.segundos !== 0 || depois.autocue === true)
-        throw new Error("O servidor não confirmou a mistura desligada (ficou " +
+      if (depois.tipo !== "none" || depois.segundos !== 0 || depois.autocue === true ||
+          !volumeEstavelOk(depois))
+        throw new Error("O servidor não confirmou mistura desligada e volume estável (ficou " +
           (depois.tipo || "?") + "/" + depois.segundos + "s" +
-          (depois.autocue === true ? ", AutoCue ligado" : "") + ").");
+          (depois.autocue === true ? ", AutoCue ligado" : "") +
+          (depois.replaygain === false ? ", ReplayGain desligado" : "") +
+          (depois.processamento && depois.processamento !== "none"
+            ? ", processamento " + depois.processamento : "") + ").");
       /* Reinicia sempre que aplicamos: é o reinício que faz o
          Liquidsoap reler a configuração. Corte breve, uma vez. */
       await azura("POST", S + "/backend/restart");
@@ -911,6 +952,7 @@ async function garantirTransicaoSemMontar(origem) {
       logPainel("Transição sem montar música aplicada (" + (origem || "automatico") +
         "): crossfade " + (antes.tipo || "?") + "/" + antes.segundos +
         "s -> desligado/0s" + (antes.autocue === true ? ", AutoCue desligado" : "") +
+        ", volume estável (ReplayGain por faixa, sem processamento dinâmico)" +
         ", AutoDJ reiniciado uma vez pra valer.");
     }
     const vinheta = await garantirVinhetaSemCortar();

@@ -182,14 +182,16 @@ const STREAMING_PADRAO = {
   blocosComerciais: [],
   opcoesIntervalo: { vinhetaEntrada: true, comerciais: true, vinhetaSaida: true },
   recadosAprovados: [],
-  embaralhamento: { ultimoDia: null, ultimoEm: null, playlists: [], falhas: [] }
+  embaralhamento: { ultimoDia: null, ultimoEm: null, playlists: [], falhas: [] },
+  transicao: { semMontar: true, aplicado: false, antes: null, depois: null,
+    precisaReiniciar: false, reiniciado: false, erro: null, atualizadoEm: null }
 };
 function lerStreaming() {
   try {
     const lido = JSON.parse(fs.readFileSync(STREAMING_FILE, "utf8"));
     const base = JSON.parse(JSON.stringify(STREAMING_PADRAO));
     const dados = Object.assign(base, lido);
-    for (const k of ["geo", "protecao", "flood", "sala", "configRadio", "relay", "preferencias", "player", "widgets", "autodj", "opcoesIntervalo", "horaMinutos", "embaralhamento"])
+    for (const k of ["geo", "protecao", "flood", "sala", "configRadio", "relay", "preferencias", "player", "widgets", "autodj", "opcoesIntervalo", "horaMinutos", "embaralhamento", "transicao"])
       dados[k] = Object.assign({}, STREAMING_PADRAO[k], lido[k] || {});
     dados.preferencias.notificacoes = Object.assign({}, STREAMING_PADRAO.preferencias.notificacoes,
       (lido.preferencias && lido.preferencias.notificacoes) || {});
@@ -786,6 +788,75 @@ async function embaralharSePreciso() {
 setTimeout(() => { embaralharSePreciso().catch(() => {}); }, 5000).unref();
 setInterval(() => { embaralharSePreciso().catch(() => {}); }, 10 * 60 * 1000).unref();
 
+/* ---------- transição sem montar uma música na outra ----------
+   Pedido do Alex 18/12/2026 17:10: "na hora que foi trocar de música
+   trocou uma em cima da outra montada... tem que parar um pouquinho,
+   esperar pra pular pra outra. Não montar uma música na outra."
+   Causa: crossfade do AutoDJ ligado (padrão do servidor: normal,
+   ~2s, a seguinte começa ~3s antes do fim — conferido no histórico
+   público 18/12: 16:57:46+189s -> seguinte 17:00:53; 17:03:22+182s
+   -> 17:06:21). Correção: backend_config.crossfade_type="none" e
+   crossfade=0 no perfil da estação. Com isso o servidor anota
+   liq_cross_duration=0 em cada faixa (sobrepõe fade_overlap de
+   arquivo) e a música toca até o fim; a pausa curta é o silêncio
+   natural do fim/início dos arquivos — o servidor não tem ajuste de
+   "pausa entre músicas" e não inventamos silêncio artificial.
+   Hora certa/vinheta ganham junto: a fala não é mais cortada pela
+   música seguinte entrando por cima. Se mudar algo e o servidor
+   pedir reinício, reinicia SÓ o AutoDJ uma vez (corte breve) pra
+   valer na hora; se já estiver desligado, não mexe em nada.
+   Roda na subida do painel, de 6 em 6h (garantia) e pelo botão
+   "Não montar música" na tela Playlists. */
+let ajustandoTransicao = false;
+function lerTransicaoServidor(estacao) {
+  const bc = estacao && estacao.backend_config && typeof estacao.backend_config === "object"
+    ? estacao.backend_config : {};
+  return { tipo: String(bc.crossfade_type || ""), segundos: Number(bc.crossfade) || 0,
+    precisaReiniciar: !!estacao.needs_restart };
+}
+async function garantirTransicaoSemMontar(origem) {
+  if (!AZURA_KEY || ajustandoTransicao) return null;
+  ajustandoTransicao = true;
+  const dados = lerStreaming();
+  try {
+    const { estacao } = await lerPerfilEstacao();
+    const antes = lerTransicaoServidor(estacao);
+    let depois = antes, reiniciado = false;
+    if (antes.tipo !== "none" || antes.segundos !== 0) {
+      const conferido = await atualizarPerfilEstacao(e => {
+        if (!e.backend_config || typeof e.backend_config !== "object") e.backend_config = {};
+        e.backend_config.crossfade_type = "none";
+        e.backend_config.crossfade = 0;
+      });
+      depois = lerTransicaoServidor(conferido.estacao);
+      if (depois.tipo !== "none" || depois.segundos !== 0)
+        throw new Error("O servidor não confirmou o crossfade desligado (ficou " +
+          (depois.tipo || "?") + "/" + depois.segundos + "s).");
+      if (depois.precisaReiniciar) {
+        await azura("POST", S + "/backend/restart");
+        reiniciado = true;
+        depois.precisaReiniciar = false;
+      }
+      logPainel("Transição sem montar música aplicada (" + (origem || "automatico") +
+        "): crossfade " + (antes.tipo || "?") + "/" + antes.segundos +
+        "s -> desligado/0s" + (reiniciado ? ", AutoDJ reiniciado uma vez pra valer" : "") + ".");
+    }
+    dados.transicao = { semMontar: true, aplicado: true, antes, depois,
+      precisaReiniciar: !!depois.precisaReiniciar, reiniciado,
+      erro: null, atualizadoEm: new Date().toISOString() };
+    salvarStreaming(dados);
+    return dados.transicao;
+  } catch (e) {
+    dados.transicao = Object.assign({}, dados.transicao, { aplicado: false,
+      erro: e.message, atualizadoEm: new Date().toISOString() });
+    salvarStreaming(dados);
+    logPainel("Transição sem montar música falhou: " + e.message + " — tento de novo no próximo ciclo.");
+    return dados.transicao;
+  } finally { ajustandoTransicao = false; }
+}
+setTimeout(() => { garantirTransicaoSemMontar("subida do painel").catch(() => {}); }, 7000).unref();
+setInterval(() => { garantirTransicaoSemMontar("garantia").catch(() => {}); }, 6 * 60 * 60 * 1000).unref();
+
 function lerFrequencia(b) {
   const frequencia = Number(b.frequencia);
   if (!Number.isInteger(frequencia) || frequencia < 1 || frequencia > 100) return null;
@@ -832,11 +903,12 @@ function minutoDoInstante(quandoMs, faltaSeg) {
 async function fimDaFila(np, d) {
   const agora = Date.now();
   const faltaAtual = Math.max(0, (Number(np && np.duration) || 0) - (Number(np && np.elapsed) || 0));
-  /* Transições do AutoDJ começam ~3s antes do fim nominal (crossfade/
-     cue): conferido no histórico 18/12/2026 15:45-15:53, cada música
-     seguinte entrou 2-3s antes de inicio+duracao. Sem descontar, o
-     minuto alvo passa do minuto real perto da virada. */
-  const SOBREPOSICAO_SEG = 3;
+  /* Crossfade DESLIGADO (pedido do Alex 18/12/2026: uma música não
+     pode montar em cima da outra): a seguinte entra no fim nominal,
+     sem desconto. Antes, com crossfade, entrava ~3s antes (histórico
+     18/12 15:45-17:06). cue_out do arquivo, se existir, continua
+     mandando no fim real logo abaixo. */
+  const SOBREPOSICAO_SEG = 0;
   let fimMs = agora + Math.max(0, faltaAtual - SOBREPOSICAO_SEG) * 1000;
   const proxima = d && d.playing_next;
   if (proxima && Number(proxima.duration) > 0)
@@ -861,8 +933,7 @@ async function fimDaFila(np, d) {
       /* carimbos do servidor vêm em segundos; aceita ms também */
       const inicioMs = inicioBruto > 1e12 ? inicioBruto : inicioBruto * 1000;
       if (inicioMs > agora - 10 * 60 * 1000 && dur > 0) {
-        /* cue_out do arquivo, se vier, manda no fim real; senão
-           desconta a sobreposição da transição (~3s) */
+        /* cue_out do arquivo, se vier, manda no fim real */
         const cueOut = Number(item.cue_out || (item.media && item.media.cue_out)) || 0;
         const fim = inicioMs + (cueOut > 0 && cueOut <= dur ? cueOut
           : Math.max(0, dur - SOBREPOSICAO_SEG)) * 1000;
@@ -2495,6 +2566,14 @@ async function api(req, res, url) {
         mensagem: "Tudo certo! Músicas embaralhadas: " + r.embaralhadas.join(", ") +
           ". Todo dia às 04:30 embaralho de novo sozinho, pra não repetir a mesma ordem." +
           (r.falhas.length ? " Falhou em: " + r.falhas.join("; ") : "") });
+    }
+    if (rota === "/painel/api/transicao/sem-montar" && req.method === "POST") {
+      const t = await garantirTransicaoSemMontar("botao do painel");
+      if (!t) return json(res, 409, { erro: "Já estou ajustando a transição agora. Espera um instante e aperta de novo." });
+      if (!t.aplicado) return json(res, 502, { erro: "Não consegui desligar a mistura das músicas agora: " + (t.erro || "tente de novo.") });
+      return json(res, 200, { ok: true, transicao: t,
+        mensagem: "Tudo certo! Uma música não monta mais em cima da outra: cada uma toca até o fim, com a pausinha natural, e só então entra a próxima." +
+          (t.reiniciado ? " Reiniciei o AutoDJ uma vez pra valer na hora." : "") });
     }
     const mPlaylist = rota.match(/^\/painel\/api\/playlists\/(\d+)\/(toggle|reshuffle)$/);
     if (mPlaylist && req.method === "POST")
@@ -5802,4 +5881,4 @@ function ouvir(){
 </script></body></html>`;
 }
 
-module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica };
+module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar };

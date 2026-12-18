@@ -697,6 +697,112 @@ body.escuro .chave-nova{background:#1d2752}
  body.menu-aberto .paises-lista{grid-template-columns:repeat(3,minmax(0,1fr))}
  body.menu-aberto .geo-grid,body.menu-aberto .duas-col{grid-template-columns:minmax(0,1fr) minmax(240px,.8fr)}
 }
+/* ===== Escala menorzinha igual à referência (pedido do Alex por voz
+   18/12/2026): no computador os elementos da Dashboard estavam grandes
+   demais. Compactação forte na Dashboard e leve nas outras páginas,
+   mantendo 3 colunas empacotadas sem buraco branco, largura total e
+   todas as funções. Celular (<1024px) intacto. ===== */
+@media(min-width:1024px){
+ /* topo, menu lateral e player mais baixos */
+ .topbar{padding:8px 16px;gap:12px}
+ .topbar .ttl{font-size:18px}
+ .topbar .pers{font-size:13.5px}
+ .topbar .quem{font-size:14px}
+ .avatar{width:32px;height:32px}
+ .sidebar{padding:10px 8px 0}
+ .sidebar .slogo{width:80px;margin-bottom:8px}
+ body.menu-aberto .sidebar .slogo{width:150px}
+ .sidebar .ssearch{padding:7px 9px;font-size:13px;margin-bottom:8px;border-radius:9px}
+ .sitem{font-size:11.5px;padding:8px 3px;gap:3px;border-radius:9px}
+ .sitem .sic{font-size:17px}
+ body.menu-aberto .sitem{font-size:14px;padding:9px 12px;gap:10px}
+ .sidebar .expandir{padding:10px 4px;font-size:12.5px;min-height:48px}
+ body.menu-aberto .sidebar .expandir{font-size:14px;padding:11px 18px}
+ .playerbar{padding:6px 16px;min-height:52px;gap:10px}
+ .playerbar .pplay{width:38px;height:38px;font-size:15px}
+ .playerbar img{width:36px;height:36px}
+ .playerbar .pttl{font-size:14px}
+ .playerbar .pttl span{font-size:12px}
+ body{padding-bottom:64px}
+ .wrap{padding:9px 72px 6px 12px}
+ .fab{width:44px;height:44px;font-size:19px;right:12px;bottom:62px}
+ .acoes-rapidas{right:12px;bottom:114px}
+ /* outras páginas: compactação leve */
+ .screen .card{padding:14px;margin-bottom:12px;border-radius:14px}
+ .screen .sect{font-size:12px;margin:14px 2px 8px}
+ h1.pg{font-size:23px}
+ .sub{margin-bottom:12px;font-size:14.5px}
+ .screen .act{padding:12px 13px;font-size:14.5px;margin-bottom:8px;border-radius:12px}
+ .screen .search{padding:11px 13px;font-size:14.5px;margin-bottom:11px;border-radius:12px}
+ .darkbtn{padding:12px 16px;font-size:14.5px;border-radius:12px}
+ .screen .opt{padding:14px;margin-bottom:10px;border-radius:14px}
+ .screen .opt b{font-size:16px}
+ .plist .pl{padding:12px 0}
+ .pl h4{font-size:16px}
+ .grid2>div{padding:14px}.grid2 .num{font-size:30px}
+ .grid3>div{padding:12px}.grid3 .num{font-size:24px}
+ .screen .field{margin-bottom:12px}
+ .screen .field .val{padding:11px 12px;font-size:14px}
+ .screen .kv{padding:10px 0;font-size:14.5px}
+ .screen .song{padding:9px 0;gap:11px}
+ .screen .song img{width:44px;height:44px}
+ .screen .song h4{font-size:14.5px}
+ .screen .tabs button{padding:8px 6px;font-size:13px}
+ .screen select{padding:12px;font-size:14.5px;border-radius:12px}
+ .screen .note{padding:11px 13px;margin-bottom:12px;font-size:13.5px}
+ /* Dashboard: escala compacta de verdade */
+ #scr-inicio.on{gap:10px;font-size:13.5px}
+ #scr-inicio .topo-linha{gap:8px}
+ #scr-inicio .aviso-topo{padding:7px 11px;font-size:13px;border-radius:11px}
+ #scr-inicio .aviso-topo .aic{width:26px;height:26px;font-size:13px}
+ #scr-inicio .exib-wrap .pillbtn,#scr-inicio .pillbtn{padding:7px 11px;font-size:13px;border-radius:10px}
+ #scr-inicio .sect{font-size:11px;margin:0 2px 5px;letter-spacing:.5px}
+ #scr-inicio .b-informacoes .sect:not(:first-child){margin-top:10px}
+ #scr-inicio .card{padding:10px 11px;border-radius:12px}
+ #scr-inicio .status{padding:10px 12px;gap:10px;border-radius:12px}
+ #scr-inicio .status .disc{width:36px;height:36px;font-size:19px;border-radius:10px}
+ #scr-inicio .status h2{font-size:17px}
+ #scr-inicio .status p{font-size:12.5px}
+ #scr-inicio .eq i:nth-child(1){height:7px}#scr-inicio .eq i:nth-child(2){height:13px}#scr-inicio .eq i:nth-child(3){height:9px}
+ #scr-inicio .dash-col1 .card{gap:6px}
+ #scr-inicio .dash-col1 .card>.act,#scr-inicio .autodj-grid .act{padding:8px 8px;font-size:12.5px;gap:5px;border-radius:9px;min-height:36px}
+ #scr-inicio .autodj-grid{gap:6px}
+ #scr-inicio .dash-col1 .card>div:last-child{padding:9px!important;border-radius:9px!important}
+ #scr-inicio .dash-col1 .sect{margin:9px 0 6px!important}
+ #progAtualNome{font-size:14px!important}
+ #scr-inicio .big{font-size:28px}
+ #scr-inicio #conexHoje,#scr-inicio #picoHoje,#scr-inicio #tempoMedio{font-size:19px!important}
+ #scr-inicio .dash-col2 .mut,#scr-inicio .mut{font-size:12.5px}
+ #scr-inicio .prog{height:5px;margin-top:8px}
+ #scr-inicio .tabs{border-radius:10px;padding:3px}
+ #scr-inicio .tabs button{padding:6px 4px;font-size:12px;border-radius:8px}
+ #scr-inicio #chartTotal{font-size:20px!important}
+ #scr-inicio canvas.chart{height:118px}
+ #scr-inicio .legend{margin:4px 0;font-size:12px;gap:10px}
+ #scr-inicio .now{gap:10px}
+ #scr-inicio .now img{width:48px!important;height:48px!important;border-radius:10px}
+ #scr-inicio .now h3{font-size:15px!important}
+ #scr-inicio .now .art{font-size:12.5px}
+ #scr-inicio .next{margin-top:7px;font-size:13px}
+ #scr-inicio .tl .item{gap:9px;padding:6px 0}
+ #scr-inicio .tl .hora{font-size:14px;min-width:42px}
+ #scr-inicio .tl .dot{width:12px;height:12px;border-width:2px;margin-top:3px}
+ #scr-inicio .tl h4{font-size:13.5px}
+ #scr-inicio .tl p{font-size:12px;margin-top:1px}
+ #scr-inicio .song{gap:9px;padding:6px 0}
+ #scr-inicio .song img{width:36px;height:36px;border-radius:8px}
+ #scr-inicio .song h4{font-size:13px}
+ #scr-inicio .song p{font-size:12px}
+ #scr-inicio .kv{padding:6px 0;font-size:12.5px;gap:10px}
+ #scr-inicio #storUsed{font-size:20px!important}
+ #scr-inicio .field{margin-bottom:7px}
+ #scr-inicio .field label{font-size:13px}
+ #scr-inicio .field small{font-size:12px;margin:1px 0 5px}
+ #scr-inicio .field .box{gap:7px}
+ #scr-inicio .field .val{padding:7px 9px;font-size:12.5px;border-radius:9px}
+ #scr-inicio .copy{width:36px;font-size:15px;border-radius:9px}
+ #scr-inicio [data-tour="acoesAutodj"]{padding-bottom:10px}
+}
 </style>
 </head>
 <body>

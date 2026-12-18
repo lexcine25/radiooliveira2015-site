@@ -2522,6 +2522,108 @@ async function api(req, res, url) {
           (falhasTirar.length ? " ⚠️ " + falhasTirar.length + " antiga(s) não saíram — aperte o botão de novo." : "") });
     }
 
+    /* Instalar as vinhetas longas profissionais (aprovadas pelo Alex em
+       18/12/2026): os 6 MP3 moram no site (painel/vinhetas-longas/) e o
+       painel sobe cada um para a pasta vinhetas-longas/ do servidor da
+       rádio, coloca os 6 na playlist Vinhetas e tira dela as curtas
+       vinheta-1..4 (arquivos ficam guardados no servidor). Idempotente:
+       arquivo que já existe no servidor é localizado e reutilizado, e
+       quem já está na playlist não duplica. Sem WinSCP. */
+    if (rota === "/painel/api/vinhetas/instalar-longas" && req.method === "POST") {
+      const b = await lerJSON(req);
+      if (b.confirmar !== true)
+        return json(res, 400, { erro: "Confirme para instalar as vinhetas longas profissionais." });
+      if (!AZURA_KEY)
+        return json(res, 503, { erro: "O painel está sem a chave do servidor (AZURACAST_API_KEY). Sem ela não consigo subir as vinhetas." });
+      const nomes = [1, 2, 3, 4, 5, 6].map(n => "vinheta-longa-" + n + ".mp3");
+      const locais = [];
+      for (const nome of nomes) {
+        try {
+          const mp3 = fs.readFileSync(path.join(__dirname, "painel", "vinhetas-longas", nome));
+          if (!mp3.length) throw new Error("arquivo vazio");
+          locais.push({ nome, mp3 });
+        } catch (e) {
+          return json(res, 500, { erro: "Não achei " + nome + " no site (" + e.message + "). Nada foi alterado na rádio." });
+        }
+      }
+      const { vinhetas } = classificarPlaylists(await listarPlaylists());
+      if (!vinhetas)
+        return json(res, 409, { erro: "Não achei a playlist Vinhetas no servidor. Nada foi alterado." });
+      const vinId = Number(vinhetas.id);
+      /* Sobe (ou reutiliza) cada vinheta longa no servidor */
+      let existentes = await listarArquivosPasta("vinhetas-longas").catch(() => []);
+      const prontas = []; const falhasSubir = [];
+      let subidas = 0, reutilizadas = 0;
+      for (const { nome, mp3 } of locais) {
+        let achado = existentes.find(i => i.nome === nome);
+        if (achado) { reutilizadas++; prontas.push(achado); continue; }
+        try {
+          const enviado = await azura("POST", S + "/files",
+            { path: "vinhetas-longas/" + nome, file: mp3.toString("base64") });
+          let arquivoId = Number(enviado && (enviado.id ||
+            (enviado.media && enviado.media.id))) || null;
+          if (!arquivoId) {
+            existentes = await listarArquivosPasta("vinhetas-longas").catch(() => existentes);
+            achado = existentes.find(i => i.nome === nome);
+            if (achado) arquivoId = achado.id;
+          }
+          if (!arquivoId) throw new Error("o servidor não devolveu o arquivo enviado");
+          subidas++;
+          prontas.push(achado && achado.id === arquivoId
+            ? achado : { id: arquivoId, nome, playlists: null });
+        } catch (e) {
+          /* Pode já existir (clique repetido/corrida): localiza e reutiliza */
+          existentes = await listarArquivosPasta("vinhetas-longas").catch(() => existentes);
+          achado = existentes.find(i => i.nome === nome);
+          if (achado) { reutilizadas++; prontas.push(achado); }
+          else falhasSubir.push({ arquivo: nome, erro: e.message });
+        }
+      }
+      if (!prontas.length)
+        return json(res, 502, { erro: "Não consegui subir nenhuma vinheta longa. Primeira falha: " +
+          (falhasSubir[0] ? falhasSubir[0].arquivo + " — " + falhasSubir[0].erro : "sem detalhe") +
+          ". As vinhetas atuais continuam no ar.", falhas: falhasSubir.length });
+      const r = await atribuirArquivosPlaylist(prontas, vinId);
+      if (r.falhas.length && !r.atribuidos && !r.jaEstavam)
+        return json(res, 502, { erro: "Subi as vinhetas longas, mas não consegui colocar na playlist: " +
+          r.falhas[0].erro + ". As atuais continuam no ar." });
+      /* Tira da playlist as curtas vinheta-1..4 (ficam no servidor) */
+      let tiradas = 0; const falhasTirar = [];
+      const candidatas = [];
+      for (const pasta of [PASTA_VINHETAS_HOMEM1, "vinhetas"]) {
+        const itens = await listarArquivosPasta(pasta).catch(() => []);
+        for (const i of itens)
+          if (/^vinheta-[1-4]\.mp3$/i.test(i.nome) &&
+              !candidatas.some(c => c.id === i.id)) candidatas.push(i);
+      }
+      for (const arq of candidatas) {
+        try {
+          let atuais = arq.playlists;
+          if (!Array.isArray(atuais)) {
+            const atual = await azura("GET", S + "/file/" + arq.id);
+            atuais = (atual.playlists || []).map(x => Number(typeof x === "object" ? x.id : x)).filter(Boolean);
+          }
+          if (!atuais.includes(vinId)) continue;
+          await azura("PUT", S + "/file/" + arq.id,
+            { playlists: atuais.filter(id => id !== vinId) });
+          tiradas++;
+        } catch (e) { falhasTirar.push(e.message); }
+      }
+      const naPlaylist = r.atribuidos + r.jaEstavam;
+      const falhasTotal = falhasSubir.length + r.falhas.length + falhasTirar.length;
+      logPainel("Vinhetas longas instaladas: " + subidas + " subida(s), " +
+        reutilizadas + " já estava(m) no servidor, " + naPlaylist +
+        " na playlist Vinhetas, " + tiradas + " curta(s) tirada(s) da playlist, " +
+        falhasTotal + " falha(s).");
+      return json(res, 200, { ok: falhasTotal === 0, subidas, reutilizadas,
+        naPlaylist, tiradas, falhas: falhasTotal,
+        mensagem: "Tudo certo! Vinhetas longas profissionais no ar: " + naPlaylist +
+          " na playlist (" + subidas + " subida(s) agora" +
+          (reutilizadas ? ", " + reutilizadas + " já estava(m) no servidor" : "") +
+          ") e " + tiradas + " curtinha(s) fora dela (guardadas no servidor)." +
+          (falhasTotal ? " ⚠️ " + falhasTotal + " falha(s) — aperte o botão de novo para completar." : "") });
+    }
+
     /* Mudar frequência/ligar-desligar a hora certa (as 24 playlists novas) */
     if (rota === "/painel/api/hora-certa" && req.method === "POST") {
       const b = await lerJSON(req);

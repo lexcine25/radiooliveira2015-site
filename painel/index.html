@@ -699,7 +699,8 @@ body.escuro .chave-nova{background:#1d2752}
 }
 /* ===== Escala menorzinha igual à referência (pedido do Alex por voz
    18/12/2026): no computador os elementos da Dashboard estavam grandes
-   demais. Compactação forte na Dashboard e leve nas outras páginas,
+   demais. Compactação forte na Dashboard e em TODAS as outras páginas
+   (Alex reforçou por voz: menorzinha em todas, igual à referência),
    mantendo 3 colunas empacotadas sem buraco branco, largura total e
    todas as funções. Celular (<1024px) intacto. ===== */
 @media(min-width:1024px){
@@ -727,29 +728,209 @@ body.escuro .chave-nova{background:#1d2752}
  .wrap{padding:9px 72px 6px 12px}
  .fab{width:44px;height:44px;font-size:19px;right:12px;bottom:62px}
  .acoes-rapidas{right:12px;bottom:114px}
- /* outras páginas: compactação leve */
- .screen .card{padding:14px;margin-bottom:12px;border-radius:14px}
- .screen .sect{font-size:12px;margin:14px 2px 8px}
- h1.pg{font-size:23px}
- .sub{margin-bottom:12px;font-size:14.5px}
- .screen .act{padding:12px 13px;font-size:14.5px;margin-bottom:8px;border-radius:12px}
- .screen .search{padding:11px 13px;font-size:14.5px;margin-bottom:11px;border-radius:12px}
- .darkbtn{padding:12px 16px;font-size:14.5px;border-radius:12px}
- .screen .opt{padding:14px;margin-bottom:10px;border-radius:14px}
- .screen .opt b{font-size:16px}
- .plist .pl{padding:12px 0}
- .pl h4{font-size:16px}
- .grid2>div{padding:14px}.grid2 .num{font-size:30px}
- .grid3>div{padding:12px}.grid3 .num{font-size:24px}
- .screen .field{margin-bottom:12px}
- .screen .field .val{padding:11px 12px;font-size:14px}
- .screen .kv{padding:10px 0;font-size:14.5px}
- .screen .song{padding:9px 0;gap:11px}
- .screen .song img{width:44px;height:44px}
- .screen .song h4{font-size:14.5px}
- .screen .tabs button{padding:8px 6px;font-size:13px}
- .screen select{padding:12px;font-size:14.5px;border-radius:12px}
- .screen .note{padding:11px 13px;margin-bottom:12px;font-size:13.5px}
+ /* TODAS as páginas: compactação forte igual à Dashboard (Alex reforçou
+    por voz: menorzinha em todas, não só na Dashboard) */
+ .screen{font-size:13.5px;line-height:1.45}
+ .screen h2{font-size:18px!important;line-height:1.25}
+ .screen h3{font-size:16px!important;line-height:1.3}
+ .screen h4{font-size:14.5px!important;line-height:1.35}
+ .screen p{line-height:1.5}
+ .screen .card{padding:11px 12px;margin-bottom:10px;border-radius:12px}
+ .screen .sect{font-size:11px;margin:12px 2px 6px;letter-spacing:.5px}
+ h1.pg,.ajuda-titulo{font-size:20px;line-height:1.2}
+ .sub,.ajuda-sub{margin-bottom:10px;font-size:13.5px}
+ .kicker{font-size:12.5px}
+ .screen .act{padding:9px 11px;font-size:13.5px;margin-bottom:7px;border-radius:10px;gap:9px;min-height:38px}
+ .screen .act small{font-size:12px}
+ .screen .search,.geo-busca{padding:9px 12px;font-size:13.5px;margin-bottom:9px;border-radius:10px}
+ .darkbtn,.btn-vermelho,.btn-claro{padding:9px 14px;font-size:13.5px;border-radius:10px;min-height:38px}
+ .pillbtn{padding:8px 12px;font-size:13px;border-radius:10px}
+ .screen .opt{padding:11px 12px;margin-bottom:8px;border-radius:12px}
+ .screen .opt b{font-size:14.5px}
+ .screen .opt p{font-size:13px;margin-top:2px}
+ .screen .opt .radio{width:18px;height:18px;margin-right:8px;vertical-align:-4px}
+ .plist .pl{padding:9px 0}
+ .pl h4{font-size:14.5px}.pl p{font-size:13px;margin-top:1px}
+ .playpl{width:36px;height:36px;font-size:15px}
+ .grid2,.grid3{margin-bottom:10px;border-radius:12px}
+ .grid2>div{padding:11px 12px}.grid2 .num{font-size:24px}.grid2 .lab{margin-bottom:4px;font-size:13px}.grid2 small{margin-top:3px;font-size:12px}
+ .grid3>div{padding:10px 12px}.grid3 .num{font-size:20px;margin-top:3px}.grid3 .lab{font-size:13px}
+ .screen .field{margin-bottom:9px}
+ .screen .field label{font-size:13.5px}
+ .screen .field small{font-size:12px;margin:1px 0 5px}
+ .screen .field .box{gap:7px}
+ .screen .field .val{padding:8px 10px;font-size:13px;border-radius:9px}
+ .screen .copy{width:38px;font-size:15px;border-radius:9px}
+ .screen .kv{padding:7px 0;font-size:13.5px;gap:10px}
+ .screen .song{padding:7px 0;gap:10px}
+ .screen .song img{width:38px;height:38px;border-radius:8px}
+ .screen .song h4{font-size:13.5px}.screen .song p{font-size:12.5px}
+ .screen .tabs{border-radius:10px;padding:3px;gap:3px}
+ .screen .tabs button{padding:7px 6px;font-size:12.5px;border-radius:8px}
+ .screen select,.campo select{padding:9px 11px;font-size:13.5px;border-radius:10px}
+ .screen .note{padding:9px 11px;margin-bottom:10px;font-size:13px;border-radius:11px}
+ .screen .big{font-size:28px}
+ .screen .mut{font-size:12.5px}
+ .screen .row{gap:8px}
+ .screen .status{padding:11px 13px;gap:11px;border-radius:12px;margin-bottom:10px}
+ .screen .status .disc{width:38px;height:38px;font-size:20px;border-radius:10px}
+ .screen .status h2{font-size:18px}.screen .status p{font-size:13px}
+ .screen .now{gap:11px}.screen .now img{width:52px;height:52px;border-radius:10px}
+ .screen .now h3{font-size:16px}.screen .now .art{font-size:12.5px;margin-top:2px}
+ .screen .next{margin-top:6px;font-size:13px}
+ .screen .tl .item{gap:10px;padding:8px 0}
+ .screen .tl .hora{font-size:14px;min-width:44px}
+ .screen .tl .dot{width:12px;height:12px;border-width:2px}
+ .screen .tl h4{font-size:14px}.screen .tl p{font-size:12.5px;margin-top:1px}
+ .noar,.em{font-size:11px;padding:2px 7px;border-radius:8px}
+ .prog{height:5px;margin-top:8px}.progresso{height:9px;margin-top:6px}
+ .legend{font-size:12.5px;gap:10px;margin:6px 0}
+ .up{font-size:12px;padding:1px 7px;border-radius:7px}
+ canvas.chart{height:130px}
+ .map{height:150px;padding:14px;border-radius:11px}
+ /* formulários de todas as telas */
+ .campo{margin-bottom:10px}
+ .campo label{font-size:13.5px;margin-bottom:5px}
+ .campo small{font-size:12px;margin-top:3px}
+ .campo input[type=text],.campo input,.campo textarea{padding:9px 11px;font-size:13.5px;border-radius:10px}
+ .campo textarea{min-height:62px}
+ .campo input[type=color]{height:40px;border-radius:10px}
+ .form-grid{gap:12px}
+ .menu-app-linha{gap:7px;margin-bottom:8px}
+ .chiprow{gap:6px}
+ .linha-radio{padding:6px 0;font-size:13.5px;gap:8px}
+ .linha-radio input,.pais input,.exib-menu input[type=checkbox]{width:18px;height:18px}
+ .chave-wrap{padding:6px 6px 6px 12px;font-size:13.5px}
+ .chave{width:48px;height:27px}.chave::after{width:19px;height:19px}
+ .chave.on::after{left:25px}
+ /* listas, pastas e linhas clicáveis */
+ .lista-linha{padding:9px 11px;margin-bottom:7px;border-radius:11px;gap:10px}
+ .lista-linha img{width:40px;height:40px;border-radius:8px}
+ .lista-linha h4{font-size:13.5px}
+ .pasta-linha{padding:9px 9px;border-radius:10px;font-size:13.5px;gap:9px}
+ .passo-linha{padding:8px 0;gap:10px;line-height:1.45}
+ .passo-linha>b{width:25px;height:25px;font-size:13px}
+ .passo{gap:11px;margin-bottom:12px}
+ .passo .n{width:32px;height:32px;font-size:15px}
+ .aviso-item{padding:10px 5px;gap:9px}
+ .aviso-item .aic2{font-size:18px}
+ .chat-msg{padding:8px 11px;margin-bottom:7px;border-radius:11px;font-size:13.5px}
+ .chat-msgs{max-height:280px;margin:9px 0}
+ /* tabelas e comparações */
+ table.compare th,table.compare td{padding:8px 8px;font-size:13px}
+ table.compare th{font-size:12px}
+ .screen table{font-size:13px}
+ details.faq{padding:10px 0}
+ details.faq summary{font-size:14px}
+ details.faq p{margin-top:6px;font-size:13px;line-height:1.45}
+ /* grades de cartões e números */
+ .duas-colunas,.duas-col,.geo-grid{gap:12px}
+ .tres-cards,.quatro-cards,.prot-grid,.stats-grid,.grade-cards,.grade-modelos,.layouts-grid,.ajuda-destaques{gap:11px;margin-bottom:12px}
+ .stat-card,.prot-stat,.stat{padding:12px;border-radius:12px}
+ .stat-card .num,.prot-stat .num,.stat .num{font-size:23px;margin:4px 0 2px}
+ .stat-card .lab,.prot-stat .lab,.stat .lab{font-size:12px}
+ .mini-card,.modelo-card{padding:12px;border-radius:12px}
+ .geo-stats{margin-bottom:12px;border-radius:12px}
+ .geo-stats>div{padding:12px 14px}
+ .geo-stats .num{font-size:24px}.geo-stats .lab{margin-bottom:4px;font-size:13px}
+ .geo-stats small{margin-top:3px;font-size:12px}
+ .geo-modos{gap:10px;margin-top:11px}
+ .paises-lista{gap:5px 12px;max-height:340px}
+ .pais{padding:7px 7px;border-radius:9px;gap:7px;font-size:13.5px}
+ .pais .band{font-size:16px}
+ .prot-linha{padding:11px 0;gap:12px}
+ .prot-linha h4{font-size:15px}.prot-linha p{font-size:13px;margin-top:2px}
+ .prot-texto{min-height:78px;padding:10px 11px;font-size:13px;border-radius:10px}
+ .estado-aplicacao{padding:10px 12px;margin-bottom:11px;border-radius:11px;font-size:13.5px}
+ /* Central de Apps */
+ .app-hero{gap:16px;grid-template-columns:158px 1fr}
+ .phone{width:158px;height:282px;border-radius:24px;padding:16px 12px}
+ .phone img{width:76px;height:76px}
+ .phone h4{font-size:16px;margin:10px 0 3px}.phone p{font-size:12px}
+ .phone .pplay2{width:56px;height:56px;font-size:22px}
+ .layout-card{padding:9px;border-radius:13px}
+ .layout-mini{height:132px;border-radius:11px;margin-bottom:7px;gap:6px}
+ .layout-mini img{width:42px;height:42px}
+ .layout-mini .lp{width:36px;height:36px;font-size:14px}
+ .qrbox img{width:164px;height:164px;border-radius:12px;padding:8px}
+ .bolinhas{gap:8px;margin:8px 0}
+ .bolinha{width:31px;height:31px}
+ .bolinha-cor{width:30px;height:30px}
+ /* Ajuda/Tutoriais */
+ .ajuda-topo{gap:11px}.ajuda-conta{font-size:12.5px}
+ .ajuda-total{padding:5px 10px;font-size:12.5px}
+ .ajuda-busca-linha{gap:9px;margin-top:13px}
+ .ajuda-abas{gap:6px}.ajuda-aba{padding:8px 12px;font-size:13px}
+ .ajuda-secao{font-size:12px;margin:18px 0 8px}
+ .ajuda-card{padding:13px;border-radius:12px}
+ .ajuda-icone{width:34px;height:34px;border-radius:10px;font-size:17px;margin-bottom:10px}
+ .ajuda-card b{font-size:14px}.ajuda-card small,.ajuda-linha small{margin-top:3px;font-size:12.5px}
+ .ajuda-lista{border-radius:12px}
+ .ajuda-linha{padding:11px 13px;gap:11px}
+ .ajuda-linha .ajuda-seta{font-size:18px}
+ .ajuda-vazio{padding:18px 14px}
+ .ajuda-guia h3{font-size:19px;margin:10px 0 6px}
+ .ajuda-guia ol{margin:11px 0 2px 19px;line-height:1.55}
+ .ajuda-guia li{margin:6px 0}
+ /* calendário, linha do tempo e gráficos */
+ .calendario{gap:8px}
+ .cal-dia{padding:9px;min-height:88px;border-radius:11px}
+ .cal-semana{gap:8px}
+ .cal-semana .cal-dia{min-height:190px}
+ .cal-bloco{padding:6px 7px;margin:5px 0 6px;border-radius:8px;font-size:12px}
+ .timeline{padding:10px;border-radius:11px}
+ .faixa{height:42px;margin:7px 0 7px 64px;border-radius:9px}
+ .faixa .rotulo{left:-64px;top:12px;width:55px;font-size:13px}
+ .faixa .bloco{top:6px;height:29px;padding:7px 8px;font-size:11.5px;border-radius:7px}
+ .timeline-linha{gap:8px;margin-bottom:7px}
+ .timeline-rotulo{width:48px;font-size:13px}
+ .timeline-trilha{height:37px;border-radius:10px}
+ .timeline-bloco{top:5px;height:27px;font-size:12px;padding:0 8px;border-radius:7px}
+ .relogio{font-size:36px;margin:9px 0 2px}
+ .grafico-barras{height:132px;margin:11px 0 6px}
+ .heat-linha i{height:16px}.heat-linha span{width:33px;font-size:13px}
+ .contador{font-size:12px;margin-top:3px}
+ .solta,.dropzone{padding:20px 14px;border-radius:13px}
+ .barra-pl{height:6px;margin-top:7px}
+ /* menus suspensos, janelas e avisos */
+ .pers-menu,.conta-menu,.exib-menu{padding:11px;border-radius:13px}
+ .pers-menu h4,.exib-menu h4{font-size:14.5px;margin-bottom:6px}
+ .pers-menu button,.conta-menu button.item{padding:8px 6px;font-size:13.5px;border-radius:8px}
+ .conta-menu .conta-cab{gap:10px;padding-bottom:9px;margin-bottom:6px}
+ .conta-menu .conta-cab img{width:42px;height:42px}
+ .conta-menu .conta-cab b{font-size:15px}
+ .exib-menu label{padding:6px 0;font-size:13.5px;gap:8px}
+ .modal{padding:18px;border-radius:16px}
+ .modal h3{font-size:19px;margin-bottom:6px}.modal p{font-size:13.5px;line-height:1.5}
+ .modal-acoes{gap:9px;margin-top:16px}
+ .toast{padding:11px 14px;border-radius:11px;font-size:13.5px}
+ .sucesso-topo{padding:11px 13px;border-radius:11px;font-size:13.5px}
+ .tour-caixa{padding:15px;border-radius:14px}
+ .tour-caixa h3{font-size:18px}.tour-caixa p{font-size:13.5px;line-height:1.5}
+ .acoes-rapidas{padding:8px;border-radius:14px}
+ .acoes-rapidas button{padding:10px 9px;font-size:14px;gap:9px;border-radius:10px}
+ .chave-nova{padding:12px;font-size:13.5px;border-radius:11px;margin:9px 0}
+ .api-abas{margin-bottom:11px}
+ /* submenu lateral e rodapé do menu */
+ .ssub{margin:1px 0 7px 15px;padding-left:11px}
+ .ssub .cap{font-size:10.5px;margin:10px 0 4px}
+ .ssub button{font-size:13.5px;padding:7px 6px;border-radius:8px}
+ .srodape{padding:8px 7px 10px;font-size:10.5px}
+ body.menu-aberto .srodape{font-size:12px;padding:10px 12px 11px}
+ /* entrada/login também menorzinha no computador */
+ #loginScreen{padding:24px 18px 20px}
+ .login-logo{padding:15px 24px;margin:6px 0 24px;border-radius:18px}
+ .login-logo img{width:248px}
+ .login-card{padding:23px 22px 20px;border-radius:20px}
+ .login-card h1{font-size:24px}
+ .login-card .login-sub{font-size:14.5px;margin:6px 0 20px}
+ .login-field{margin-bottom:15px}
+ .login-field label{font-size:14px;margin-bottom:6px}
+ .login-field input{padding:13px 14px;font-size:15.5px;border-radius:11px}
+ .btn-entrar{padding:14px;font-size:16px;border-radius:12px}
+ .esqueci{font-size:14px;padding:3px 0 13px}
+ .locutor-link{font-size:14.5px;margin:15px auto 0}
+ .login-msg{padding:11px 13px;font-size:14px;margin-bottom:14px;border-radius:11px}
  /* Dashboard: escala compacta de verdade */
  #scr-inicio.on{gap:10px;font-size:13.5px}
  #scr-inicio .topo-linha{gap:8px}

@@ -947,6 +947,187 @@ async function atribuirArquivosPlaylist(arquivos, playlistId) {
   return { atribuidos, jaEstavam, falhas };
 }
 
+/* Garante as 6 vinhetas longas profissionais na playlist Vinhetas:
+   reutiliza as que já estão na pasta vinhetas-longas/ do servidor,
+   sobe as que faltam a partir dos MP3 do site (painel/vinhetas-longas/)
+   e atribui todas à playlist sem duplicar. Usado pelo botão do painel
+   e pela limpeza automática abaixo. */
+const NOMES_VINHETAS_LONGAS = [1, 2, 3, 4, 5, 6]
+  .map(n => "vinheta-longa-" + n + ".mp3");
+async function garantirVinhetasLongas(vinId) {
+  let existentes = await listarArquivosPasta("vinhetas-longas").catch(() => []);
+  const prontas = []; const falhasSubir = [];
+  let subidas = 0, reutilizadas = 0;
+  for (const nome of NOMES_VINHETAS_LONGAS) {
+    let achado = existentes.find(i => i.nome === nome);
+    if (achado) { reutilizadas++; prontas.push(achado); continue; }
+    try {
+      const mp3 = fs.readFileSync(path.join(__dirname, "painel", "vinhetas-longas", nome));
+      if (!mp3.length) throw new Error("arquivo vazio no site");
+      const enviado = await azura("POST", S + "/files",
+        { path: "vinhetas-longas/" + nome, file: mp3.toString("base64") });
+      let arquivoId = Number(enviado && (enviado.id ||
+        (enviado.media && enviado.media.id))) || null;
+      if (!arquivoId) {
+        existentes = await listarArquivosPasta("vinhetas-longas").catch(() => existentes);
+        achado = existentes.find(i => i.nome === nome);
+        if (achado) arquivoId = achado.id;
+      }
+      if (!arquivoId) throw new Error("o servidor não devolveu o arquivo enviado");
+      subidas++;
+      prontas.push(achado && achado.id === arquivoId
+        ? achado : { id: arquivoId, nome, playlists: null });
+    } catch (e) {
+      /* Pode já existir (clique repetido/corrida): localiza e reutiliza */
+      existentes = await listarArquivosPasta("vinhetas-longas").catch(() => existentes);
+      achado = existentes.find(i => i.nome === nome);
+      if (achado) { reutilizadas++; prontas.push(achado); }
+      else falhasSubir.push({ arquivo: nome, erro: e.message });
+    }
+  }
+  const r = prontas.length
+    ? await atribuirArquivosPlaylist(prontas, vinId)
+    : { atribuidos: 0, jaEstavam: 0, falhas: [] };
+  return { prontas, subidas, reutilizadas, falhasSubir, r,
+    naPlaylist: r.atribuidos + r.jaEstavam };
+}
+
+/* ---------- limpeza automática das vozes antigas ----------
+   Ordem do Alex em 18/12/2026, depois de ouvir a voz de mulher de
+   novo no ar (vinheta curta antiga escondida numa pasta que o botão
+   não varria): apagar TODAS as vozes antigas de uma vez, sem depender
+   de clique dele. Ao iniciar o painel — e de novo a cada 30 minutos,
+   como garantia — esta limpeza, usando a chave já existente:
+   1) desliga as playlists antigas "Hora Certa 00h".."Hora Certa 23h"
+      (voz de mulher; a "Hora Certa Minutos" do Homem 1 não é tocada);
+   2) varre a biblioteca inteira (raiz e todas as pastas), tira de
+      TODAS as playlists e APAGA os arquivos vinheta-1..4.mp3 de
+      qualquer pasta (curtas antigas e as curtas Homem 1 — ele quer
+      todas fora; ficam só as 6 vinheta-longa-*);
+   3) garante as 6 vinhetas longas na playlist Vinhetas.
+   Nunca apaga vinheta-longa-*, hora-HH-MM.mp3 (minutos Homem 1) nem
+   música: só entra na lista quem casa exatamente com vinheta-[1-4].mp3.
+   Idempotente: rodar de novo não apaga nem desliga nada a mais.
+   Se a API falhar, registra no log e tenta no próximo ciclo, sem
+   derrubar o painel nem a rádio. */
+const RE_VINHETA_CURTA = /^vinheta-[1-4]\.mp3$/i;
+let limpezaVozesRodando = false;
+let limpezaVozesPrimeira = true;
+async function limpezaAutomaticaVozesAntigas() {
+  if (!AZURA_KEY || limpezaVozesRodando) return null;
+  limpezaVozesRodando = true;
+  const resumo = { horaCertaDesligadas: 0, apagadas: 0, apagadasDetalhe: [],
+    longasNaPlaylist: 0, longasSubidas: 0, pastasVarridas: 0,
+    varreduraCompleta: false, falhas: [] };
+  try {
+    let playlists = [];
+    try { playlists = await listarPlaylists(); }
+    catch (e) { resumo.falhas.push("listar playlists: " + e.message); }
+    const { hora, vinhetas } = classificarPlaylists(playlists);
+    for (const pl of hora) {
+      if (!pl.is_enabled) continue;
+      try {
+        await atualizarPlaylist(pl.id, { is_enabled: false });
+        resumo.horaCertaDesligadas++;
+      } catch (e) {
+        resumo.falhas.push("desligar " + pl.name + ": " + e.message);
+      }
+    }
+    const { pastas, completa, erro: erroPastas } = await listarPastasBiblioteca();
+    resumo.pastasVarridas = pastas.length;
+    resumo.varreduraCompleta = completa;
+    if (!completa)
+      resumo.falhas.push("não consegui listar todas as pastas (" + erroPastas +
+        "); varri só as conhecidas e a raiz");
+    const candidatas = new Map();
+    let indicePasta = 0;
+    async function varrerPastaLimpeza() {
+      while (indicePasta < pastas.length) {
+        const pasta = pastas[indicePasta++];
+        let itens;
+        try { itens = await listarArquivosPasta(pasta); }
+        catch (e) {
+          resumo.falhas.push("pasta " + (pasta || "(raiz)") + ": " + e.message);
+          continue;
+        }
+        for (const i of itens)
+          if (RE_VINHETA_CURTA.test(i.nome) && !candidatas.has(i.id))
+            candidatas.set(i.id, i);
+      }
+    }
+    await Promise.all(Array.from(
+      { length: Math.min(4, pastas.length) }, varrerPastaLimpeza));
+    for (const arq of candidatas.values()) {
+      /* Trava de segurança: só apaga vinheta-[1-4].mp3, nunca longa,
+         hora com minutos ou qualquer outro arquivo. */
+      if (!RE_VINHETA_CURTA.test(arq.nome) ||
+          /vinheta-longa/i.test(arq.nome) ||
+          /^hora-\d{2}-\d{2}\.mp3$/i.test(arq.nome)) continue;
+      try {
+        let atuais = arq.playlists;
+        if (!Array.isArray(atuais)) {
+          const atual = await azura("GET", S + "/file/" + arq.id);
+          atuais = (atual.playlists || [])
+            .map(x => Number(typeof x === "object" ? x.id : x)).filter(Boolean);
+        }
+        if (atuais.length)
+          await azura("PUT", S + "/file/" + arq.id, { playlists: [] });
+      } catch (e) {
+        resumo.falhas.push("tirar " + arq.nome + " das playlists: " + e.message);
+      }
+      try {
+        await azura("DELETE", S + "/file/" + arq.id);
+        resumo.apagadas++;
+        const pastaArq = arq.caminho && arq.caminho.includes("/")
+          ? arq.caminho.slice(0, arq.caminho.lastIndexOf("/"))
+          : (arq.pasta || "");
+        resumo.apagadasDetalhe.push({ arquivo: arq.nome, pasta: pastaArq || "(raiz)" });
+      } catch (e) {
+        resumo.falhas.push("apagar " + arq.nome + ": " + e.message);
+      }
+    }
+    if (vinhetas) {
+      try {
+        const g = await garantirVinhetasLongas(Number(vinhetas.id));
+        resumo.longasNaPlaylist = g.naPlaylist;
+        resumo.longasSubidas = g.subidas;
+        for (const f of g.falhasSubir)
+          resumo.falhas.push("subir " + f.arquivo + ": " + f.erro);
+        for (const f of g.r.falhas)
+          resumo.falhas.push("colocar " + f.arquivo + " na playlist: " + f.erro);
+      } catch (e) {
+        resumo.falhas.push("garantir vinhetas longas: " + e.message);
+      }
+    } else if (playlists.length) {
+      resumo.falhas.push("playlist Vinhetas não encontrada no servidor");
+    }
+    const mudou = resumo.apagadas || resumo.horaCertaDesligadas ||
+      resumo.longasSubidas;
+    if (limpezaVozesPrimeira || mudou || resumo.falhas.length) {
+      const pastasApagadas = [...new Set(resumo.apagadasDetalhe.map(t => t.pasta))];
+      logPainel("Limpeza automática das vozes antigas: " +
+        resumo.apagadas + " vinheta(s) curta(s) apagada(s)" +
+        (pastasApagadas.length ? " (de: " + pastasApagadas.join(", ") + ")" : "") +
+        ", " + resumo.horaCertaDesligadas + " playlist(s) antiga(s) de hora certa desligada(s), " +
+        resumo.longasNaPlaylist + " vinheta(s) longa(s) na playlist Vinhetas, " +
+        resumo.pastasVarridas + " pasta(s) varrida(s)" +
+        (resumo.varreduraCompleta ? "" : " (varredura incompleta)") +
+        ", " + resumo.falhas.length + " falha(s)" +
+        (resumo.falhas.length ? ": " + resumo.falhas.slice(0, 5).join("; ") : "") + ".");
+    }
+    limpezaVozesPrimeira = false;
+    return resumo;
+  } catch (e) {
+    logPainel("Limpeza automática das vozes antigas falhou: " + e.message +
+      " — tento de novo no próximo ciclo.");
+    resumo.falhas.push(e.message);
+    return resumo;
+  } finally { limpezaVozesRodando = false; }
+}
+setTimeout(() => { limpezaAutomaticaVozesAntigas().catch(() => {}); }, 2000).unref();
+setInterval(() => { limpezaAutomaticaVozesAntigas().catch(() => {}); },
+  30 * 60 * 1000).unref();
+
 /* ---------- leitura automática de mensagens (Disparar > Texto) ----------
    Pedido do Alex em 17/12/2026: ele escreve a mensagem e o painel lê
    em voz de locutor, sem ele precisar gravar. A voz é a masculina
@@ -2552,7 +2733,8 @@ async function api(req, res, url) {
        18/12/2026): os 6 MP3 moram no site (painel/vinhetas-longas/) e o
        painel sobe cada um para a pasta vinhetas-longas/ do servidor da
        rádio, coloca os 6 na playlist Vinhetas e tira dela as curtas
-       vinheta-1..4 (arquivos ficam guardados no servidor). Idempotente:
+       vinheta-1..4 (a limpeza automática apaga esses arquivos do
+       servidor). Idempotente:
        arquivo que já existe no servidor é localizado e reutilizado, e
        quem já está na playlist não duplica. Sem WinSCP. */
     if (rota === "/painel/api/vinhetas/instalar-longas" && req.method === "POST") {
@@ -2576,45 +2758,18 @@ async function api(req, res, url) {
       if (!vinhetas)
         return json(res, 409, { erro: "Não achei a playlist Vinhetas no servidor. Nada foi alterado." });
       const vinId = Number(vinhetas.id);
-      /* Sobe (ou reutiliza) cada vinheta longa no servidor */
-      let existentes = await listarArquivosPasta("vinhetas-longas").catch(() => []);
-      const prontas = []; const falhasSubir = [];
-      let subidas = 0, reutilizadas = 0;
-      for (const { nome, mp3 } of locais) {
-        let achado = existentes.find(i => i.nome === nome);
-        if (achado) { reutilizadas++; prontas.push(achado); continue; }
-        try {
-          const enviado = await azura("POST", S + "/files",
-            { path: "vinhetas-longas/" + nome, file: mp3.toString("base64") });
-          let arquivoId = Number(enviado && (enviado.id ||
-            (enviado.media && enviado.media.id))) || null;
-          if (!arquivoId) {
-            existentes = await listarArquivosPasta("vinhetas-longas").catch(() => existentes);
-            achado = existentes.find(i => i.nome === nome);
-            if (achado) arquivoId = achado.id;
-          }
-          if (!arquivoId) throw new Error("o servidor não devolveu o arquivo enviado");
-          subidas++;
-          prontas.push(achado && achado.id === arquivoId
-            ? achado : { id: arquivoId, nome, playlists: null });
-        } catch (e) {
-          /* Pode já existir (clique repetido/corrida): localiza e reutiliza */
-          existentes = await listarArquivosPasta("vinhetas-longas").catch(() => existentes);
-          achado = existentes.find(i => i.nome === nome);
-          if (achado) { reutilizadas++; prontas.push(achado); }
-          else falhasSubir.push({ arquivo: nome, erro: e.message });
-        }
-      }
+      /* Sobe (ou reutiliza) cada vinheta longa e coloca na playlist */
+      const { prontas, falhasSubir, subidas, reutilizadas, r } =
+        await garantirVinhetasLongas(vinId);
       if (!prontas.length)
         return json(res, 502, { erro: "Não consegui subir nenhuma vinheta longa. Primeira falha: " +
           (falhasSubir[0] ? falhasSubir[0].arquivo + " — " + falhasSubir[0].erro : "sem detalhe") +
           ". As vinhetas atuais continuam no ar.", falhas: falhasSubir.length });
-      const r = await atribuirArquivosPlaylist(prontas, vinId);
       if (r.falhas.length && !r.atribuidos && !r.jaEstavam)
         return json(res, 502, { erro: "Subi as vinhetas longas, mas não consegui colocar na playlist: " +
           r.falhas[0].erro + ". As atuais continuam no ar." });
       /* Tira da playlist TODAS as curtas vinheta-1..4, de qualquer
-         pasta (ficam guardadas no servidor). Varre a biblioteca
+         pasta (a limpeza automática apaga os arquivos). Varre a biblioteca
          inteira — raiz e todas as pastas — porque cópia esquecida
          fora de vinhetas-homem1/ e vinhetas/ voltou ao ar com a voz
          antiga em 18/12/2026. Assim a playlist Vinhetas fica só com
@@ -2676,7 +2831,7 @@ async function api(req, res, url) {
           (reutilizadas ? ", " + reutilizadas + " já estava(m) no servidor" : "") +
           ") e " + tiradas + " curtinha(s) fora dela" +
           (pastasTiradas.length ? " (de: " + pastasTiradas.join(", ") + ")" : "") +
-          " — guardadas no servidor, varri " + pastas.length + " pasta(s)." +
+          " — varri " + pastas.length + " pasta(s)." +
           (falhasTotal ? " ⚠️ " + falhasTotal + " falha(s) — aperte o botão de novo para completar." : "") });
     }
 
@@ -5528,4 +5683,4 @@ function ouvir(){
 </script></body></html>`;
 }
 
-module.exports = { tratar, tratarApp, sessaoValida };
+module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas };

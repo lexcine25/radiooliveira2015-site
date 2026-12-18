@@ -1235,7 +1235,7 @@ body.escuro .chave-nova{background:#1d2752}
   <h1 class="pg">Ouvintes conectados</h1>
   <p class="sub"><span class="live-dot">Ao vivo</span> <span id="ouvUpd">atualizado agora</span></p>
   <div class="row" style="margin-bottom:16px">
-    <button class="pillbtn" style="flex:1;justify-content:center">🖥 Monitor</button>
+    <button class="pillbtn" style="flex:1;justify-content:center" onclick="telaOuvintesConectados()">🖥 Monitor</button>
     <button class="pillbtn" style="flex:1;justify-content:center" onclick="destino('Estatísticas')">📊 Histórico</button>
     <button class="pillbtn" onclick="carregar(true)" aria-label="Atualizar">↻</button>
   </div>
@@ -1255,7 +1255,7 @@ body.escuro .chave-nova{background:#1d2752}
   </div>
   <div class="card">
     <div class="row" style="margin-bottom:14px"><h3 style="font-size:20px">Mapa</h3>
-      <div class="tabs"><button class="on">Pontos</button><button onclick="destino('Estatísticas')">Calor</button></div></div>
+      <div class="tabs"><button class="on" onclick="telaOuvintesConectados()">Pontos</button><button onclick="destino('Estatísticas')">Calor</button></div></div>
     <div class="map">🗺️<br>O mapa mostra de onde os ouvintes estão escutando, assim que entrarem no servidor novo.</div>
   </div>
 </section>
@@ -1360,7 +1360,7 @@ body.escuro .chave-nova{background:#1d2752}
     <button class="pillbtn" onclick="carregar(true)" aria-label="Atualizar">↻</button>
   </div>
   <div class="tabs" style="margin-bottom:16px">
-    <button class="on">Pedidos recebidos</button>
+    <button class="on" onclick="carregarPedidosRecados()">Pedidos recebidos</button>
     <button onclick="window.open('/app/widget/pedidos','_blank')">Página de pedidos</button>
   </div>
   <div class="grid2">
@@ -1378,7 +1378,7 @@ body.escuro .chave-nova{background:#1d2752}
       <button class="pillbtn" onclick="destino('Pedidos de Músicas')">☑ Selecionar</button>
     </div>
     <div class="tabs" style="margin-bottom:14px">
-      <button class="on">Todos</button><button>Pelo nome</button><button>Do acervo</button>
+      <button class="on" onclick="filtrarPedidos('todos',this)">Todos</button><button onclick="filtrarPedidos('nome',this)">Pelo nome</button><button onclick="filtrarPedidos('pendentes',this)">Não tocados</button>
     </div>
     <p class="mut">Nenhum pedido ainda. Quando o servidor novo estiver no ar, os pedidos dos ouvintes aparecem aqui e entram na fila da rádio.</p>
   </div>
@@ -3516,8 +3516,17 @@ async function carregarPedidosRecados(){
     montarPedidos();
   }catch(e){ aviso(e.message); }
 }
+let filtroPedidos="todos";
+function filtrarPedidos(modo,btn){
+  filtroPedidos=modo;
+  if(btn&&btn.parentElement) [...btn.parentElement.children].forEach(b=>b.classList.toggle("on",b===btn));
+  montarPedidos();
+}
 function montarPedidos(){
-  const lista=window._pedidos||[];
+  const todos=window._pedidos||[];
+  const lista=filtroPedidos==="nome"
+    ? [...todos].sort((a,b)=>String(a.nome||"").localeCompare(String(b.nome||""),"pt-BR"))
+    : filtroPedidos==="pendentes" ? todos.filter(p=>!p.tocado) : todos;
   const hoje=new Date(); hoje.setHours(0,0,0,0);
   const deHoje=lista.filter(p=>p.quando>=hoje.getTime()).length;
   const nums=document.querySelectorAll("#scr-pedidos .grid2 .num");
@@ -3610,7 +3619,7 @@ function telaConfigPainelAntiga(){
     '<div class="card"><h3 style="font-size:19px">Sua conta</h3>'+
     '<p class="mut" style="margin:8px 0 14px">Porta/e-mail guardada neste aparelho: <b>'+esc(localStorage.getItem("ro2015-porta")||"—")+'</b></p>'+
     '<div class="chiprow"><button class="pillbtn" onclick="sair()">↩ Sair do painel</button>'+
-    '<button class="pillbtn" onclick="aviso(\'Para trocar a senha: saia, toque em Esqueci a senha e use o código de segurança.\')">🔑 Trocar a senha</button></div></div>'+
+    '<button class="pillbtn" onclick="telaConfigPainel()">🔑 Trocar a senha</button></div></div>'+
     '<div class="card"><h3 style="font-size:19px">Exibição</h3>'+
     '<p class="mut" style="margin:8px 0 14px">Mostrar ou esconder os blocos do dashboard e o modo compacto ficam no botão <b>Exibição</b>, lá no topo do dashboard.</p>'+
     '<button class="pillbtn" onclick="ir(\'inicio\')">⌂ Ir ao dashboard</button></div>');
@@ -6166,13 +6175,17 @@ async function encerrarChat(){
 }
 /* ---- Pedidos e Mural (desenho do vídeo, dados reais do site) ---- */
 function montarPedidos(){
-  const lista=window._pedidos||[];
+  const todos=window._pedidos||[];
+  const lista=(typeof filtroPedidos!=="undefined"&&filtroPedidos==="nome")
+    ? [...todos].sort((a,b)=>String(a.nome||"").localeCompare(String(b.nome||""),"pt-BR"))
+    : (typeof filtroPedidos!=="undefined"&&filtroPedidos==="pendentes")
+      ? todos.filter(p=>!p.tocado) : todos;
   const hoje=new Date(); hoje.setHours(0,0,0,0);
   const nums=document.querySelectorAll("#scr-pedidos .grid2 .num");
-  if(nums.length>=4){ nums[0].textContent=lista.filter(p=>p.quando>=hoje.getTime()).length;
-    nums[1].textContent=lista.filter(p=>!p.tocado).length;
-    nums[2].textContent=lista.filter(p=>p.tocado).length;
-    nums[3].textContent=lista.length; }
+  if(nums.length>=4){ nums[0].textContent=todos.filter(p=>p.quando>=hoje.getTime()).length;
+    nums[1].textContent=todos.filter(p=>!p.tocado).length;
+    nums[2].textContent=todos.filter(p=>p.tocado).length;
+    nums[3].textContent=todos.length; }
   const caixa=document.querySelector("#scr-pedidos .card:last-child");
   if(!caixa) return;
   const itens=lista.slice(0,50).map(p=>

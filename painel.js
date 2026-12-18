@@ -719,7 +719,7 @@ const vigia = { ultimaMusica: null, contadas: 0, idsHora: null, idsQuando: 0, ro
 function ehJingle(np) {
   const s = (np && np.song) || {};
   const texto = ((s.title || "") + " " + (s.artist || "") + " " + (np.playlist || "")).toLowerCase();
-  return /vinheta|hora certa|comercial|spot|jingle/.test(texto);
+  return /vinheta|hora certa|comercial|\bspot\b|jingle/.test(texto);
 }
 function minutoAlvo(np, agoraMs) {
   const falta = Math.max(0, (Number(np.duration) || 0) - (Number(np.elapsed) || 0));
@@ -1255,6 +1255,23 @@ async function passoVigia() {
     if (chave === vigia.ultimaMusica) return;
     const primeira = vigia.ultimaMusica === null;
     vigia.ultimaMusica = chave;
+    /* A vinheta dura ~4 segundos e o vigia consulta a cada 20s: quase
+       nunca ele a vê tocando, e desdeVinheta ficava null para sempre
+       depois de cada reinício do painel — a hora certa nunca falava
+       (conferido em 18/12/2026: madrugada e manhã sem nenhuma hora
+       certa, mesmo com a frequência em 12). A fonte confiável é o
+       histórico que vem na mesma resposta: contamos as músicas depois
+       da última vinheta do histórico (mais a atual). */
+    const historico = Array.isArray(d.song_history) ? d.song_history : [];
+    let desdeHist = null, achouVinheta = false;
+    for (const item of historico) {
+      const textoItem = (((item && item.song && item.song.title) || "") + " " +
+        ((item && item.playlist) || "")).toLowerCase();
+      if (/vinheta/.test(textoItem)) { achouVinheta = true; if (desdeHist === null) desdeHist = 0; break; }
+      if (!ehJingle(item)) desdeHist = (desdeHist === null ? 0 : desdeHist) + 1;
+    }
+    if (!achouVinheta) desdeHist = null; /* vinheta fora do histórico: não inventa */
+    if (desdeHist !== null && !ehJingle(np)) vigia.desdeVinheta = desdeHist + 1;
     if (ehJingle(np)) {
       /* vinheta tocou: zera a contagem para a hora certa cair longe dela
          (a própria hora certa não zera, senão ela se esconderia) */
@@ -1264,7 +1281,7 @@ async function passoVigia() {
     }
     if (primeira) return;
     vigia.contadas++;
-    if (vigia.desdeVinheta !== null) vigia.desdeVinheta++;
+    if (desdeHist === null && vigia.desdeVinheta !== null) vigia.desdeVinheta++;
     const frequencia = Math.min(100, Math.max(1, Number(cfg.frequencia) || 5));
     if (vigia.contadas < frequencia) return;
     /* Não embola com a vinheta (pedido do Alex em 17/12/2026): quem
@@ -1289,15 +1306,29 @@ async function passoVigia() {
        a hora certa simplesmente nunca falava, conferido no
        histórico de 18/12/2026 de madrugada.) Se ainda não vimos uma
        vinheta desde que o painel ligou, espera a primeira passar. */
-    if (vigia.desdeVinheta === null) return;
+    /* Posição onde a hora certa cairia em relação à última vinheta.
+       musicasAposVinheta pode passar de 5 (fila com itens passados),
+       por isso o módulo: o ciclo da vinheta é de 5 músicas. */
     const posicao = fila.musicasAposVinheta !== null &&
         fila.musicasAposVinheta !== undefined
-      ? fila.musicasAposVinheta
-      : (vigia.desdeVinheta + (fila.musicasNaFila || 0)) % 5;
-    if (posicao !== 2 && posicao !== 3) return;
-    vigia.contadas = 0;
+      ? fila.musicasAposVinheta % 5
+      : vigia.desdeVinheta !== null
+        ? (vigia.desdeVinheta + (fila.musicasNaFila || 0)) % 5
+        : null;
+    /* Nunca muda para sempre: passou muito da frequência, dispara na
+       primeira janela razoável — só não cola direto numa vinheta
+       (posição 0 = logo depois dela; 5/0 do ciclo = logo antes da
+       próxima). Sem saber a posição (desdeVinheta null e sem vinheta
+       na fila), o limite de espera também destrava. */
+    const atrasada = vigia.contadas >= frequencia + 5;
+    const muitoAtrasada = vigia.contadas >= frequencia + 10;
+    const janelaBoa = posicao === 2 || posicao === 3;
+    const janelaAceitavel = posicao !== null && posicao >= 1 && posicao <= 4;
+    if (!janelaBoa && !(atrasada && (janelaAceitavel || posicao === null)) &&
+        !muitoAtrasada) return;
     try {
       const alvo = await dispararHoraMinutos(np, d, fila);
+      vigia.contadas = 0; /* só zera depois de disparar: erro tenta de novo na próxima música, não daqui a 12 */
       const dados = lerStreaming();
       dados.horaMinutos.ultimoDisparo = { quando: new Date().toISOString(),
         horaFalada: alvo.hora + ":" + alvo.minuto };
@@ -2275,7 +2306,12 @@ async function api(req, res, url) {
         minutos: Object.assign({}, lerStreaming().horaMinutos, (() => {
           const pl = lista.find(p => RE_HORA_MINUTOS.test(String(p.name || "").trim()));
           return { playlistExiste: !!pl,
-            playlistArquivos: pl ? (Number(pl.num_songs) || 0) : 0 };
+            playlistArquivos: pl ? (Number(pl.num_songs) || 0) : 0,
+            /* diagnóstico do vigia (contadas/desdeVinheta/ultimoErro já
+               vem em horaMinutos): conferir sem abrir o servidor */
+            contadas: vigia.contadas, desdeVinheta: vigia.desdeVinheta,
+            vigia: { contadas: vigia.contadas, desdeVinheta: vigia.desdeVinheta,
+              ultimoErro: lerStreaming().horaMinutos.ultimoErro || null } };
         })()),
         erroServidor
       });

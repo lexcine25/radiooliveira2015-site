@@ -844,7 +844,7 @@ setInterval(() => { embaralharSePreciso().catch(() => {}); }, 10 * 60 * 1000).un
    AutoCue estiver ligado) e o campo certo é enable_auto_cue — a
    versão 2 conferia enable_autocue, nome que o servidor atual não
    usa, então o AutoCue podia continuar ligado sem a gente ver. */
-const TRANSICAO_VERSAO = 4;
+const TRANSICAO_VERSAO = 5;
 let ajustandoTransicao = false;
 function lerTransicaoServidor(estacao) {
   const bc = estacao && estacao.backend_config && typeof estacao.backend_config === "object"
@@ -853,6 +853,7 @@ function lerTransicaoServidor(estacao) {
     autocue: "enable_auto_cue" in bc ? !!bc.enable_auto_cue
       : ("enable_autocue" in bc ? !!bc.enable_autocue : null),
     replaygain: "enable_replaygain_metadata" in bc ? !!bc.enable_replaygain_metadata : null,
+    alvo: "master_me_loudness_target" in bc ? Number(bc.master_me_loudness_target) : null,
     processamento: "audio_processing_method" in bc ? String(bc.audio_processing_method || "")
       : ("nrj" in bc ? (bc.nrj ? "nrj" : "none") : null),
     precisaReiniciar: !!estacao.needs_restart };
@@ -866,13 +867,15 @@ function volumeEstavelOk(t) {
      (e só nas que têm etiqueta), não segura a dinâmica interna.
      Rádio profissional usa processador de broadcast: o master_me do
      próprio servidor (AGC lento + compressor + limiter, alvo
-     -14 LUFS) segura o volume firme sem pumping audível e sem
+     -12 LUFS (versão 5, 20:16: Alex ainda ouviu mexer; medido
+     -14,5 LUFS/LRA 2,7 com alvo -14, curto -15,8..-13,5 —
+     alvo -12 aperta o limiter e firma mais)) segura o volume firme sem pumping audível e sem
      estourar. Simulação na captura real: faixa de loudness caiu
      de 5,2 para 1,7 LU. Nas versões antigas sem master_me, o
      normalize do Liquidsoap (nrj) é o equivalente disponível. */
   return t.replaygain !== false && t.autocue !== true &&
-    (t.processamento === null || t.processamento === "master_me" ||
-     t.processamento === "nrj");
+    (t.processamento === null || t.processamento === "nrj" ||
+     (t.processamento === "master_me" && t.alvo === -12));
 }
 /* Vinheta só entre músicas completas: sem "interrupt" na playlist
    (essa opção corta a música que está tocando) e sem cue/fade
@@ -950,7 +953,7 @@ async function garantirTransicaoSemMontar(origem) {
           e.backend_config.enable_replaygain_metadata = true;
         if ("audio_processing_method" in e.backend_config) {
           e.backend_config.audio_processing_method = "master_me";
-          e.backend_config.master_me_loudness_target = -14;
+          e.backend_config.master_me_loudness_target = -12;
           e.backend_config.post_processing_include_live = true;
         } else if ("nrj" in e.backend_config) e.backend_config.nrj = true;
       });
@@ -972,7 +975,7 @@ async function garantirTransicaoSemMontar(origem) {
       logPainel("Transição sem montar música aplicada (" + (origem || "automatico") +
         "): crossfade " + (antes.tipo || "?") + "/" + antes.segundos +
         "s -> desligado/0s" + (antes.autocue === true ? ", AutoCue desligado" : "") +
-        ", volume firme (ReplayGain + processador master_me -14 LUFS)" +
+        ", volume firme (ReplayGain + processador master_me -12 LUFS)" +
         ", AutoDJ reiniciado uma vez pra valer.");
     }
     const vinheta = await garantirVinhetaSemCortar();

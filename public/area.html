@@ -358,7 +358,16 @@ function pintaVideos(videos){
   document.querySelectorAll('[data-video]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/video-apagar',{id:b.dataset.video});pintaVideos(j.videos);});
 }
 function pintaCelular(lista){
-  $('listaCelular').innerHTML=lista.map(v=>`<div class="item"><div class="info"><b>${esc(v.titulo)}</b><small>vídeo do celular</small></div><div class="acoes"><button class="btn perigo" data-celular="${esc(v.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum vídeo do celular ainda.</p>';
+  $('listaCelular').innerHTML=lista.map(v=>`<div class="item"><div class="info" style="flex:1"><input data-celular-titulo="${esc(v.id)}" maxlength="160" value="${esc(v.titulo)}" aria-label="Título do vídeo"><small>vídeo do celular</small></div><div class="acoes"><button class="btn mini" data-celular-editar="${esc(v.id)}">✏️ Editar título</button><button class="btn perigo" data-celular="${esc(v.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum vídeo do celular ainda.</p>';
+  document.querySelectorAll('[data-celular-editar]').forEach(b=>b.onclick=async()=>{
+    const campo=document.querySelector('[data-celular-titulo="'+CSS.escape(b.dataset.celularEditar)+'"]');
+    const titulo=campo?campo.value.trim():'';
+    if(!titulo)return erro('msgCelular','Escreva o novo título do vídeo.');
+    b.disabled=true;const rotulo=b.textContent;b.textContent='⏳ Salvando…';ok('msgCelular','Salvando o novo título…');
+    const{status,j}=await api('/api/area/video-celular-titulo',{id:b.dataset.celularEditar,titulo});
+    if(status===200){pintaCelular(j.videosCelular||[]);ok('msgCelular','✅ Título salvo! Já aparece no site e na Roku.');}
+    else{b.disabled=false;b.textContent=rotulo;erro('msgCelular',j.erro||'Não consegui salvar o título. Tenta de novo.');}
+  });
   document.querySelectorAll('[data-celular]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/video-celular-apagar',{id:b.dataset.celular});pintaCelular(j.videosCelular||[]);});
 }
 $('btnCelular').onclick=()=>{

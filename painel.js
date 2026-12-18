@@ -862,8 +862,9 @@ let instalandoHomem1 = false;
 async function listarArquivosPasta(pasta) {
   const vistos = new Map();
   for (let pagina = 1; pagina <= 100; pagina++) {
-    const d = await azura("GET", S + "/files/list?currentDirectory=" +
-      encodeURIComponent(pasta) + "&page=" + pagina);
+    const d = await azura("GET", S + "/files/list?" +
+      (pasta ? "currentDirectory=" + encodeURIComponent(pasta) + "&" : "") +
+      "page=" + pagina);
     const itens = Array.isArray(d) ? d : (d.files || d.items || d.rows || []);
     let novos = 0;
     for (const i of itens) {
@@ -875,6 +876,8 @@ async function listarArquivosPasta(pasta) {
         id,
         uniqueId: m.unique_id || i.unique_id || null,
         nome: String(i.name || m.path || i.path || "").split("/").pop(),
+        caminho: String(i.path || m.path || i.name || ""),
+        pasta: pasta || "",
         playlists: Array.isArray(m.playlists)
           ? m.playlists.map(x => Number(typeof x === "object" ? x.id : x)).filter(Boolean)
           : null /* sem a lista na resposta: buscamos o arquivo antes de atribuir */
@@ -887,6 +890,29 @@ async function listarArquivosPasta(pasta) {
     if (totalPaginas && pagina >= totalPaginas) break;
   }
   return [...vistos.values()];
+}
+/* Todas as pastas da biblioteca (raiz incluída), para varreduras que
+   não podem deixar cópia esquecida fora das pastas conhecidas — foi
+   assim que uma vinheta-1 antiga (voz de mulher) voltou ao ar em
+   18/12/2026 mesmo depois de instalar as longas: ela morava numa
+   pasta que o instalador não olhava. Se a lista de pastas falhar,
+   devolvemos as conhecidas + raiz e marcamos incompleta, para quem
+   chamou não prometer limpeza total sem ter varrido tudo. */
+async function listarPastasBiblioteca() {
+  const conhecidas = ["", PASTA_VINHETAS_HOMEM1, "vinhetas", "vinhetas-longas"];
+  try {
+    const d = await azura("GET", S + "/files/directories");
+    const linhas = Array.isArray(d) ? d : (d.rows || d.directories || d.items || []);
+    const pastas = new Set(conhecidas);
+    for (const x of linhas) {
+      const p = String(typeof x === "string" ? x : (x.path || x.name || ""))
+        .replace(/^\/+|\/+$/g, "");
+      pastas.add(p);
+    }
+    return { pastas: [...pastas], completa: true };
+  } catch (e) {
+    return { pastas: conhecidas, completa: false, erro: e.message };
+  }
 }
 /* Atribui os arquivos à playlist preservando as outras playlists de
    cada um (mesmo PUT /file/{id} do editor/upload). Sem atribuição em
@@ -2587,16 +2613,36 @@ async function api(req, res, url) {
       if (r.falhas.length && !r.atribuidos && !r.jaEstavam)
         return json(res, 502, { erro: "Subi as vinhetas longas, mas não consegui colocar na playlist: " +
           r.falhas[0].erro + ". As atuais continuam no ar." });
-      /* Tira da playlist as curtas vinheta-1..4 (ficam no servidor) */
+      /* Tira da playlist TODAS as curtas vinheta-1..4, de qualquer
+         pasta (ficam guardadas no servidor). Varre a biblioteca
+         inteira — raiz e todas as pastas — porque cópia esquecida
+         fora de vinhetas-homem1/ e vinhetas/ voltou ao ar com a voz
+         antiga em 18/12/2026. Assim a playlist Vinhetas fica só com
+         as 6 longas. Idempotente: clicar de novo não tira nada. */
       let tiradas = 0; const falhasTirar = [];
-      const candidatas = [];
-      for (const pasta of [PASTA_VINHETAS_HOMEM1, "vinhetas"]) {
-        const itens = await listarArquivosPasta(pasta).catch(() => []);
-        for (const i of itens)
-          if (/^vinheta-[1-4]\.mp3$/i.test(i.nome) &&
-              !candidatas.some(c => c.id === i.id)) candidatas.push(i);
+      const tiradasDetalhe = [];
+      const candidatas = new Map();
+      const { pastas, completa, erro: erroPastas } = await listarPastasBiblioteca();
+      if (!completa)
+        falhasTirar.push("não consegui listar todas as pastas (" + erroPastas +
+          "); varri só as conhecidas e a raiz");
+      let indicePasta = 0;
+      async function varrerPasta() {
+        while (indicePasta < pastas.length) {
+          const pasta = pastas[indicePasta++];
+          let itens;
+          try { itens = await listarArquivosPasta(pasta); }
+          catch (e) {
+            falhasTirar.push("pasta " + (pasta || "(raiz)") + ": " + e.message);
+            continue;
+          }
+          for (const i of itens)
+            if (/^vinheta-[1-4]\.mp3$/i.test(i.nome) && !candidatas.has(i.id))
+              candidatas.set(i.id, i);
+        }
       }
-      for (const arq of candidatas) {
+      await Promise.all(Array.from({ length: Math.min(4, pastas.length) }, varrerPasta));
+      for (const arq of candidatas.values()) {
         try {
           let atuais = arq.playlists;
           if (!Array.isArray(atuais)) {
@@ -2607,20 +2653,30 @@ async function api(req, res, url) {
           await azura("PUT", S + "/file/" + arq.id,
             { playlists: atuais.filter(id => id !== vinId) });
           tiradas++;
-        } catch (e) { falhasTirar.push(e.message); }
+          const pastaArq = arq.caminho && arq.caminho.includes("/")
+            ? arq.caminho.slice(0, arq.caminho.lastIndexOf("/"))
+            : (arq.pasta || "");
+          tiradasDetalhe.push({ arquivo: arq.nome, pasta: pastaArq || "(raiz)" });
+        } catch (e) { falhasTirar.push(arq.nome + ": " + e.message); }
       }
+      const pastasTiradas = [...new Set(tiradasDetalhe.map(t => t.pasta))];
       const naPlaylist = r.atribuidos + r.jaEstavam;
       const falhasTotal = falhasSubir.length + r.falhas.length + falhasTirar.length;
       logPainel("Vinhetas longas instaladas: " + subidas + " subida(s), " +
         reutilizadas + " já estava(m) no servidor, " + naPlaylist +
-        " na playlist Vinhetas, " + tiradas + " curta(s) tirada(s) da playlist, " +
+        " na playlist Vinhetas, " + tiradas + " curta(s) tirada(s) da playlist" +
+        (pastasTiradas.length ? " (de: " + pastasTiradas.join(", ") + ")" : "") +
+        ", " + pastas.length + " pasta(s) varrida(s), " +
         falhasTotal + " falha(s).");
       return json(res, 200, { ok: falhasTotal === 0, subidas, reutilizadas,
-        naPlaylist, tiradas, falhas: falhasTotal,
+        naPlaylist, tiradas, tiradasDetalhe, pastasVarridas: pastas.length,
+        varreduraCompleta: completa && !falhasTirar.length, falhas: falhasTotal,
         mensagem: "Tudo certo! Vinhetas longas profissionais no ar: " + naPlaylist +
           " na playlist (" + subidas + " subida(s) agora" +
           (reutilizadas ? ", " + reutilizadas + " já estava(m) no servidor" : "") +
-          ") e " + tiradas + " curtinha(s) fora dela (guardadas no servidor)." +
+          ") e " + tiradas + " curtinha(s) fora dela" +
+          (pastasTiradas.length ? " (de: " + pastasTiradas.join(", ") + ")" : "") +
+          " — guardadas no servidor, varri " + pastas.length + " pasta(s)." +
           (falhasTotal ? " ⚠️ " + falhasTotal + " falha(s) — aperte o botão de novo para completar." : "") });
     }
 

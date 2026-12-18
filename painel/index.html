@@ -1173,7 +1173,8 @@ body.escuro .chave-nova{background:#1d2752}
     <p class="mut" style="margin-bottom:14px">Para o seu programa de transmissão</p>
     <div class="row" style="margin-bottom:18px">
       <div class="tabs" id="connTabs" style="flex:1">
-        <button class="on" onclick="connTab('streaming',this)">Streaming</button>
+        <button class="on" onclick="connTab('player',this)">Player (IP:porta)</button>
+        <button onclick="connTab('streaming',this)">Streaming</button>
         <button onclick="connTab('autodj',this)">AutoDJ</button>
         <button onclick="connTab('ftp',this)">FTP</button>
       </div>
@@ -2549,11 +2550,12 @@ function filtrarPlaylists(v){ montarPlaylists(v); }
 
 /* ===== Dados de conexão ===== */
 const CONN={
+  player:[["IP / Servidor","endereço do servidor da rádio",CONFIG.servidor],["Porta","porta do player (igual XCast)","8000"],["Mount","ponto do play","/radio.mp3"],["IP:porta","pra colar no player de outro lugar",CONFIG.servidor+":8000"],["Link completo do play","endereço inteiro do áudio","http://"+CONFIG.servidor+":8000/radio.mp3"],["Link seguro","mesmo play com https","https://"+CONFIG.servidor+":8000/radio.mp3"],["Link do seu domínio","pra divulgar pros ouvintes","https://radiooliveira2015.com.br/radio.mp3"]],
   streaming:[["Servidor","endereço do servidor",CONFIG.servidor],["Porta","porta do locutor (Mixxx/WebDJ)","8005"],["Usuário","usuário do locutor","alex"],["Senha","senha do locutor (fica só com você)","••••••••••"],["Bitrate","qualidade máxima",CONFIG.bitrate]],
   autodj:[["Servidor","endereço do AutoDJ",CONFIG.servidor],["Estação","nome da estação",CONFIG.estacao],["Mount","ponto de montagem","/radio.mp3"],["Bitrate","qualidade do AutoDJ","128 Kbps · MP3"]],
   ftp:[["Servidor","endereço SFTP",CONFIG.servidor],["Porta","porta de arquivos","2022"],["Usuário","usuário de arquivos","alex"],["Senha","senha de arquivos (fica só com você)","••••••••••"]]
 };
-let connAtual="streaming";
+let connAtual="player";
 function connTab(t,btn){
   connAtual=t;
   document.querySelectorAll("#connTabs button").forEach(b=>b.classList.toggle("on",b===btn));
@@ -4021,7 +4023,8 @@ function telaDadosConexao(){
     '<div class="stats-grid">'+statCard("Servidor","Icecast",CONFIG.servidor)+
     statCard("Qualidade","128 Kbps","MP3, estéreo")+statCard("AutoDJ","Disponível","tocando a programação")+"</div>"+
     '<div class="card"><div class="row" style="margin-bottom:14px"><div class="tabs" id="connTabs2" style="flex:1;flex-wrap:wrap">'+
-    '<button class="on" onclick="connTab2(\'streaming\',this)">Streaming Ao Vivo</button>'+
+    '<button class="on" onclick="connTab2(\'player\',this)">Player (IP:porta)</button>'+
+    '<button onclick="connTab2(\'streaming\',this)">Streaming Ao Vivo</button>'+
     '<button onclick="connTab2(\'autodj\',this)">AutoDJ Ao Vivo</button>'+
     '<button onclick="connTab2(\'ftp\',this)">FTP</button></div>'+
     '<button class="pillbtn" onclick="copiarTudo()">⧉ Copiar tudo</button></div>'+
@@ -4031,7 +4034,7 @@ function telaDadosConexao(){
     '<p style="line-height:1.7;margin-top:8px">Para <b>falar ao vivo</b> (Mixxx ou WebDJ), use a porta do locutor: <b>8005</b>, usuário <b>alex</b>, servidor <b>'+esc(CONFIG.servidor)+'</b>. '+
     'O <b>AutoDJ</b> já toca sozinho no ponto <b>/radio.mp3</b> em 128 Kbps — não precisa conectar nada. '+
     'Para <b>enviar músicas em lote</b>, use o SFTP na porta <b>2022</b>. Cada porta tem sua senha, guardada só com você.</p></div>');
-  connTab2("streaming",document.querySelector("#connTabs2 button"));
+  connTab2("player",document.querySelector("#connTabs2 button"));
 }
 async function telaMultiPoint(){
   telaGenerica("Streaming","Gerenciar MultiPoint","Vários pontos de transmissão da mesma rádio",
@@ -6889,7 +6892,7 @@ async function apagarWebhook(id){
 
 try{ const p=localStorage.getItem("ro2015-porta"); if(p) $("loginPorta").value=p; }catch(e){}
 
-connTab("streaming",document.querySelector("#connTabs button"));
+connTab("player",document.querySelector("#connTabs button"));
 agruparBlocos(); aplicarExibicao();
 montarGrade(); desenharGrafico(); verificarSessao();
 setInterval(()=>carregar(false),30000);

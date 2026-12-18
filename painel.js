@@ -181,14 +181,15 @@ const STREAMING_PADRAO = {
   campanhas: [],
   blocosComerciais: [],
   opcoesIntervalo: { vinhetaEntrada: true, comerciais: true, vinhetaSaida: true },
-  recadosAprovados: []
+  recadosAprovados: [],
+  embaralhamento: { ultimoDia: null, ultimoEm: null, playlists: [], falhas: [] }
 };
 function lerStreaming() {
   try {
     const lido = JSON.parse(fs.readFileSync(STREAMING_FILE, "utf8"));
     const base = JSON.parse(JSON.stringify(STREAMING_PADRAO));
     const dados = Object.assign(base, lido);
-    for (const k of ["geo", "protecao", "flood", "sala", "configRadio", "relay", "preferencias", "player", "widgets", "autodj", "opcoesIntervalo", "horaMinutos"])
+    for (const k of ["geo", "protecao", "flood", "sala", "configRadio", "relay", "preferencias", "player", "widgets", "autodj", "opcoesIntervalo", "horaMinutos", "embaralhamento"])
       dados[k] = Object.assign({}, STREAMING_PADRAO[k], lido[k] || {});
     dados.preferencias.notificacoes = Object.assign({}, STREAMING_PADRAO.preferencias.notificacoes,
       (lido.preferencias && lido.preferencias.notificacoes) || {});
@@ -695,6 +696,96 @@ async function atualizarPlaylist(id, mudancas) {
   Object.assign(corpo, mudancas);
   return azura("PUT", S + "/playlist/" + id, corpo);
 }
+
+/* ---------- embaralhar as músicas (pedido do Alex em 18/12/2026) ----------
+   "Bota embaralhada pra não ficar repetindo todos os dias... não
+   começar sempre na mesma música". Como garante:
+   1) toda playlist de MÚSICA fica com order="shuffle" no servidor:
+      o AutoDJ monta uma fila embaralhada e toca TODAS as músicas uma
+      vez antes de repetir qualquer uma (diferente de "random", que
+      pode repetir a mesma em pouco tempo, e de "sequential", que
+      sempre começa na mesma). avoid_duplicates ligado também.
+   2) todo dia às 04:30 (America/Sao_Paulo, antes da grade das 04:45)
+      o painel reembaralha (POST /playlist/{id}/reshuffle) todas as
+      playlists de música: a ordem de hoje é outra, nunca a de ontem.
+      Na primeira vez (ou se o painel reiniciar num dia ainda não
+      embaralhado) roda na hora. O dia fica gravado em streaming.json
+      pra não reembaralhar de novo a cada reinício no mesmo dia.
+   3) botão "Embaralhar músicas" na tela Playlists força na hora.
+   NÃO embaralha vinhetas, hora certa, disparos nem comerciais:
+   só playlist type="default" de músicas, sem is_jingle. Grade,
+   horários e agendamento são preservados (atualizarPlaylist devolve
+   todos os campos como estão, mudando só order/avoid_duplicates).
+   Nada é apagado. Se a API falhar, registra e tenta no próximo ciclo. */
+const RE_NAO_EMBARALHAR = /^(vinhetas|hora certa.*|disparos de texto|comerciais?|spots?|jingles?)$/i;
+function ehPlaylistMusica(pl) {
+  if (!pl || !pl.id) return false;
+  const nome = String(pl.name || "").trim();
+  if (!nome || RE_NAO_EMBARALHAR.test(nome)) return false;
+  if (pl.is_jingle) return false;
+  if (pl.type && pl.type !== "default") return false;
+  if (pl.source && pl.source !== "songs") return false;
+  return true;
+}
+let embaralhando = false;
+async function embaralharPlaylistsMusica(origem) {
+  if (!AZURA_KEY || embaralhando) return null;
+  embaralhando = true;
+  const resumo = { origem: origem || "automatico", embaralhadas: [],
+    ajustadas: [], ignoradas: [], falhas: [] };
+  try {
+    const lista = await listarPlaylists();
+    for (const pl of lista) {
+      if (!ehPlaylistMusica(pl)) { resumo.ignoradas.push(pl.name || pl.id); continue; }
+      try {
+        if (pl.order !== "shuffle" || pl.avoid_duplicates !== true) {
+          await atualizarPlaylist(pl.id, { order: "shuffle", avoid_duplicates: true });
+          resumo.ajustadas.push(pl.name);
+        }
+        await azura("POST", S + "/playlist/" + pl.id + "/reshuffle");
+        resumo.embaralhadas.push(pl.name);
+      } catch (e) {
+        resumo.falhas.push((pl.name || pl.id) + ": " + e.message);
+      }
+    }
+    const dados = lerStreaming();
+    dados.embaralhamento = { ultimoDia: diaSaoPaulo(), ultimoEm: new Date().toISOString(),
+      playlists: resumo.embaralhadas, falhas: resumo.falhas };
+    salvarStreaming(dados);
+    logPainel("Músicas embaralhadas (" + resumo.origem + "): " +
+      (resumo.embaralhadas.join(", ") || "nenhuma") +
+      (resumo.ajustadas.length ? " · ordem ajustada para embaralhada em: " + resumo.ajustadas.join(", ") : "") +
+      (resumo.falhas.length ? " · falhas: " + resumo.falhas.join("; ") : "") + ".");
+    return resumo;
+  } catch (e) {
+    logPainel("Embaralhar músicas falhou: " + e.message + " — tento de novo no próximo ciclo.");
+    resumo.falhas.push(e.message);
+    return resumo;
+  } finally { embaralhando = false; }
+}
+function diaSaoPaulo(quando) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo",
+    year: "numeric", month: "2-digit", day: "2-digit" }).format(quando || new Date());
+}
+function horaSaoPaulo(quando) {
+  const partes = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo",
+    hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(quando || new Date());
+  const pega = t => Number((partes.find(p => p.type === t) || {}).value || 0);
+  return pega("hour") * 60 + pega("minute");
+}
+async function embaralharSePreciso() {
+  if (!AZURA_KEY) return;
+  const ultimoDia = (lerStreaming().embaralhamento || {}).ultimoDia;
+  const hoje = diaSaoPaulo();
+  if (ultimoDia === hoje) return;
+  /* Dia novo: embaralha às 04:30, antes da grade das 04:45. Se o
+     painel só subiu depois disso (ou nunca embaralhou), roda já. */
+  if (!ultimoDia || horaSaoPaulo() >= 4 * 60 + 30)
+    await embaralharPlaylistsMusica("automatico do dia");
+}
+setTimeout(() => { embaralharSePreciso().catch(() => {}); }, 5000).unref();
+setInterval(() => { embaralharSePreciso().catch(() => {}); }, 10 * 60 * 1000).unref();
+
 function lerFrequencia(b) {
   const frequencia = Number(b.frequencia);
   if (!Number.isInteger(frequencia) || frequencia < 1 || frequencia > 100) return null;
@@ -2392,6 +2483,18 @@ async function api(req, res, url) {
       logPainel("Playlist criada: \"" + v.corpo.name + "\".");
       return json(res, 201, { ok: true, playlist: criada,
         mensagem: "Tudo certo! Playlist \"" + v.corpo.name + "\" criada." });
+    }
+    if (rota === "/painel/api/playlists/embaralhar" && req.method === "POST") {
+      const r = await embaralharPlaylistsMusica("botao do painel");
+      if (!r) return json(res, 409, { erro: "Já estou embaralhando agora. Espera um instante e aperta de novo." });
+      if (!r.embaralhadas.length)
+        return json(res, 502, { erro: "Não consegui embaralhar agora" +
+          (r.falhas.length ? ": " + r.falhas[0] : ".") });
+      return json(res, 200, { ok: true, embaralhadas: r.embaralhadas,
+        ajustadas: r.ajustadas, falhas: r.falhas,
+        mensagem: "Tudo certo! Músicas embaralhadas: " + r.embaralhadas.join(", ") +
+          ". Todo dia às 04:30 embaralho de novo sozinho, pra não repetir a mesma ordem." +
+          (r.falhas.length ? " Falhou em: " + r.falhas.join("; ") : "") });
     }
     const mPlaylist = rota.match(/^\/painel\/api\/playlists\/(\d+)\/(toggle|reshuffle)$/);
     if (mPlaylist && req.method === "POST")
@@ -5699,4 +5802,4 @@ function ouvir(){
 </script></body></html>`;
 }
 
-module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas };
+module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica };

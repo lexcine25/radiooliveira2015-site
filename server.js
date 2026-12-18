@@ -129,6 +129,74 @@ function salvar() {
 }
 if (migrarEnquete) salvar();
 
+// ---- Vídeos do celular: converter para H.264 (toca na Roku e em tudo) ----
+// Vídeo de celular costuma vir HEVC/H.265, que Roku HD não decodifica.
+// Toda conversão gera MP4 H.264 High yuv420p + AAC 128k, faststart,
+// no máximo 720 no lado maior (vertical continua vertical).
+let filaConversao = Promise.resolve();
+function enfileirarConversao(tarefa) {
+  const p = filaConversao.then(tarefa, tarefa);
+  filaConversao = p.catch(() => {});
+  return p;
+}
+function rodarFfmpeg(args, timeoutMs) {
+  return new Promise((resolve) => {
+    let saida = '';
+    let ff;
+    try { ff = spawn(FFMPEG, args); } catch { return resolve({ ok: false, saida }); }
+    const timer = setTimeout(() => { try { ff.kill('SIGKILL'); } catch {} }, timeoutMs);
+    ff.stderr.on('data', (d) => { saida += d; if (saida.length > 200000) saida = saida.slice(-100000); });
+    ff.on('error', () => { clearTimeout(timer); resolve({ ok: false, saida }); });
+    ff.on('close', (codigo) => { clearTimeout(timer); resolve({ ok: codigo === 0, saida }); });
+  });
+}
+async function infoVideo(arquivo) {
+  const r = await rodarFfmpeg(['-nostdin', '-i', arquivo], 30000);
+  const v = /Video:\s*([a-z0-9]+).*?(\d{2,5})x(\d{2,5})/i.exec(r.saida);
+  const a = /Audio:\s*([a-z0-9]+)/i.exec(r.saida);
+  if (!v) return null;
+  return { codec: v[1].toLowerCase(), largura: +v[2], altura: +v[3], audio: a ? a[1].toLowerCase() : '' };
+}
+// Converte `origem` e substitui atomicamente por MP4 H.264.
+// Retorna o nome final do arquivo, ou null se falhar (original intacto).
+async function converterVideoRoku(origem) {
+  const info = await infoVideo(origem);
+  if (!info) return null;
+  const jaBom = info.codec === 'h264' && (info.audio === 'aac' || !info.audio)
+    && Math.max(info.largura, info.altura) <= 720 && /\.mp4$/i.test(origem);
+  if (jaBom) return path.basename(origem);
+  const destinoFinal = origem.replace(/\.(mp4|webm|mov|m4v)$/i, '') + '.mp4';
+  const tmp = destinoFinal + '.convertendo.mp4';
+  try { fs.unlinkSync(tmp); } catch {}
+  const r = await rodarFfmpeg(['-nostdin', '-loglevel', 'error', '-y', '-i', origem,
+    '-map', '0:v:0', '-map', '0:a?',
+    '-vf', "scale='if(gt(iw,ih),min(720,iw),-2)':'if(gt(iw,ih),-2,min(720,ih))'",
+    '-c:v', 'libx264', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
+    '-crf', '23', '-preset', 'veryfast',
+    '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', tmp], 8 * 60 * 1000);
+  const infoNovo = r.ok ? await infoVideo(tmp) : null;
+  let tamanho = 0;
+  try { tamanho = fs.statSync(tmp).size; } catch {}
+  if (!r.ok || !infoNovo || infoNovo.codec !== 'h264' || !tamanho) {
+    try { fs.unlinkSync(tmp); } catch {}
+    console.error('Conversão de vídeo falhou, mantendo original:', path.basename(origem));
+    return null;
+  }
+  fs.renameSync(tmp, destinoFinal); // substituição atômica
+  if (destinoFinal !== origem) { try { fs.unlinkSync(origem); } catch {} }
+  return path.basename(destinoFinal);
+}
+// Vídeos antigos: converte uma vez na subida, marcando no banco.
+async function converterVideosAntigos() {
+  for (const v of db.videosCelular || []) {
+    if (!v || !v.arquivo || v.convertidoRoku) continue;
+    const arquivo = path.join(DATA_DIR, 'videos', path.basename(v.arquivo));
+    if (!fs.existsSync(arquivo)) { v.convertidoRoku = true; continue; }
+    const nome = await enfileirarConversao(() => converterVideoRoku(arquivo));
+    if (nome) { v.arquivo = nome; v.convertidoRoku = true; salvar(); }
+  }
+}
+
 // presença (online) e sessões da área: só em memória
 const presenca = new Map(); // sid -> última vez visto (ms)
 const contados = new Map(); // sid -> quando contou visita
@@ -497,7 +565,7 @@ const servidor = http.createServer(async (req, res) => {
     if (req.method === 'GET' && p === '/api/agora') return responde(res, 200, await buscaAgora());
     if (req.method === 'GET' && p === '/api/saude') return responde(res, 200, { ok: true });
 
-    if (req.method === 'GET' && p.startsWith('/videos-celular/')) {
+    if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/videos-celular/')) {
       const nome = path.basename(decodeURIComponent(p));
       const arquivo = path.join(DATA_DIR, 'videos', nome);
       if (!/^[\w-]+\.(mp4|webm|mov|m4v)$/i.test(nome) || !fs.existsSync(arquivo)) { res.writeHead(404); return res.end('Vídeo não encontrado'); }
@@ -510,9 +578,11 @@ const servidor = http.createServer(async (req, res) => {
         if (isNaN(ini) || ini < 0 || ini >= tam) { res.writeHead(416, { 'Content-Range': 'bytes */' + tam }); return res.end(); }
         fim = Math.min(fim, tam - 1);
         res.writeHead(206, { 'Content-Type': tipo, 'Content-Length': fim - ini + 1, 'Content-Range': `bytes ${ini}-${fim}/${tam}`, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400' });
+        if (req.method === 'HEAD') return res.end();
         return fs.createReadStream(arquivo, { start: ini, end: fim }).pipe(res);
       }
       res.writeHead(200, { 'Content-Type': tipo, 'Content-Length': tam, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400' });
+      if (req.method === 'HEAD') return res.end();
       return fs.createReadStream(arquivo).pipe(res);
     }
     if (req.method === 'POST' && p === '/api/area/video-celular') {
@@ -531,14 +601,19 @@ const servidor = http.createServer(async (req, res) => {
       const saida = fs.createWriteStream(destino);
       let bytes = 0; let estourou = false;
       await new Promise((resolve) => {
-        req.on('data', (c) => { bytes += c.length; if (bytes > 150 * 1024 * 1024) { estourou = true; req.destroy(); } });
+        req.on('data', (c) => { bytes += c.length; if (bytes > 150 * 1024 * 1024 && !estourou) { estourou = true; req.unpipe(saida); saida.end(); req.destroy(); } });
         req.pipe(saida);
-        saida.on('finish', resolve); saida.on('error', resolve); req.on('error', resolve); req.on('close', resolve);
+        // Só segue quando o arquivo terminou de gravar (a conversão lê ele).
+        saida.on('finish', resolve); saida.on('error', resolve);
+        req.on('error', () => { try { saida.end(); } catch {} });
       });
       if (estourou || !bytes) { try { fs.unlinkSync(destino); } catch {} return responde(res, 413, { erro: 'O vídeo ficou muito grande (máximo 150 MB). Tente um vídeo menor.' }); }
-      db.videosCelular.unshift({ id, titulo, arquivo: nome, quando: Date.now() });
+      // Converte para H.264 antes de entrar na lista (Roku não toca HEVC).
+      // Se a conversão falhar, o vídeo original entra mesmo assim.
+      const nomeFinal = await enfileirarConversao(() => converterVideoRoku(destino));
+      db.videosCelular.unshift({ id, titulo, arquivo: nomeFinal || nome, quando: Date.now(), convertidoRoku: !!nomeFinal });
       salvar();
-      return responde(res, 200, { ok: true, videosCelular: db.videosCelular });
+      return responde(res, 200, { ok: true, videosCelular: db.videosCelular, ...(nomeFinal ? {} : { aviso: 'Vídeo publicado, mas a conversão para a Roku falhou; ele pode não abrir na TV.' }) });
     }
     if (req.method === 'GET' && p.startsWith('/apps-ingles/')) {
       const nome = path.basename(decodeURIComponent(p));
@@ -912,6 +987,7 @@ const servidor = http.createServer(async (req, res) => {
 });
 
 buscaFutebol(); // já busca as notícias de futebol ao ligar
+converterVideosAntigos().catch((e) => console.error('Conversão de vídeos antigos:', e.message));
 
 // Completa a capa dos vídeos sociais antigos que ficaram sem miniatura
 (async () => {

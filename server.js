@@ -934,6 +934,15 @@ const servidor = http.createServer(async (req, res) => {
         db.videosSociais = db.videosSociais.slice(0, 24); salvar();
         return responde(res, 200, { ok: true, videosSociais: db.videosSociais });
       }
+      if (p === '/api/area/video-celular-titulo') {
+        const titulo = texto(corpo.titulo, 160);
+        if (!titulo) return responde(res, 400, { erro: 'Escreva o novo título do vídeo.' });
+        if (String(corpo.titulo || '').trim().length > 160) return responde(res, 400, { erro: 'O título pode ter no máximo 160 letras.' });
+        const alvo = (db.videosCelular || []).find((v) => v.id === corpo.id);
+        if (!alvo) return responde(res, 404, { erro: 'Vídeo não encontrado. Atualize a página e tente de novo.' });
+        alvo.titulo = titulo; salvar();
+        return responde(res, 200, { ok: true, videosCelular: db.videosCelular });
+      }
       if (p === '/api/area/video-celular-apagar') {
         const alvo = (db.videosCelular || []).find((v) => v.id === corpo.id);
         if (alvo) { try { fs.unlinkSync(path.join(DATA_DIR, 'videos', path.basename(alvo.arquivo))); } catch {} }

@@ -3827,9 +3827,10 @@ function pintarDisparar(){
       '<div class="chiprow"><button class="pillbtn" onclick="falarPrevia($(\'dispTexto\').value,1,$(\'dispVoz\').value)">🔊 Ouvir prévia</button>'+
       '<button class="pillbtn" onclick="gravarAudioPainel(\'dispGravacao\')">🎤 Gravar minha voz</button></div>'+
       '<p class="mut" id="dispGravacao" style="margin-top:10px"></p>'+
-      '<p class="note" style="margin-top:12px">Sendo honesto: o servidor não gera voz sozinho. A prévia usa a voz deste aparelho; para ir ao ar, grave sua voz ou envie um áudio pronto — aí ele entra na fila de verdade.</p>'+
+      '<p class="note" style="margin-top:12px">🎙️ O painel lê sua mensagem em <b>voz de locutor</b> e coloca na fila da rádio. A prévia usa a voz deste aparelho (só para conferir o texto); se preferir, grave sua própria voz no botão acima.</p>'+
       campo("dispQuandoTexto","Agendar para (opcional)","","type=\"datetime-local\"")+
-      '<button class="darkbtn" onclick="enviarDisparoTexto()">Disparar agora</button></div>';
+      '<button class="darkbtn" id="btnDisparoTexto" onclick="enviarDisparoTexto()">🎙️ Disparar mensagem falada</button>'+
+      '<p class="mut" id="dispTextoStatus" style="margin-top:10px;line-height:1.6"></p></div>';
   } else if(DISPARO.modo==="Música FTP"){
     corpo='<div class="card"><div class="campo"><label for="dispPasta">Pasta de músicas</label><select id="dispPasta" onchange="carregarArquivosDisparo()">'+
       '<option value="">Raiz da biblioteca</option>'+d.pastas.map(p=>'<option value="'+esc(p.nome)+'">'+esc(p.nome)+"</option>").join("")+"</select></div>"+
@@ -3880,15 +3881,38 @@ async function enviarDisparoHora(){
   catch(e){ aviso(e.message); }
 }
 async function enviarDisparoTexto(){
-  if(window._audioGravado){
-    try{ const d=await enviarArquivoPainel(window._audioGravado,"disparos",null);
-      await postDisparo({tipo:"audio",arquivoId:d.arquivo.id,rotulo:"Voz gravada",
-        quando:quandoDisparo("dispQuandoTexto")});
-      window._audioGravado=null;
-    }catch(e){ aviso(e.message); }
-    return;
+  const btn=$("btnDisparoTexto"), status=$("dispTextoStatus");
+  const texto=($("dispTexto").value||"").trim();
+  const quando=quandoDisparo("dispQuandoTexto");
+  if(!window._audioGravado&&!texto){
+    status.textContent="⚠️ Escreva a mensagem primeiro.";
+    aviso("Escreva a mensagem primeiro."); return;
   }
-  aviso("Ouça a prévia e grave sua voz com o botão Gravar minha voz — o servidor não gera a voz sozinho.");
+  btn.disabled=true;
+  btn.textContent=window._audioGravado?"⏳ Enviando sua gravação…":
+    (quando?"⏳ Agendando a mensagem…":"⏳ Gerando a voz e colocando na fila…");
+  status.textContent=window._audioGravado?"Enviando sua gravação para a fila…":
+    (quando?"Agendando: na hora marcada o painel gera a voz e coloca na fila.":
+     "Gerando a voz de locutor e colocando na fila da rádio…");
+  try{
+    let corpo;
+    if(window._audioGravado){
+      const d=await enviarArquivoPainel(window._audioGravado,"disparos",null);
+      corpo={tipo:"audio",arquivoId:d.arquivo.id,rotulo:"Voz gravada",quando};
+    }else{
+      corpo={tipo:"texto",texto,rotulo:texto.slice(0,80),quando};
+    }
+    const d=await chamar("/painel/api/disparar",{method:"POST",body:JSON.stringify(corpo)});
+    window._audioGravado=null;
+    status.textContent="✅ "+(d.mensagem||"Mensagem disparada.");
+    sucesso(d.mensagem||"Mensagem disparada.");
+    try{ DISPARO.dados=await chamar("/painel/api/disparar"); }catch(e){}
+  }catch(e){
+    status.textContent="⚠️ "+e.message;
+    aviso(e.message);
+  }
+  btn.disabled=false;
+  btn.textContent="🎙️ Disparar mensagem falada";
 }
 async function cancelarDisparo(id){
   try{ const d=await chamar("/painel/api/disparar/cancelar",{method:"POST",body:JSON.stringify({id})});

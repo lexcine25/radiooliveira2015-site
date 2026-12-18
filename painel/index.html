@@ -1011,6 +1011,23 @@ body.escuro .chave-nova{background:#1d2752}
  body.menu-aberto #scr-inicio .dash-grid,body.menu-aberto #scr-inicio .baixo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
  body.menu-aberto #scr-inicio .dash-col3{grid-column:1/-1}
 }
+
+/* ===== Correção foto 18/12 14:50: sem os dois pedaços brancos =====
+   A linha de baixo separada (.baixo-grid) esperava a coluna direita
+   (Últimas músicas, a mais alta) e sobrava branco embaixo da coluna
+   esquerda e do gráfico. Agora Dados de conexão mora no fim da coluna
+   esquerda, Armazenamento+Informações no fim da do meio e
+   Servidores+Últimas no fim da direita: cada coluna empacota pela
+   altura do conteúdo, nada espera a vizinha, nenhum cartão estica
+   (verde continua faixa baixa de 72px). Só computador. */
+@media(min-width:1024px){
+ #scr-inicio .dash-grid{align-items:start}
+ #scr-inicio .dash-col{display:flex;flex-direction:column;gap:12px;align-self:start}
+ #scr-inicio .dash-col>*{flex:none}
+ #scr-inicio .dash-bloco{display:flex;flex-direction:column}
+ #scr-inicio .dash-bloco .card{flex:none;height:auto;margin-bottom:0}
+ #scr-inicio .status{height:72px;min-height:72px;max-height:72px}
+}
 </style>
 </head>
 <body>
@@ -1151,6 +1168,19 @@ body.escuro .chave-nova{background:#1d2752}
     </div>
   </div>
 
+<div class="bloco-exib dash-bloco b-conexao" data-nome="Dados de conexão" data-tour="conexao">  <div class="sect">Dados de conexão</div>
+  <div class="card">
+    <p class="mut" style="margin-bottom:14px">Para o seu programa de transmissão</p>
+    <div class="row" style="margin-bottom:18px">
+      <div class="tabs" id="connTabs" style="flex:1">
+        <button class="on" onclick="connTab('streaming',this)">Streaming</button>
+        <button onclick="connTab('autodj',this)">AutoDJ</button>
+        <button onclick="connTab('ftp',this)">FTP</button>
+      </div>
+      <button class="pillbtn" onclick="copiarTudo()">⧉ Copiar tudo</button>
+    </div>
+    <div id="connFields"></div>
+  </div></div>
 </div>
 <div class="dash-col dash-col2">
   <div data-tour="ouvintes"><div class="sect">Ouvintes agora <span class="right" onclick="ir('ouvintes')">↗</span></div>
@@ -1180,6 +1210,31 @@ body.escuro .chave-nova{background:#1d2752}
     <p class="mut" style="font-size:13px;margin-top:8px" id="chartNota">O gráfico enche sozinho conforme os ouvintes entrarem no seu servidor.</p>
   </div></div>
 
+<div class="bloco-exib dash-bloco b-armazenamento" data-nome="Armazenamento" data-tour="armazenamento">  <div class="sect">Armazenamento</div>
+  <div class="card">
+    <p><b style="font-size:34px" id="storUsed">—</b> <span class="mut" id="storTotal"></span></p>
+    <div class="prog" style="height:10px"><i id="storBar" style="width:0%;background:var(--navy)"></i></div>
+    <div class="row" style="margin-top:10px"><span class="mut" id="storPct">lendo do servidor…</span><span class="mut" id="storFree"></span></div>
+    <p class="mut" style="font-size:13px;margin-top:10px" id="storNota">Espaço das suas músicas no seu servidor.</p>
+  </div></div>
+<div class="bloco-exib dash-bloco b-informacoes" data-nome="Informações do streaming" data-tour="informacoes"><div class="sect">Informações do streaming</div>
+  <div class="card">
+    <div class="kv"><span>Protocolo</span><b>Icecast</b></div>
+    <div class="kv"><span>Endereço</span><b id="infoAddr">perch-26293.masterdaweb.net</b></div>
+    <div class="kv"><span>Bitrate máximo</span><b>128 Kbps</b></div>
+    <div class="kv"><span>Transmitindo em</span><b id="infoFmt">—</b></div>
+    <div class="kv"><span>No ar há</span><b id="infoUptime">—</b></div>
+    <div class="kv"><span>Playlists criadas</span><b id="infoPlaylists">—</b></div>
+  </div>
+  <div class="sect">Sua vitrine na RO2015</div>
+  <div class="card">
+    <div class="row"><span style="font-weight:700">🌐 Sua vitrine na RO2015</span><span class="noar" style="margin:0">No portal</span></div>
+    <div class="now" style="margin-top:16px">
+      <img src="logo.png" alt="Radiooliveira2015" style="width:64px;height:64px;border-radius:50%">
+      <div><h3 style="font-size:20px">Radiooliveira2015</h3><div class="art">Sertanejo o dia todo</div></div>
+    </div>
+    <p style="margin-top:14px"><a href="https://radiooliveira2015.com.br" target="_blank" rel="noopener" style="color:#2b3fd8;font-weight:700">radiooliveira2015.com.br ↗</a></p>
+  </div></div>
 </div>
 <div class="dash-col dash-col3">
   <div data-tour="tocando"><div class="sect">Tocando agora</div>
@@ -1199,50 +1254,7 @@ body.escuro .chave-nova{background:#1d2752}
 
   <div class="bloco-exib dash-bloco b-ultimas" data-nome="Últimas músicas"><div class="sect">Últimas músicas <span class="right">↺ VER HISTÓRICO</span></div>
   <div class="card" id="ultimas"><p class="mut">Nenhuma música tocou ainda no servidor novo.</p></div></div>
-
-</div>
-</div>
-<div class="baixo-grid"><div class="dash-col"><div class="bloco-exib dash-bloco b-conexao" data-nome="Dados de conexão" data-tour="conexao">  <div class="sect">Dados de conexão</div>
-  <div class="card">
-    <p class="mut" style="margin-bottom:14px">Para o seu programa de transmissão</p>
-    <div class="row" style="margin-bottom:18px">
-      <div class="tabs" id="connTabs" style="flex:1">
-        <button class="on" onclick="connTab('streaming',this)">Streaming</button>
-        <button onclick="connTab('autodj',this)">AutoDJ</button>
-        <button onclick="connTab('ftp',this)">FTP</button>
-      </div>
-      <button class="pillbtn" onclick="copiarTudo()">⧉ Copiar tudo</button>
-    </div>
-    <div id="connFields"></div>
-  </div></div>
-
-</div><div class="dash-col"><div class="bloco-exib dash-bloco b-armazenamento" data-nome="Armazenamento" data-tour="armazenamento">  <div class="sect">Armazenamento</div>
-  <div class="card">
-    <p><b style="font-size:34px" id="storUsed">—</b> <span class="mut" id="storTotal"></span></p>
-    <div class="prog" style="height:10px"><i id="storBar" style="width:0%;background:var(--navy)"></i></div>
-    <div class="row" style="margin-top:10px"><span class="mut" id="storPct">lendo do servidor…</span><span class="mut" id="storFree"></span></div>
-    <p class="mut" style="font-size:13px;margin-top:10px" id="storNota">Espaço das suas músicas no seu servidor.</p>
-  </div></div>
-  <div class="bloco-exib dash-bloco b-informacoes" data-nome="Informações do streaming" data-tour="informacoes"><div class="sect">Informações do streaming</div>
-  <div class="card">
-    <div class="kv"><span>Protocolo</span><b>Icecast</b></div>
-    <div class="kv"><span>Endereço</span><b id="infoAddr">perch-26293.masterdaweb.net</b></div>
-    <div class="kv"><span>Bitrate máximo</span><b>128 Kbps</b></div>
-    <div class="kv"><span>Transmitindo em</span><b id="infoFmt">—</b></div>
-    <div class="kv"><span>No ar há</span><b id="infoUptime">—</b></div>
-    <div class="kv"><span>Playlists criadas</span><b id="infoPlaylists">—</b></div>
-  </div>
-  <div class="sect">Sua vitrine na RO2015</div>
-  <div class="card">
-    <div class="row"><span style="font-weight:700">🌐 Sua vitrine na RO2015</span><span class="noar" style="margin:0">No portal</span></div>
-    <div class="now" style="margin-top:16px">
-      <img src="logo.png" alt="Radiooliveira2015" style="width:64px;height:64px;border-radius:50%">
-      <div><h3 style="font-size:20px">Radiooliveira2015</h3><div class="art">Sertanejo o dia todo</div></div>
-    </div>
-    <p style="margin-top:14px"><a href="https://radiooliveira2015.com.br" target="_blank" rel="noopener" style="color:#2b3fd8;font-weight:700">radiooliveira2015.com.br ↗</a></p>
-  </div></div>
-
-</div><div class="dash-col"><div class="bloco-exib dash-bloco b-servidores" data-nome="Servidores">  <div class="sect">Servidores</div>
+<div class="bloco-exib dash-bloco b-servidores" data-nome="Servidores">  <div class="sect">Servidores</div>
   <div class="card">
     <div class="row"><h3 style="font-size:20px">Servidores</h3><span class="noar" id="srvSelo" style="margin:0">No ar</span></div>
     <p class="mut" style="margin-top:8px" id="srvNota">Seu servidor próprio, só seu.</p>
@@ -1252,9 +1264,11 @@ body.escuro .chave-nova{background:#1d2752}
       <button class="pillbtn" onclick="carregar(true)" aria-label="Atualizar">↻</button>
     </div>
   </div></div>
-  <div class="bloco-exib dash-bloco b-ultimas-baixo" data-nome="Últimas músicas"><div class="sect">Últimas músicas</div>
+<div class="bloco-exib dash-bloco b-ultimas-baixo" data-nome="Últimas músicas"><div class="sect">Últimas músicas</div>
   <div class="card" id="ultimasBaixo"><p class="mut">Nenhuma música tocou ainda no seu servidor.</p></div></div>
-</div></div>
+
+</div>
+</div>
 </section>
 
 <!-- ============ OUVINTES ============ -->

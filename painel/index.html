@@ -1309,6 +1309,7 @@ body.escuro .chave-nova{background:#1d2752}
   <div class="row" style="justify-content:flex-start;margin-bottom:16px">
     <button class="darkbtn" onclick="novaPlaylist()">+ Nova Playlist</button>
     <button class="pillbtn" id="btnEmbaralhar" onclick="embaralharMusicas()">🔀 Embaralhar músicas</button>
+    <button class="pillbtn" id="btnSemMontar" onclick="transicaoSemMontar()">🎵 Não montar música</button>
     <button class="pillbtn" onclick="carregar(true)" aria-label="Atualizar">↻</button>
   </div>
   <p class="mut" id="embaralharStatus" style="margin:0 0 16px;font-weight:700">As músicas tocam embaralhadas e todo dia às 04:30 a ordem muda sozinha, pra não começar sempre na mesma música.</p>
@@ -2031,6 +2032,16 @@ async function embaralharMusicas(){
     sucesso(d.mensagem); carregarPlaylists();
   }catch(e){ st.textContent="⚠️ "+e.message; aviso(e.message); }
   btn.disabled=false; btn.textContent="🔀 Embaralhar músicas";
+}
+async function transicaoSemMontar(){
+  const btn=$("btnSemMontar"), st=$("embaralharStatus");
+  btn.disabled=true; const antes=btn.textContent; btn.textContent="Ajustando…";
+  st.textContent="Desligando a mistura entre as músicas…";
+  try{
+    const d=await chamar("/painel/api/transicao/sem-montar",{method:"POST",body:"{}"});
+    st.textContent=d.mensagem; toast(d.mensagem);
+  }catch(e){ st.textContent="Não deu certo: "+e.message; toast(e.message); }
+  btn.disabled=false; btn.textContent=antes;
 }
 async function plReembaralhar(){
   try{

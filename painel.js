@@ -747,6 +747,10 @@ async function fimDaFila(np, d) {
   let ultimoEhVinheta = !!(proxima && ehJingle(proxima));
   let musicasNaFila = proxima ? 1 : 0;
   let vinhetaNaFila = ultimoEhVinheta;
+  /* músicas enfileiradas DEPOIS da última vinheta da fila (null = não
+     há vinheta na fila): é isso que diz se a hora certa cairia colada
+     numa vinheta que já está a caminho */
+  let musicasAposVinheta = ultimoEhVinheta ? 0 : null;
   try {
     const fila = await azura("GET", S + "/queue");
     const itens = Array.isArray(fila) ? fila : (fila.rows || fila.items || fila.queue || []);
@@ -770,25 +774,38 @@ async function fimDaFila(np, d) {
       const nomePlaylist = ultimo && (typeof ultimo.playlist === "string"
         ? ultimo.playlist : (ultimo.playlist && ultimo.playlist.name) || "");
       ultimoEhVinheta = ehJingle({ song: (ultimo && ultimo.song) || {}, playlist: nomePlaylist });
-      /* quantas músicas de verdade a hora certa vai esperar na fila,
-         e se já tem vinheta enfileirada (para não colar nela) */
-      musicasNaFila = 0; vinhetaNaFila = false;
+      /* quantas músicas de verdade a hora certa vai esperar na fila e,
+         se já houver vinheta enfileirada, quantas músicas vêm depois
+         dela (para a hora certa não colar nela). Itens com horário
+         esperado no passado são resíduo da fila, não contam. */
+      musicasNaFila = 0; vinhetaNaFila = false; musicasAposVinheta = null;
+      const ordenados = [];
       for (const item of itens) {
         if (!item || typeof item !== "object") continue;
-        const inicioBruto = Number(item.expected_play_time || item.timestamp_played ||
+        const esperado = Number(item.expected_play_time) || 0;
+        const inicioBruto = esperado || Number(item.timestamp_played ||
           item.played_at || item.cued_at || item.timestamp_cued) || 0;
         const inicioMs = inicioBruto > 1e12 ? inicioBruto : inicioBruto * 1000;
+        if (esperado && inicioMs < agora - 60 * 1000) continue;
         if (!(inicioMs > agora - 10 * 60 * 1000)) continue;
+        ordenados.push({ item, inicioMs });
+      }
+      ordenados.sort((a, b) => a.inicioMs - b.inicioMs);
+      for (const { item } of ordenados) {
         const nome = typeof item.playlist === "string"
           ? item.playlist : (item.playlist && item.playlist.name) || "";
-        if (ehJingle({ song: item.song || {}, playlist: nome })) vinhetaNaFila = true;
-        else musicasNaFila++;
+        if (ehJingle({ song: item.song || {}, playlist: nome })) {
+          vinhetaNaFila = true; musicasAposVinheta = 0;
+        } else {
+          musicasNaFila++;
+          if (musicasAposVinheta !== null) musicasAposVinheta++;
+        }
       }
     }
   } catch (e) {
     logPainel("Não consegui ler a fila do AutoDJ para a hora certa: " + e.message);
   }
-  return { fimMs, ultimoEhVinheta, musicasNaFila, vinhetaNaFila };
+  return { fimMs, ultimoEhVinheta, musicasNaFila, vinhetaNaFila, musicasAposVinheta };
 }
 async function idsHoraMinutos() {
   if (vigia.idsHora && Date.now() - vigia.idsQuando < 10 * 60 * 1000) return vigia.idsHora;
@@ -1250,23 +1267,33 @@ async function passoVigia() {
     if (vigia.desdeVinheta !== null) vigia.desdeVinheta++;
     const frequencia = Math.min(100, Math.max(1, Number(cfg.frequencia) || 5));
     if (vigia.contadas < frequencia) return;
-    /* Não embola com a vinheta: se a próxima já é vinheta, espera a
-       música seguinte para falar a hora (pedido do Alex em 17/12/2026).
-       O mesmo vale para a última música da fila do AutoDJ: a hora certa
-       entra logo depois dela, então se ela for vinheta, espera também. */
-    const proxima = d && d.playing_next;
-    if (proxima && ehJingle(proxima)) return;
+    /* Não embola com a vinheta (pedido do Alex em 17/12/2026): quem
+       decide é a posição calculada abaixo a partir da fila inteira.
+       Vetar só porque a próxima é vinheta fecharia a única janela em
+       que a hora certa cai separada, porque ela entra depois da fila,
+       não logo depois da música atual. Se a última da fila for
+       vinheta, a hora cairia colada nela: espera. */
     const fila = await fimDaFila(np, d);
-    if (fila.ultimoEhVinheta || fila.vinhetaNaFila) return;
+    if (fila.ultimoEhVinheta) return;
     /* Separada da vinheta de verdade (pedido do Alex em 17/12/2026:
        "Eu quero ela separada, não deixa junto não"). A vinheta toca a
        cada 5 músicas e a hora certa só entra depois da fila do AutoDJ,
-       então calculamos em que posição ela vai cair: só dispara se cair
-       no meio do caminho entre duas vinhetas (posição 2 ou 3 de 5),
-       nunca colada antes ou depois de uma. Se ainda não vimos uma
+       então calculamos onde ela vai cair em relação à vinheta mais
+       perto: só dispara se cair no meio do caminho entre duas
+       vinhetas (2 ou 3 músicas depois de uma vinheta), nunca colada
+       antes ou depois de uma. Se a vinheta já está na fila, quem
+       manda é quantas músicas vêm depois dela na fila; se não está,
+       contam as músicas desde a última vinheta mais as da fila.
+       (A versão anterior vetava qualquer vinheta na fila e, com a
+       fila de 3 músicas do AutoDJ, a posição nunca dava 2 ou 3 —
+       a hora certa simplesmente nunca falava, conferido no
+       histórico de 18/12/2026 de madrugada.) Se ainda não vimos uma
        vinheta desde que o painel ligou, espera a primeira passar. */
     if (vigia.desdeVinheta === null) return;
-    const posicao = (vigia.desdeVinheta + (fila.musicasNaFila || 0)) % 5;
+    const posicao = fila.musicasAposVinheta !== null &&
+        fila.musicasAposVinheta !== undefined
+      ? fila.musicasAposVinheta
+      : (vigia.desdeVinheta + (fila.musicasNaFila || 0)) % 5;
     if (posicao !== 2 && posicao !== 3) return;
     vigia.contadas = 0;
     try {

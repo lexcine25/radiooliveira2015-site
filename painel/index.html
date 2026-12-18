@@ -1308,8 +1308,10 @@ body.escuro .chave-nova{background:#1d2752}
   <p class="sub">Monte as playlists e escolha a que vai ao ar</p>
   <div class="row" style="justify-content:flex-start;margin-bottom:16px">
     <button class="darkbtn" onclick="novaPlaylist()">+ Nova Playlist</button>
+    <button class="pillbtn" id="btnEmbaralhar" onclick="embaralharMusicas()">🔀 Embaralhar músicas</button>
     <button class="pillbtn" onclick="carregar(true)" aria-label="Atualizar">↻</button>
   </div>
+  <p class="mut" id="embaralharStatus" style="margin:0 0 16px;font-weight:700">As músicas tocam embaralhadas e todo dia às 04:30 a ordem muda sozinha, pra não começar sempre na mesma música.</p>
   <div class="grid3">
     <div><div class="lab">Playlists</div><div class="num" id="statPlaylists">—</div></div>
     <div><div class="lab">Total de faixas</div><div class="num" id="statFaixas">—</div></div>
@@ -2018,6 +2020,17 @@ async function plEnviarMusica(){
     st.textContent="✅ "+arq.name+" enviada e colocada nesta playlist!";
     inp.value=""; plCarregarMusicas(); carregarPlaylists();
   }catch(e){ st.textContent=""; aviso(e.message); }
+}
+async function embaralharMusicas(){
+  const btn=$("btnEmbaralhar"), st=$("embaralharStatus");
+  btn.disabled=true; btn.textContent="🔀 Embaralhando…";
+  st.textContent="Embaralhando as músicas de todas as playlists…";
+  try{
+    const d=await chamar("/painel/api/playlists/embaralhar",{method:"POST",body:"{}"});
+    st.textContent="✅ "+d.mensagem;
+    sucesso(d.mensagem); carregarPlaylists();
+  }catch(e){ st.textContent="⚠️ "+e.message; aviso(e.message); }
+  btn.disabled=false; btn.textContent="🔀 Embaralhar músicas";
 }
 async function plReembaralhar(){
   try{

@@ -17,8 +17,8 @@ a{color:var(--dourado2)}
 .aviso .ponto{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff3b30;margin-right:7px;animation:pulsa 1.4s infinite}
 @keyframes pulsa{50%{opacity:.25}}
 header{text-align:center;padding:34px 10px 6px}
-.logo-anel{width:132px;height:132px;margin:0 auto;border-radius:50%;border:5px solid var(--dourado);box-shadow:0 0 34px rgba(255,194,28,.55),0 0 90px rgba(255,194,28,.25);overflow:hidden;background:#2a0a4a}
-.logo-anel img{width:100%;height:100%;object-fit:cover;display:block}
+.logo-topo{width:min(540px,94vw);margin:0 auto}
+.logo-topo img{width:100%;height:auto;display:block;filter:drop-shadow(0 6px 22px rgba(255,194,28,.35))}
 .ao-vivo-agora{margin-top:22px;color:var(--dourado);font-weight:800;letter-spacing:4px;font-size:.95rem}
 .ao-vivo-agora .ponto{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff3b30;margin-right:8px;animation:pulsa 1.4s infinite;vertical-align:2px}
 header h1{font-size:clamp(1.6rem,7vw,3.4rem);white-space:nowrap;font-weight:900;letter-spacing:.5px;text-transform:uppercase;line-height:1.05;margin-top:8px}
@@ -140,7 +140,7 @@ footer a{color:var(--suave);font-size:.85rem}
 .barra-player{position:fixed;left:0;right:0;bottom:0;background:rgba(20,3,44,.97);border-top:1px solid rgba(255,255,255,.14);padding:10px 14px;display:flex;align-items:center;gap:12px;z-index:50}
 .barra-player .btn-barra{width:56px;height:56px;border-radius:50%;border:none;background:var(--dourado);color:#2a1500;font-size:1.3rem;cursor:pointer;flex:none;display:flex;align-items:center;justify-content:center;padding-left:4px}
 .barra-player .btn-barra.pausando{padding-left:0}
-.barra-player .mini-logo{width:52px;height:52px;border-radius:50%;border:2px solid var(--dourado);object-fit:cover;flex:none}
+.barra-player .mini-logo{height:44px;width:auto;flex:none}
 .barra-player .info{overflow:hidden;flex:1;min-width:0}
 .barra-player .info .vivo{color:var(--dourado);font-weight:800;letter-spacing:1px;font-size:.85rem;white-space:nowrap}
 .barra-player .info .vivo .ponto{display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff3b30;margin-right:6px;animation:pulsa 1.4s infinite}
@@ -153,7 +153,7 @@ footer a{color:var(--suave);font-size:.85rem}
 <div class="aviso"><span class="ponto"></span><span id="aviso">AO VIVO — Radiooliveira2015</span></div>
 <div class="wrap">
   <header>
-    <div class="logo-anel"><img src="/logo.png" alt="Radiooliveira2015"></div>
+    <div class="logo-topo"><img src="/ro2015-logo.png" alt="RO2015 Streaming"></div>
     <div class="ao-vivo-agora"><span class="ponto"></span>AO VIVO AGORA</div>
     <h1>Radio<span class="ouro">oliveira</span>2015</h1>
     <p class="slogan" id="slogan">A melhor web rádio do Brasil — sertanejo o dia todo</p>
@@ -298,7 +298,7 @@ footer a{color:var(--suave);font-size:.85rem}
 
 <div class="barra-player">
   <button class="btn-barra" id="btnPlayBarra" aria-label="Ouvir a rádio">▶</button>
-  <img class="mini-logo" src="/logo.png" alt="">
+  <img class="mini-logo" src="/ro2015-logo.png" alt="">
   <div class="info">
     <div class="vivo"><span class="ponto"></span>AO VIVO</div>
     <div class="musica" id="barraTocando">Radiooliveira2015 ao vivo</div>

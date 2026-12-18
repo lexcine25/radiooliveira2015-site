@@ -12,8 +12,8 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background
 a{color:var(--dourado2)}
 .wrap{max-width:980px;margin:0 auto;padding:0 14px 60px}
 header{text-align:center;padding:28px 10px 4px}
-.logo-anel{width:96px;height:96px;margin:0 auto;border-radius:50%;border:4px solid var(--dourado);box-shadow:0 0 28px rgba(255,194,28,.5);overflow:hidden;background:#2a0a4a}
-.logo-anel img{width:100%;height:100%;object-fit:cover;display:block}
+.logo-topo{width:min(400px,92vw);margin:0 auto}
+.logo-topo img{width:100%;height:auto;display:block;filter:drop-shadow(0 6px 22px rgba(255,194,28,.35))}
 header h1{font-size:clamp(1.5rem,6vw,2.4rem);font-weight:900;text-transform:uppercase;margin-top:10px}
 header h1 .ouro{color:var(--dourado)}
 .chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:18px 0 8px}
@@ -38,7 +38,7 @@ footer{text-align:center;color:var(--suave);padding:30px 10px 10px;font-size:.92
 <body>
 <div class="wrap">
 <header>
-  <a href="/"><div class="logo-anel"><img src="/logo.png" alt="Radiooliveira2015"></div></a>
+  <a href="/"><div class="logo-topo"><img src="/ro2015-logo.png" alt="RO2015 Streaming"></div></a>
   <h1>RADIO<span class="ouro">OLIVEIRA</span>2015</h1>
   <nav class="chips"><a href="/">🏠 Início</a><a href="/videos">🎬 Vídeos</a><a href="/tiktok-kwai" class=ativo>📱 TikTok e Kwai</a><a href="/fotos">📸 Álbum de fotos</a></nav>
 </header>

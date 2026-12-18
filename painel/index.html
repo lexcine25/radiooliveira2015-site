@@ -2550,7 +2550,7 @@ function filtrarPlaylists(v){ montarPlaylists(v); }
 
 /* ===== Dados de conexão ===== */
 const CONN={
-  player:[["IP / Servidor","endereço do servidor da rádio",CONFIG.servidor],["Porta","porta do player (igual XCast)","8000"],["Mount","ponto do play","/radio.mp3"],["IP:porta","pra colar no player de outro lugar",CONFIG.servidor+":8000"],["Link completo do play","endereço inteiro do áudio","http://"+CONFIG.servidor+":8000/radio.mp3"],["Link seguro","mesmo play com https","https://"+CONFIG.servidor+":8000/radio.mp3"],["Link do seu domínio","pra divulgar pros ouvintes","https://radiooliveira2015.com.br/radio.mp3"]],
+  player:[["IP (número)","pra player que pede IP em número","148.224.62.250"],["Porta do IP","porta do IP em número","80"],["Caminho do IP","caminho/mount do IP em número","/listen/radiooliveira2015_/radio.mp3"],["Link completo do IP","IP, porta e caminho juntos (http, sem cadeado)","http://148.224.62.250:80/listen/radiooliveira2015_/radio.mp3"],["IP / Servidor","endereço do servidor da rádio",CONFIG.servidor],["Porta","porta do player (igual XCast)","8000"],["Mount","ponto do play","/radio.mp3"],["Servidor:porta","pra colar no player de outro lugar",CONFIG.servidor+":8000"],["Link completo do play","endereço inteiro do áudio","http://"+CONFIG.servidor+":8000/radio.mp3"],["Link seguro","mesmo play com https","https://"+CONFIG.servidor+":8000/radio.mp3"],["Link do seu domínio","pra divulgar pros ouvintes","https://radiooliveira2015.com.br/radio.mp3"]],
   streaming:[["Servidor","endereço do servidor",CONFIG.servidor],["Porta","porta do locutor (Mixxx/WebDJ)","8005"],["Usuário","usuário do locutor","alex"],["Senha","senha do locutor (fica só com você)","••••••••••"],["Bitrate","qualidade máxima",CONFIG.bitrate]],
   autodj:[["Servidor","endereço do AutoDJ",CONFIG.servidor],["Estação","nome da estação",CONFIG.estacao],["Mount","ponto de montagem","/radio.mp3"],["Bitrate","qualidade do AutoDJ","128 Kbps · MP3"]],
   ftp:[["Servidor","endereço SFTP",CONFIG.servidor],["Porta","porta de arquivos","2022"],["Usuário","usuário de arquivos","alex"],["Senha","senha de arquivos (fica só com você)","••••••••••"]]
@@ -2561,7 +2561,7 @@ function connTab(t,btn){
   document.querySelectorAll("#connTabs button").forEach(b=>b.classList.toggle("on",b===btn));
   $("connFields").innerHTML=CONN[t].map(f=>
     '<div class="field"><label>'+f[0]+'</label><small>'+f[1]+'</small><div class="box"><div class="val">'+f[2]+'</div><button class="copy" onclick="copiar(\''+f[2]+'\')" aria-label="Copiar">⧉</button></div></div>'
-  ).join("");
+  ).join("")+(t==="player"?'<p class="mut" style="line-height:1.6;margin-top:10px">⚠️ O IP em número usa <b>http</b>, sem cadeado: no navegador aparece o aviso “conexão não segura” — é só apertar “Ir para o site” que toca. No player externo entra direto. Pra divulgar pros ouvintes, prefira o link do seu domínio, com cadeado.</p>':"");
 }
 function copiar(txt){
   if(txt.includes("•")){ aviso("A senha fica guardada com você e entra na conexão do painel. Não copiei nada."); return; }
@@ -3012,7 +3012,7 @@ function connTab2(t,btn){
   $("connFields2").innerHTML=CONN[t].map(f=>
     '<div class="field"><label>'+f[0]+'</label><small>'+f[1]+'</small><div class="box"><div class="val">'+f[2]+
     '</div><button class="copy" onclick="copiar(\''+f[2]+'\')" aria-label="Copiar">⧉</button></div></div>'
-  ).join("");
+  ).join("")+(t==="player"?'<p class="mut" style="line-height:1.6;margin-top:10px">⚠️ O IP em número usa <b>http</b>, sem cadeado: no navegador aparece o aviso “conexão não segura” — é só apertar “Ir para o site” que toca. No player externo entra direto. Pra divulgar pros ouvintes, prefira o link do seu domínio, com cadeado.</p>':"");
 }
 function telaLivesAntiga(){
   telaGenerica("RO2015 Live","Lives","Você ao vivo, por cima da música",

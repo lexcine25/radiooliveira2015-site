@@ -608,6 +608,49 @@ body.escuro .chave-nova{background:#1d2752}
  /* listas e tabelas aproveitam a largura toda */
  .screen table{width:100%}
 }
+
+/* ===== Dashboard sem espaço em branco (foto do Alex 18/12/2026) =====
+   Antes: 3 colunas independentes + linha de baixo separada — a coluna
+   mais curta terminava e sobrava um buraco branco gigante até a linha
+   de baixo começar (e o gráfico parecia cortado no meio do vazio).
+   Agora: grade única de 3 colunas; cada bloco tem sua coluna e as
+   linhas empacotam (dense), então conexão/armazenamento/servidores
+   sobem para logo abaixo dos blocos de cima. Os cartões esticam até
+   a altura da linha: nada de vazio, nada cortado. Só computador;
+   celular e as outras páginas ficam como estavam. */
+@media(min-width:1024px){
+ #scr-inicio.on{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr);gap:14px;align-items:stretch;grid-auto-flow:row dense}
+ #scr-inicio .topo-linha,#scr-inicio #connNote{grid-column:1/-1;margin-bottom:0}
+ #scr-inicio .dash-grid,#scr-inicio .baixo-grid,#scr-inicio .dash-col{display:contents}
+ #scr-inicio .dash-col>[data-tour],#scr-inicio .dash-bloco{display:flex;flex-direction:column;min-width:0}
+ #scr-inicio [data-tour="status"],#scr-inicio [data-tour="acoesStreaming"],
+ #scr-inicio .b-conexao,#scr-inicio .b-informacoes{grid-column:1}
+ #scr-inicio [data-tour="ouvintes"],#scr-inicio [data-tour="grafico"],
+ #scr-inicio .b-armazenamento,#scr-inicio .b-servidores{grid-column:2}
+ #scr-inicio [data-tour="tocando"],#scr-inicio [data-tour="programacao"],
+ #scr-inicio .b-ultimas,#scr-inicio .b-ultimas-baixo{grid-column:3}
+ /* título colado no topo do bloco; cartão ocupa o resto da linha */
+ #scr-inicio .sect{margin:0 2px 7px}
+ #scr-inicio .b-informacoes .sect:not(:first-child){margin-top:14px}
+ #scr-inicio .card{margin-bottom:0;flex:1 1 auto}
+ #scr-inicio .status{margin-bottom:0;flex:1 1 auto}
+ /* gráfico inteiro, sem corte nem espremido */
+ #scr-inicio canvas.chart{height:160px;flex:none}
+ /* ações: programa atual encosta no fim do bloco */
+ #scr-inicio [data-tour="acoesAutodj"]{padding-bottom:14px}
+ #scr-inicio [data-tour="acoesStreaming"]>div:last-child{margin-top:auto!important}
+}
+/* Menu expandido em tela estreita: 2 colunas empacotadas, sem buraco */
+@media(min-width:1024px) and (max-width:1250px){
+ body.menu-aberto #scr-inicio.on{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ body.menu-aberto #scr-inicio [data-tour="tocando"],
+ body.menu-aberto #scr-inicio .b-ultimas,
+ body.menu-aberto #scr-inicio .b-servidores{grid-column:1}
+ body.menu-aberto #scr-inicio [data-tour="programacao"],
+ body.menu-aberto #scr-inicio .b-conexao,
+ body.menu-aberto #scr-inicio .b-informacoes,
+ body.menu-aberto #scr-inicio .b-ultimas-baixo{grid-column:2}
+}
 </style>
 </head>
 <body>
@@ -794,12 +837,12 @@ body.escuro .chave-nova{background:#1d2752}
     <button class="pillbtn" onclick="telaAgendamentos(false)">+ Agendar playlist</button></div>
   </div></div>
 
-  <div class="sect">Últimas músicas <span class="right">↺ VER HISTÓRICO</span></div>
-  <div class="card" id="ultimas"><p class="mut">Nenhuma música tocou ainda no servidor novo.</p></div>
+  <div class="bloco-exib dash-bloco b-ultimas" data-nome="Últimas músicas"><div class="sect">Últimas músicas <span class="right">↺ VER HISTÓRICO</span></div>
+  <div class="card" id="ultimas"><p class="mut">Nenhuma música tocou ainda no servidor novo.</p></div></div>
 
 </div>
 </div>
-<div class="baixo-grid"><div class="dash-col" data-tour="conexao">  <div class="sect">Dados de conexão</div>
+<div class="baixo-grid"><div class="dash-col"><div class="bloco-exib dash-bloco b-conexao" data-nome="Dados de conexão" data-tour="conexao">  <div class="sect">Dados de conexão</div>
   <div class="card">
     <p class="mut" style="margin-bottom:14px">Para o seu programa de transmissão</p>
     <div class="row" style="margin-bottom:18px">
@@ -811,16 +854,16 @@ body.escuro .chave-nova{background:#1d2752}
       <button class="pillbtn" onclick="copiarTudo()">⧉ Copiar tudo</button>
     </div>
     <div id="connFields"></div>
-  </div>
+  </div></div>
 
-</div><div class="dash-col" data-tour="armazenamento">  <div class="sect">Armazenamento</div>
+</div><div class="dash-col"><div class="bloco-exib dash-bloco b-armazenamento" data-nome="Armazenamento" data-tour="armazenamento">  <div class="sect">Armazenamento</div>
   <div class="card">
     <p><b style="font-size:34px" id="storUsed">—</b> <span class="mut" id="storTotal"></span></p>
     <div class="prog" style="height:10px"><i id="storBar" style="width:0%;background:var(--navy)"></i></div>
     <div class="row" style="margin-top:10px"><span class="mut" id="storPct">lendo do servidor…</span><span class="mut" id="storFree"></span></div>
     <p class="mut" style="font-size:13px;margin-top:10px" id="storNota">Espaço das suas músicas no seu servidor.</p>
-  </div>
-  <div data-tour="informacoes"><div class="sect">Informações do streaming</div>
+  </div></div>
+  <div class="bloco-exib dash-bloco b-informacoes" data-nome="Informações do streaming" data-tour="informacoes"><div class="sect">Informações do streaming</div>
   <div class="card">
     <div class="kv"><span>Protocolo</span><b>Icecast</b></div>
     <div class="kv"><span>Endereço</span><b id="infoAddr">perch-26293.masterdaweb.net</b></div>
@@ -839,7 +882,7 @@ body.escuro .chave-nova{background:#1d2752}
     <p style="margin-top:14px"><a href="https://radiooliveira2015.com.br" target="_blank" rel="noopener" style="color:#2b3fd8;font-weight:700">radiooliveira2015.com.br ↗</a></p>
   </div></div>
 
-</div><div class="dash-col">  <div class="sect">Servidores</div>
+</div><div class="dash-col"><div class="bloco-exib dash-bloco b-servidores" data-nome="Servidores">  <div class="sect">Servidores</div>
   <div class="card">
     <div class="row"><h3 style="font-size:20px">Servidores</h3><span class="noar" id="srvSelo" style="margin:0">No ar</span></div>
     <p class="mut" style="margin-top:8px" id="srvNota">Seu servidor próprio, só seu.</p>
@@ -848,9 +891,9 @@ body.escuro .chave-nova{background:#1d2752}
       <button class="pillbtn" onclick="carregar(true)">📈 Ver o monitoramento</button>
       <button class="pillbtn" onclick="carregar(true)" aria-label="Atualizar">↻</button>
     </div>
-  </div>
-  <div class="sect">Últimas músicas</div>
-  <div class="card" id="ultimasBaixo"><p class="mut">Nenhuma música tocou ainda no seu servidor.</p></div>
+  </div></div>
+  <div class="bloco-exib dash-bloco b-ultimas-baixo" data-nome="Últimas músicas"><div class="sect">Últimas músicas</div>
+  <div class="card" id="ultimasBaixo"><p class="mut">Nenhuma música tocou ainda no seu servidor.</p></div></div>
 </div></div>
 </section>
 

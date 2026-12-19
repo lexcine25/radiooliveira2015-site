@@ -2126,7 +2126,7 @@ const MENU=[
  {ic:"📣",nome:"Campanhas",sub:[["",["Campanhas de Comerciais","Relatório de veiculação","Grade e Vinhetas"]]]},
  {ic:"📱",nome:"Aplicativos",scr:"aplicativos",sub:[["",["Central de Apps","Editar app","Trocar layout","Compartilhar o app"]]]},
  {ic:"▶",nome:"Players",sub:[["",["Modelos & Integração","Widgets","Analytics dos Players"]]]},
- {ic:"🛠",nome:"Utilitários",sub:[["IMPORTAR",["Importar músicas","Link MP3 direto","Migrar de outro FTP","Biblioteca grátis"]],["ORGANIZAR",["Renomear em massa","Ferramentas MP3","Gravador"]]]},
+ {ic:"🛠",nome:"Utilitários",sub:[["IMPORTAR",["Importar músicas","Link MP3 direto","Migrar de outro FTP","Biblioteca grátis"]],["ORGANIZAR",["Limpar nomes","Renomear em massa","Ferramentas MP3","Gravador"]]]},
  {ic:"🌐",nome:"Site Home Page"},
  {ic:"📄",nome:"Logs",sub:[["",["Logs Streaming","Logs AutoDJ","Logs Painel"]]]},
  {ic:"⚙",nome:"Painel de Controle",sub:[["",["Configurações Painel","Aparelhos conectados","API","Ajuda/Tutoriais","Downloads"]]]}
@@ -2204,6 +2204,7 @@ function destino(item){
     "Link MP3 direto":()=>telaUtilitarios("link"),
     "Migrar de outro FTP":()=>telaUtilitarios("ftp"),
     "Biblioteca grátis":()=>telaUtilitarios("gratis"),
+    "Limpar nomes":()=>telaUtilitarios("limpar"),
     "Renomear em massa":()=>telaUtilitarios("renomear"),
     "Ferramentas MP3":()=>telaUtilitarios("ferramentas"),
     "Gravador":()=>telaUtilitarios("gravador"),
@@ -5819,6 +5820,12 @@ function telaUtilitarios(secao){
     '<div class="chiprow"><button class="darkbtn" id="ftpTestarBtn" onclick="testarFtp()">🔌 Testar conexão e listar</button>'+
     '<button class="pillbtn" id="ftpImportarBtn" onclick="importarFtp()" disabled>⬇ Importar marcados</button></div>'+
     '<p class="mut" id="ftpStatus" style="margin-top:10px"></p><div id="ftpLista" style="margin-top:8px"></div></div>'+
+    '<div class="card" id="util-limpar"><h3 style="font-size:19px">🧹 Limpar nomes das músicas</h3>'+
+    '<p class="mut" style="line-height:1.6;margin:6px 0 12px">Arruma os nomes para o formato <b>Artista - Música</b>. Primeiro veja a <b>prévia</b>: os <b>seguros</b> (só caixa, espaço e número de faixa) dá para aplicar de uma vez, com <b>backup para desfazer</b>. Os <b>para conferir</b> (artista é número, falta artista…) <b>não são mexidos</b> — ficam listados para você ver. Hora certa, vinhetas e comerciais ficam fora, e o nome do arquivo no servidor não muda.</p>'+
+    '<div class="chiprow"><button class="darkbtn" id="limparPreviaBtn" onclick="previaLimparNomes()">👀 Ver prévia dos nomes</button>'+
+    '<button class="pillbtn" id="limparAplicarBtn" onclick="aplicarLimparNomes()" disabled>✅ Aplicar só os seguros</button>'+
+    '<button class="pillbtn" id="limparDesfazerBtn" onclick="desfazerLimparNomes()" disabled>↩ Desfazer última limpeza</button></div>'+
+    '<p class="mut" id="limparStatus" style="margin-top:10px"></p><div id="limparLista" style="margin-top:8px"></div></div>'+
     '<div class="card" id="util-renomear"><h3 style="font-size:19px">Renomear músicas em massa</h3>'+
     '<p class="mut" style="line-height:1.6;margin:6px 0 12px">Escolha a pasta, monte a regra e veja a <b>prévia antes/depois</b>. Ao aplicar, muda o <b>título</b> na biblioteca (o nome do arquivo no servidor continua o mesmo). O resultado aparece música por música.</p>'+
     '<div class="row" style="gap:8px;flex-wrap:wrap"><input class="search" id="renPasta" style="flex:1;min-width:180px" placeholder="Pasta (vazio = raiz)" aria-label="Pasta para renomear">'+
@@ -5980,6 +5987,57 @@ async function aplicarRenomearMassa(){
     previaRenomear();
   }catch(e){ st.textContent="⚠️ "+e.message; }
   btn.disabled=false;
+}
+
+function linhaLimparNomes(i){
+  const antes=((i.antes.artista||"(sem artista)")+" - "+(i.antes.titulo||"(sem título)"));
+  const depois=i.depois?((i.depois.artista||"(sem artista)")+" - "+(i.depois.titulo||"(sem título)")):"(sem sugestão segura)";
+  return '<div class="lista-linha"><span>'+esc(antes)+' <span class="mut">→</span> <b>'+esc(depois)+'</b>'+
+    '<br><small class="mut">'+esc(i.arquivo||"")+" · "+esc(i.motivo||"")+"</small></span></div>";
+}
+async function previaLimparNomes(){
+  const btn=$("limparPreviaBtn"), st=$("limparStatus");
+  btn.disabled=true; st.textContent="⏳ Lendo a biblioteca e separando os nomes…";
+  try{
+    const d=await chamar("/painel/api/limpar-nomes",{method:"POST",body:JSON.stringify({acao:"previa"})});
+    st.textContent=d.mensagem;
+    $("limparLista").innerHTML=
+      '<p style="margin:10px 0 6px"><b>✅ Seguros para aplicar ('+d.resumo.seguro+')</b>'+
+      (d.resumo.seguro>80?' <span class="mut">— mostrando 80</span>':"")+"</p>"+
+      ((d.seguro||[]).map(linhaLimparNomes).join("")||'<p class="mut">Nenhum.</p>')+
+      '<p style="margin:14px 0 6px"><b>👀 Para você conferir — não serão mexidos ('+d.resumo.conferir+')</b>'+
+      (d.resumo.conferir>80?' <span class="mut">— mostrando 80</span>':"")+"</p>"+
+      ((d.conferir||[]).map(linhaLimparNomes).join("")||'<p class="mut">Nenhum.</p>');
+    $("limparAplicarBtn").disabled=!d.resumo.seguro;
+    $("limparDesfazerBtn").disabled=!d.backup;
+    if(d.backup) st.textContent+=" Há um backup de limpeza anterior para desfazer ("+d.backup.qtd+" nome(s)).";
+  }catch(e){ st.textContent="⚠️ "+e.message; }
+  btn.disabled=false;
+}
+async function aplicarLimparNomes(){
+  if(!confirm("Aplicar só os nomes seguros? Os para conferir não serão mexidos e fica backup para desfazer.")) return;
+  const btn=$("limparAplicarBtn"), st=$("limparStatus");
+  btn.disabled=true; st.textContent="⏳ Arrumando os nomes seguros… pode demorar um pouco.";
+  try{
+    const d=await chamar("/painel/api/limpar-nomes",{method:"POST",
+      body:JSON.stringify({acao:"aplicar",confirmar:true})});
+    st.innerHTML=esc(d.mensagem)+((d.falhas||[]).length?"<br>"+d.falhas.map(f=>"⚠️ "+esc(f.arquivo)+" — "+esc(f.erro)).join("<br>"):"");
+    if(d.ok) sucesso(d.mensagem);
+    $("limparDesfazerBtn").disabled=!d.aplicados;
+    if(d.aplicados) previaLimparNomes();
+  }catch(e){ st.textContent="⚠️ "+e.message; btn.disabled=false; }
+}
+async function desfazerLimparNomes(){
+  if(!confirm("Desfazer a última limpeza e voltar os nomes de antes?")) return;
+  const btn=$("limparDesfazerBtn"), st=$("limparStatus");
+  btn.disabled=true; st.textContent="⏳ Voltando os nomes de antes…";
+  try{
+    const d=await chamar("/painel/api/limpar-nomes",{method:"POST",
+      body:JSON.stringify({acao:"desfazer",confirmar:true})});
+    st.textContent=d.mensagem;
+    if(d.ok) sucesso(d.mensagem);
+    previaLimparNomes();
+  }catch(e){ st.textContent="⚠️ "+e.message; btn.disabled=false; }
 }
 async function carregarFerramentaMp3(){
   const inp=$("ferArquivo"), arq=inp.files&&inp.files[0];

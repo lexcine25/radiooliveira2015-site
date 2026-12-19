@@ -5821,9 +5821,10 @@ function telaUtilitarios(secao){
     '<button class="pillbtn" id="ftpImportarBtn" onclick="importarFtp()" disabled>⬇ Importar marcados</button></div>'+
     '<p class="mut" id="ftpStatus" style="margin-top:10px"></p><div id="ftpLista" style="margin-top:8px"></div></div>'+
     '<div class="card" id="util-limpar"><h3 style="font-size:19px">🧹 Limpar nomes das músicas</h3>'+
-    '<p class="mut" style="line-height:1.6;margin:6px 0 12px">Arruma os nomes para o formato <b>Artista - Música</b>. Primeiro veja a <b>prévia</b>: os <b>seguros</b> (só caixa, espaço e número de faixa) dá para aplicar de uma vez, com <b>backup para desfazer</b>. Os <b>para conferir</b> (artista é número, falta artista…) <b>não são mexidos</b> — ficam listados para você ver. Hora certa, vinhetas e comerciais ficam fora, e o nome do arquivo no servidor não muda.</p>'+
+    '<p class="mut" style="line-height:1.6;margin:6px 0 12px">Arruma os nomes para o formato <b>Artista - Música</b>. Primeiro veja a <b>prévia</b>: os <b>seguros</b> (só caixa, espaço e número de faixa) e os <b>recuperados</b> (artista e música já escritos no nome do arquivo ou da pasta) dá para aplicar, sempre com <b>backup para desfazer</b>. Os <b>sem sugestão segura</b> <b>não são mexidos</b> — nada é inventado. Hora certa, vinhetas e comerciais ficam fora, e o nome do arquivo no servidor não muda.</p>'+
     '<div class="chiprow"><button class="darkbtn" id="limparPreviaBtn" onclick="previaLimparNomes()">👀 Ver prévia dos nomes</button>'+
     '<button class="pillbtn" id="limparAplicarBtn" onclick="aplicarLimparNomes()" disabled>✅ Aplicar só os seguros</button>'+
+    '<button class="pillbtn" id="limparRecuperadosBtn" onclick="aplicarLimparRecuperados()" disabled>🧩 Aplicar os recuperados</button>'+
     '<button class="pillbtn" id="limparDesfazerBtn" onclick="desfazerLimparNomes()" disabled>↩ Desfazer última limpeza</button></div>'+
     '<p class="mut" id="limparStatus" style="margin-top:10px"></p><div id="limparLista" style="margin-top:8px"></div></div>'+
     '<div class="card" id="util-renomear"><h3 style="font-size:19px">Renomear músicas em massa</h3>'+
@@ -6005,22 +6006,30 @@ async function previaLimparNomes(){
       '<p style="margin:10px 0 6px"><b>✅ Seguros para aplicar ('+d.resumo.seguro+')</b>'+
       (d.resumo.seguro>80?' <span class="mut">— mostrando 80</span>':"")+"</p>"+
       ((d.seguro||[]).map(linhaLimparNomes).join("")||'<p class="mut">Nenhum.</p>')+
-      '<p style="margin:14px 0 6px"><b>👀 Para você conferir — não serão mexidos ('+d.resumo.conferir+')</b>'+
+      '<p style="margin:14px 0 6px"><b>🧩 Recuperados do arquivo/pasta — confira e aplique ('+(d.resumo.recuperado||0)+')</b>'+
+      (d.resumo.recuperado>80?' <span class="mut">— mostrando 80</span>':"")+"</p>"+
+      ((d.recuperado||[]).map(linhaLimparNomes).join("")||'<p class="mut">Nenhum.</p>')+
+      '<p style="margin:14px 0 6px"><b>👀 Sem sugestão segura — não serão mexidos ('+d.resumo.conferir+')</b>'+
       (d.resumo.conferir>80?' <span class="mut">— mostrando 80</span>':"")+"</p>"+
       ((d.conferir||[]).map(linhaLimparNomes).join("")||'<p class="mut">Nenhum.</p>');
     $("limparAplicarBtn").disabled=!d.resumo.seguro;
+    $("limparRecuperadosBtn").disabled=!d.resumo.recuperado;
     $("limparDesfazerBtn").disabled=!d.backup;
     if(d.backup) st.textContent+=" Há um backup de limpeza anterior para desfazer ("+d.backup.qtd+" nome(s)).";
   }catch(e){ st.textContent="⚠️ "+e.message; }
   btn.disabled=false;
 }
-async function aplicarLimparNomes(){
-  if(!confirm("Aplicar só os nomes seguros? Os para conferir não serão mexidos e fica backup para desfazer.")) return;
-  const btn=$("limparAplicarBtn"), st=$("limparStatus");
-  btn.disabled=true; st.textContent="⏳ Arrumando os nomes seguros… pode demorar um pouco.";
+async function aplicarLimparNomes(){ aplicarGrupoLimparNomes(false); }
+async function aplicarLimparRecuperados(){ aplicarGrupoLimparNomes(true); }
+async function aplicarGrupoLimparNomes(recuperados){
+  if(!confirm(recuperados
+    ? "Aplicar os nomes recuperados do arquivo/pasta? Os sem sugestão segura não serão mexidos e fica backup para desfazer."
+    : "Aplicar só os nomes seguros? Os outros não serão mexidos e fica backup para desfazer.")) return;
+  const btn=$(recuperados?"limparRecuperadosBtn":"limparAplicarBtn"), st=$("limparStatus");
+  btn.disabled=true; st.textContent="⏳ Arrumando os nomes "+(recuperados?"recuperados":"seguros")+"… pode demorar um pouco.";
   try{
     const d=await chamar("/painel/api/limpar-nomes",{method:"POST",
-      body:JSON.stringify({acao:"aplicar",confirmar:true})});
+      body:JSON.stringify({acao:recuperados?"aplicar-recuperados":"aplicar",confirmar:true})});
     st.innerHTML=esc(d.mensagem)+((d.falhas||[]).length?"<br>"+d.falhas.map(f=>"⚠️ "+esc(f.arquivo)+" — "+esc(f.erro)).join("<br>"):"");
     if(d.ok) sucesso(d.mensagem);
     $("limparDesfazerBtn").disabled=!d.aplicados;

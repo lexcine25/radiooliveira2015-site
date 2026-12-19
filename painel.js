@@ -2156,6 +2156,60 @@ function arquivoExcluidoLimpeza(item) {
 function nomeDoArquivo(item) {
   return String(item.nome || item.caminho || "").split("/").pop().replace(/\.[a-z0-9]+$/i, "");
 }
+/* ---------- Recuperação dos "para conferir" ----------
+   Só recupera quando a informação JÁ está escrita no nome do
+   arquivo, na pasta ou na própria tag — nunca inventa nome, acento
+   ou artista. Sem fonte clara, fica "conferir" sem sugestão e não
+   é mexido. Exemplos que NÃO recuperam: arquivo "28 - Luan
+   Estilizado" (só número + artista, sem o nome da música), pasta
+   de gênero/grade ("SERTANEJOS 2024-2025") e slug de coletânea
+   ("32-sertanejo-universitario-2025-as-mais-tocadas"). */
+function normalizarComparacao(v) {
+  return String(v || "").normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+const NOMES_GENERICOS = new Set(("sertanejo sertanejos pagode dance internacional musica musicas " +
+  "coletanea hits sucesso sucessos radio mp3 audio faixa track desconhecido unknown " +
+  "playlist album top varios artistas various artists radiooliveira2015").split(" "));
+function ehGenerico(v) {
+  const n = normalizarComparacao(v);
+  if (!n) return true;
+  if (NOMES_GENERICOS.has(n)) return true;
+  /* Coletânea/grade: gênero + ano, "mais tocadas", "top 40" etc. */
+  if (/\b(mais tocadas|coletanea|top \d+|sertanejo universitario|musicas de|ao vivo \d{4})\b/.test(n)) return true;
+  if (/\b(19|20)\d{2}\b/.test(n) && /\b(sertanejo|pagode|dance|internacional|musica|hits|sucesso)\b/.test(n)) return true;
+  return false;
+}
+function limparParteNome(v) {
+  let t = nomeLimpoBase(v);
+  t = t.replace(/\bMP3[ _-]?\d{2,3}K?\b/gi, " ").replace(/[ _-]\d{2,3}K$/i, "");
+  t = tirarNumeroFaixa(t);
+  return t.replace(/^[-–—\s]+|[-–—\s]+$/g, "").replace(/\s+/g, " ").trim();
+}
+function parteValida(v) {
+  const t = limparParteNome(v);
+  return t.length >= 2 && t.length <= 120 && /[A-Za-zÀ-ÿ]/.test(t) &&
+    !/^\d+$/.test(t) && !ehGenerico(t);
+}
+function parteArrumada(v) {
+  const t = limparParteNome(v);
+  return ehSlug(t) ? deSlug(t) : caixaArrumada(t);
+}
+function pastaDoArquivo(item) {
+  const partes = String(item.caminho || "").split("/").filter(Boolean);
+  return partes.length >= 2 ? partes[partes.length - 2] : "";
+}
+function artistaDaPasta(item) {
+  const pasta = pastaDoArquivo(item);
+  /* Pasta "Artista - Álbum" é ambígua; pasta de gênero/ano também. */
+  if (!pasta || /\s[-–—]\s/.test(pasta) || /\b(19|20)\d{2}\b/.test(pasta)) return "";
+  return parteValida(pasta) ? parteArrumada(pasta) : "";
+}
+function candidatoValido(c) {
+  return c && parteValida(c.artista) && parteValida(c.titulo) &&
+    normalizarComparacao(c.artista) !== normalizarComparacao(c.titulo)
+    ? { artista: parteArrumada(c.artista), titulo: parteArrumada(c.titulo) } : null;
+}
 function classificarLimpezaNome(item) {
   const artistaAntes = String(item.artista || "").trim();
   const tituloAntes = String(item.titulo || "").trim();
@@ -2163,43 +2217,67 @@ function classificarLimpezaNome(item) {
     antes: { artista: artistaAntes, titulo: tituloAntes } };
   if (arquivoExcluidoLimpeza(item)) return { ...base, classe: "excluido", motivo: "hora certa/vinheta/comercial" };
   const artistaNumero = /^\d{1,3}[-–—.]?$/.test(artistaAntes);
-  const artistaValido = artistaAntes && !artistaNumero && !ehSlug(artistaAntes);
-  /* Sugestão vinda do nome do arquivo (Artista - Música) */
-  const doArquivo = tirarNumeroFaixa(nomeDoArquivo(item));
-  const partesArquivo = doArquivo.split(/\s+[-–—]\s+/);
-  const sugestaoArquivo = partesArquivo.length >= 2 && partesArquivo[0].trim() && !/^\d+$/.test(partesArquivo[0].trim())
-    ? { artista: caixaArrumada(partesArquivo[0]), titulo: caixaArrumada(tirarNumeroFaixa(partesArquivo.slice(1).join(" - "))) }
-    : null;
-  if (artistaValido && tituloAntes) {
-    let titulo = caixaArrumada(tirarNumeroFaixa(tituloAntes));
+  const artistaValido = artistaAntes && !artistaNumero && !ehSlug(artistaAntes) && !ehGenerico(artistaAntes);
+  const tituloNorm = normalizarComparacao(tituloAntes);
+  const confirma = c => c && tituloNorm &&
+    (tituloNorm === normalizarComparacao(c.artista) || tituloNorm === normalizarComparacao(c.titulo));
+  if (artistaValido && tituloAntes && !ehSlug(tituloAntes)) {
+    const titulo = caixaArrumada(tirarNumeroFaixa(tituloAntes));
     const artista = caixaArrumada(artistaAntes);
-    if (ehSlug(tituloAntes))
-      return { ...base, classe: "conferir", motivo: "título grudado com hífens",
-        depois: { artista, titulo: deSlug(tituloAntes) } };
     if (artista === artistaAntes && titulo === tituloAntes)
       return { ...base, classe: "certo", motivo: "já está Artista - Música" };
     return { ...base, classe: "seguro", motivo: "só arruma caixa/espaço/número de faixa",
       depois: { artista, titulo } };
   }
-  if (!artistaAntes && tituloAntes.includes(" - ")) {
+  /* 1) A própria tag do título já traz "Artista - Música". */
+  if ((!artistaAntes || artistaNumero) && /\s[-–—]\s/.test(tituloAntes)) {
     const p = tituloAntes.split(/\s+[-–—]\s+/);
-    if (p.length >= 2 && p[0].trim() && !/^\d+$/.test(p[0].trim()))
-      return { ...base, classe: "conferir", motivo: "separar artista do título",
-        depois: { artista: caixaArrumada(p[0]), titulo: caixaArrumada(tirarNumeroFaixa(p.slice(1).join(" - "))) } };
+    const c = p.length === 2 && candidatoValido({ artista: p[0], titulo: p[1] });
+    if (c) return { ...base, classe: "recuperado",
+      motivo: "artista e música já estavam escritos no título", depois: c };
   }
-  if (sugestaoArquivo && sugestaoArquivo.titulo)
-    return { ...base, classe: "conferir",
-      motivo: artistaNumero ? "artista é número; sugestão do nome do arquivo" : "sugestão do nome do arquivo",
-      depois: sugestaoArquivo };
-  if (!artistaAntes && tituloAntes && tirarNumeroFaixa(tituloAntes) !== nomeLimpoBase(tituloAntes))
-    return { ...base, classe: "conferir", motivo: "tirar número de faixa (sem artista na tag)",
-      depois: { artista: "", titulo: caixaArrumada(tirarNumeroFaixa(tituloAntes)) } };
-  if (ehSlug(tituloAntes))
-    return { ...base, classe: "conferir", motivo: "nome grudado com hífens (pode ser coletânea)",
-      depois: { artista: artistaValido ? caixaArrumada(artistaAntes) : "", titulo: deSlug(tituloAntes) } };
+  /* 2) Nome do arquivo "Artista - Música" (número de faixa antes pode).
+     Com 3+ partes só vale se a tag confirmar uma das pontas, para
+     não confundir "Artista - Álbum - Música" com o nome errado. */
+  let doArquivo = nomeDoArquivo(item);
+  if (artistaNumero) /* "08 Joana..." / "08 - Joana": o número é a faixa */
+    doArquivo = doArquivo.replace(new RegExp("^" + artistaAntes.replace(/[-–—.]/g, "") + "\\s*[-–—.)\\]]?\\s+"), "");
+  doArquivo = tirarNumeroFaixa(doArquivo);
+  const partes = doArquivo.split(/\s+[-–—]\s+/).map(limparParteNome).filter(Boolean);
+  if (partes.length === 2) {
+    const c = candidatoValido({ artista: partes[0], titulo: partes[1] });
+    if (c) return { ...base, classe: "recuperado",
+      motivo: confirma(c) ? "recuperado do nome do arquivo e confirmado pela tag"
+        : "recuperado do nome do arquivo (Artista - Música)", depois: c };
+  } else if (partes.length >= 3) {
+    const pontas = candidatoValido({ artista: partes[0], titulo: partes[partes.length - 1] });
+    if (pontas && confirma(pontas))
+      return { ...base, classe: "recuperado",
+        motivo: "recuperado das pontas do nome do arquivo e confirmado pela tag", depois: pontas };
+  }
+  /* 3) Pasta com nome do artista + arquivo/título com a música. */
+  const artistaPasta = artistaDaPasta(item);
+  if (artistaPasta && (!artistaAntes || artistaNumero || ehSlug(artistaAntes))) {
+    const tituloArquivo = partes.length === 1 ? partes[0] : "";
+    const tituloFonte = tituloArquivo && parteValida(tituloArquivo) &&
+        normalizarComparacao(tituloArquivo) !== normalizarComparacao(artistaPasta)
+      ? tituloArquivo
+      : (tituloAntes && !ehSlug(tituloAntes) && parteValida(tituloAntes) &&
+         normalizarComparacao(tituloAntes) !== normalizarComparacao(artistaPasta) ? tituloAntes : "");
+    const c = tituloFonte && candidatoValido({ artista: artistaPasta, titulo: tituloFonte });
+    if (c) return { ...base, classe: "recuperado",
+      motivo: "artista recuperado do nome da pasta", depois: c };
+  }
+  /* 4) Artista válido + título slug que não é coletânea: só troca
+     hífen por espaço e arruma a caixa, sem inventar acento. */
+  if (artistaValido && ehSlug(tituloAntes) && !ehGenerico(deSlug(tituloAntes))) {
+    const c = candidatoValido({ artista: artistaAntes, titulo: deSlug(tituloAntes) });
+    if (c) return { ...base, classe: "recuperado",
+      motivo: "título grudado com hífens, separado sem inventar nada", depois: c };
+  }
   return { ...base, classe: "conferir",
-    motivo: artistaNumero ? "artista é número e o arquivo não diz o nome" :
-      (!tituloAntes ? "sem título na tag" : "sem artista na tag"),
+    motivo: artistaNumero ? "artista é número e nem o arquivo nem a pasta dizem artista e música" :
+      (!tituloAntes ? "sem título na tag e sem nome claro no arquivo" : "sem artista na tag e sem nome claro no arquivo/pasta"),
     depois: null };
 }
 async function varrerBibliotecaLimpeza() {
@@ -2226,7 +2304,8 @@ function previaLimpezaNomes(itens) {
   const contar = c => classificados.filter(x => x.classe === c).length;
   return { classificados,
     resumo: { total: classificados.length, seguro: contar("seguro"),
-      conferir: contar("conferir"), certo: contar("certo"), excluido: contar("excluido") } };
+      recuperado: contar("recuperado"), conferir: contar("conferir"),
+      certo: contar("certo"), excluido: contar("excluido") } };
 }
 
 async function aplicarMetadados(id, campos) {
@@ -4483,25 +4562,37 @@ async function api(req, res, url) {
         return json(res, 400, { erro: e.message });
       } finally { ftp.fechar(); }
     }
-    /* Limpar nomes: prévia classificada, aplicar só os seguros com
-       backup, e desfazer pelo backup. Nunca renomeia arquivo. */
+    /* Limpar nomes: prévia classificada (seguros, recuperados do
+       arquivo/pasta e conferir sem sugestão), aplicar cada grupo com
+       backup empilhado (desfazer volta a última limpeza) e nunca
+       renomear arquivo. */
     if (rota === "/painel/api/limpar-nomes" && req.method === "POST") {
       const b = await lerJSON(req);
-      const acao = textoLimpo(b.acao, 20) || "previa";
-      const lerBackup = () => {
-        try { return JSON.parse(fs.readFileSync(LIMPAR_NOMES_BACKUP, "utf8")); }
-        catch { return null; }
+      const acao = textoLimpo(b.acao, 30) || "previa";
+      /* Backup antigo (uma limpeza) e novo (pilha de limpezas). */
+      const lerHistorico = () => {
+        try {
+          const bk = JSON.parse(fs.readFileSync(LIMPAR_NOMES_BACKUP, "utf8"));
+          if (Array.isArray(bk.historico)) return bk.historico.filter(x => x && !x.desfeito);
+          return bk && !bk.desfeito && (bk.itens || []).length ? [bk] : [];
+        } catch { return []; }
       };
-      if (acao === "status") {
-        const bk = lerBackup();
-        return json(res, 200, { ok: true, backup: bk && !bk.desfeito
-          ? { quando: bk.quando, qtd: (bk.itens || []).length } : null });
-      }
+      const gravarHistorico = historico =>
+        fs.writeFileSync(LIMPAR_NOMES_BACKUP, JSON.stringify({ historico }, null, 2));
+      const backupAtual = () => {
+        const historico = lerHistorico();
+        const ultimo = historico[historico.length - 1];
+        return ultimo ? { quando: ultimo.quando, qtd: (ultimo.itens || []).length,
+          tipo: ultimo.tipo || "seguros", limpezas: historico.length } : null;
+      };
+      if (acao === "status")
+        return json(res, 200, { ok: true, backup: backupAtual() });
       if (acao === "desfazer") {
         if (b.confirmar !== true)
           return json(res, 400, { erro: "Confirme para desfazer e voltar os nomes de antes." });
-        const bk = lerBackup();
-        if (!bk || bk.desfeito || !(bk.itens || []).length)
+        const historico = lerHistorico();
+        const bk = historico.pop();
+        if (!bk || !(bk.itens || []).length)
           return json(res, 409, { erro: "Não há limpeza para desfazer." });
         let restaurados = 0; const falhas = [];
         let indice = 0;
@@ -4514,42 +4605,49 @@ async function api(req, res, url) {
             } catch (e) { falhas.push({ arquivo: item.arquivo, erro: e.message }); }
           }
         }));
-        bk.desfeito = true; bk.desfeitoEm = new Date().toISOString();
-        fs.writeFileSync(LIMPAR_NOMES_BACKUP, JSON.stringify(bk, null, 2));
+        gravarHistorico(historico);
         logPainel("Limpar nomes desfeito: " + restaurados + " nome(s) restaurado(s).");
         return json(res, 200, { ok: restaurados > 0, restaurados, falhas: falhas.slice(0, 20),
-          mensagem: restaurados + " nome(s) voltaram a ser como estavam antes da limpeza." +
-            (falhas.length ? " " + falhas.length + " falharam." : "") });
+          backup: backupAtual(),
+          mensagem: restaurados + " nome(s) voltaram a ser como estavam antes da última limpeza." +
+            (falhas.length ? " " + falhas.length + " falharam." : "") +
+            (historico.length ? " Ainda há " + historico.length + " limpeza(s) anterior(es) para desfazer." : "") });
       }
       const { itens, completa } = await varrerBibliotecaLimpeza();
       const { classificados, resumo } = previaLimpezaNomes(itens);
       if (acao === "previa") {
         const amostra = c => classificados.filter(x => x.classe === c).slice(0, 80);
-        const bk = lerBackup();
         return json(res, 200, { ok: true, resumo, completa,
-          seguro: amostra("seguro"), conferir: amostra("conferir"),
-          backup: bk && !bk.desfeito ? { quando: bk.quando, qtd: (bk.itens || []).length } : null,
+          seguro: amostra("seguro"), recuperado: amostra("recuperado"),
+          conferir: amostra("conferir"), backup: backupAtual(),
           mensagem: "Achei " + resumo.seguro + " nome(s) seguros para arrumar, " +
-            resumo.conferir + " para você conferir, " + resumo.certo + " já certos e " +
-            resumo.excluido + " fora da limpeza (hora certa/vinheta/comercial)." +
+            resumo.recuperado + " recuperados do nome do arquivo/pasta, " +
+            resumo.conferir + " sem sugestão segura (não serão mexidos), " +
+            resumo.certo + " já certos e " + resumo.excluido +
+            " fora da limpeza (hora certa/vinheta/comercial)." +
             (completa ? "" : " Atenção: não consegui listar todas as pastas.") });
       }
-      if (acao === "aplicar") {
+      if (acao === "aplicar" || acao === "aplicar-recuperados") {
+        const recuperados = acao === "aplicar-recuperados";
+        const classe = recuperados ? "recuperado" : "seguro";
+        const rotulo = recuperados ? "recuperados do arquivo/pasta" : "seguros";
         if (b.confirmar !== true)
-          return json(res, 400, { erro: "Confirme para aplicar só os nomes seguros." });
-        const seguros = classificados.filter(x => x.classe === "seguro" && x.depois).slice(0, 2000);
-        if (!seguros.length)
+          return json(res, 400, { erro: "Confirme para aplicar os nomes " + rotulo + "." });
+        /* Recalcula na hora: não confia na lista que a tela mostrou. */
+        const alvo = classificados.filter(x => x.classe === classe && x.depois).slice(0, 2000);
+        if (!alvo.length)
           return json(res, 200, { ok: true, aplicados: 0, resumo,
-            mensagem: "Nenhum nome seguro para arrumar agora." });
-        /* Backup ANTES de mexer: artista/título originais de todos. */
-        const backup = { quando: new Date().toISOString(), desfeito: false,
-          itens: seguros.map(x => ({ id: x.id, arquivo: x.arquivo, antes: x.antes, depois: x.depois })) };
-        fs.writeFileSync(LIMPAR_NOMES_BACKUP, JSON.stringify(backup, null, 2));
+            mensagem: "Nenhum nome " + rotulo + " para arrumar agora." });
+        /* Backup ANTES de mexer, empilhado sobre as limpezas anteriores. */
+        const historico = lerHistorico();
+        historico.push({ quando: new Date().toISOString(), tipo: classe, desfeito: false,
+          itens: alvo.map(x => ({ id: x.id, arquivo: x.arquivo, antes: x.antes, depois: x.depois })) });
+        gravarHistorico(historico);
         let aplicados = 0; const falhas = [];
         let indice = 0;
-        await Promise.all(Array.from({ length: Math.min(6, seguros.length) }, async () => {
-          while (indice < seguros.length) {
-            const item = seguros[indice++];
+        await Promise.all(Array.from({ length: Math.min(6, alvo.length) }, async () => {
+          while (indice < alvo.length) {
+            const item = alvo[indice++];
             try {
               const conferido = await aplicarMetadados(item.id,
                 { artist: item.depois.artista, title: item.depois.titulo });
@@ -4559,12 +4657,13 @@ async function api(req, res, url) {
             } catch (e) { falhas.push({ arquivo: item.arquivo, erro: e.message }); }
           }
         }));
-        logPainel("Limpar nomes: " + aplicados + " nome(s) seguros aplicados (backup guardado).");
+        logPainel("Limpar nomes: " + aplicados + " nome(s) " + rotulo + " aplicados (backup guardado).");
         return json(res, 200, { ok: aplicados > 0, aplicados, falhas: falhas.slice(0, 20), resumo,
-          mensagem: aplicados + " nome(s) arrumados no formato Artista - Música. " +
+          backup: backupAtual(),
+          mensagem: aplicados + " nome(s) " + rotulo + " arrumados no formato Artista - Música. " +
             "Backup guardado: dá para desfazer aqui mesmo." +
             (falhas.length ? " " + falhas.length + " falharam." : "") +
-            " Os " + resumo.conferir + " para conferir não foram mexidos." });
+            " Os " + resumo.conferir + " sem sugestão segura não foram mexidos." });
       }
       return json(res, 400, { erro: "Ação desconhecida." });
     }

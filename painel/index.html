@@ -5418,31 +5418,28 @@ function codigoPlayer(){
   return '<iframe src="'+base+'" style="width:'+(PLAYER_CFG.responsivo?"100%":"420px")+
     ';height:220px;border:0;border-radius:16px" title="Radiooliveira2015" loading="lazy"></iframe>';
 }
+const MODELOS_PLAYER=[["barra","Barra fina",92],["cartao","Cartão",220],["mini","Mini",92],["grande","Grande com logo",260],["escuro","Escuro",150],["claro","Claro",150],["ouro","Ouro RO2015",170],["classico","Clássico",150],["compacto","Compacto",110]];
+function linkPlayer(m){return "https://radiooliveira2015.com.br/app/player?modelo="+m+"&cor="+encodeURIComponent(PLAYER_CFG.cor)+(PLAYER_CFG.redes?"&redes=1":"");}
+function codigoModelo(m,h){return '<iframe src="'+linkPlayer(m)+'" style="width:100%;height:'+h+'px;border:0;border-radius:16px" title="Radiooliveira2015" loading="lazy"></iframe>';}
 function pintarPlayers(){
-  const modelos=[["classico","Clássico"],["compacto","Compacto"],["grande","Grande com capa"]];
-  $("playerCorpo").innerHTML='<div class="duas-colunas"><div class="card">'+
-    '<h3 style="font-size:19px">Modelos</h3><div class="grade-modelos" style="margin:12px 0">'+
-    modelos.map(m=>'<button class="modelo-card'+(PLAYER_CFG.modelo===m[0]?" escolhida":"")+'" onclick="PLAYER_CFG.modelo=\''+m[0]+'\';pintarPlayers()">▶<br><b>'+m[1]+"</b></button>").join("")+"</div>"+
-    '<p style="font-weight:700;margin-bottom:8px">Cor do player</p><div class="chiprow">'+
-    CORES_PLAYER.map(c=>'<button class="bolinha-cor'+(PLAYER_CFG.cor===c?" escolhida":"")+'" style="background:'+c+'" aria-label="Cor '+c+'" onclick="PLAYER_CFG.cor=\''+c+'\';pintarPlayers()"></button>').join("")+"</div>"+
-    '<div class="row" style="margin-top:16px"><span><b>Redes sociais</b><br><small class="mut">Instagram, X, Facebook e WhatsApp da rádio</small></span>'+
-    chaveHtml("playerRedes",PLAYER_CFG.redes,"Redes sociais","PLAYER_CFG.redes=!PLAYER_CFG.redes;pintarPlayers()")+"</div>"+
-    '<div class="row" style="margin-top:12px"><span><b>Abrir em pop-up</b><br><small class="mut">Botão que abre o player numa janelinha</small></span>'+
-    chaveHtml("playerPopup",PLAYER_CFG.popup,"Pop-up","PLAYER_CFG.popup=!PLAYER_CFG.popup;pintarPlayers()")+"</div>"+
-    '<div class="row" style="margin-top:12px"><span><b>Responsivo</b><br><small class="mut">Ocupa a largura toda no celular</small></span>'+
-    chaveHtml("playerResp",PLAYER_CFG.responsivo,"Responsivo","PLAYER_CFG.responsivo=!PLAYER_CFG.responsivo;pintarPlayers()")+"</div>"+
-    '<div class="row" style="margin-top:12px"><span><b>Autoplay</b><br><small class="mut">Desligado: só toca quando o ouvinte aperta o play</small></span>'+
-    '<span class="mut"><b>desligado</b></span></div>'+
-    '<div class="now" style="margin-top:16px"><img src="logo.png" alt="" style="width:52px;height:52px;border-radius:50%">'+
-    '<div><b>Radiooliveira2015</b><div class="art">logo e nome da sua rádio no player</div></div></div>'+
-    '<button class="darkbtn" style="margin-top:16px" onclick="salvarPlayer()">💾 Salvar escolhas</button></div>'+
-    '<div class="card"><h3 style="font-size:19px">Prévia ao vivo</h3>'+
-    '<iframe src="/app/player?modelo='+PLAYER_CFG.modelo+"&cor="+encodeURIComponent(PLAYER_CFG.cor)+(PLAYER_CFG.redes?"&redes=1":"")+
-    '" style="width:100%;height:240px;border:1px solid var(--line);border-radius:16px;margin:12px 0" title="Prévia do player"></iframe>'+
-    '<div class="campo"><label for="playerCodigo">Código de integração</label>'+
-    '<textarea id="playerCodigo" rows="4" readonly>'+esc(codigoPlayer())+"</textarea></div>"+
-    '<button class="darkbtn" onclick="copiar($(\'playerCodigo\').value)">⧉ Copiar código</button>'+
-    '<p class="mut" style="line-height:1.6;margin-top:10px">Cole esse código em qualquer site. Ele aponta para o stream real da sua rádio e nunca toca sozinho.</p></div></div>';
+  $("playerCorpo").innerHTML=
+   '<div class="card"><h3 style="font-size:17px">Escolha o modelo e copie o código</h3>'+
+   '<p class="mut" style="margin:6px 0 10px">Prévia ao vivo: aperte o play em qualquer modelo. Cole o código no seu site, blog ou página.</p>'+
+   '<div class="chiprow" style="margin-bottom:10px"><b style="align-self:center">Cor:</b>'+
+   CORES_PLAYER.map(c=>'<button class="bolinha-cor'+(PLAYER_CFG.cor===c?" escolhida":"")+'" style="background:'+c+'" aria-label="Cor '+c+'" onclick="PLAYER_CFG.cor=\''+c+'\';pintarPlayers()"></button>').join("")+
+   '<button class="pillbtn" onclick="PLAYER_CFG.redes=!PLAYER_CFG.redes;pintarPlayers()">Redes sociais: '+(PLAYER_CFG.redes?"ligadas":"desligadas")+'</button>'+
+   '<button class="pillbtn" onclick="salvarPlayer()">💾 Salvar escolhas</button></div>'+
+   '<div class="grade-modelos">'+MODELOS_PLAYER.map(m=>
+     '<div class="modelo-card'+(PLAYER_CFG.modelo===m[0]?" escolhida":"")+'" style="text-align:left;cursor:default">'+
+     '<b>'+m[1]+'</b> <small class="mut">'+m[2]+'px</small>'+
+     '<iframe src="/app/player?modelo='+m[0]+'&cor='+encodeURIComponent(PLAYER_CFG.cor)+(PLAYER_CFG.redes?"&redes=1":"")+'" style="width:100%;height:'+m[2]+'px;border:1px solid var(--line);border-radius:12px;margin:8px 0;background:#fff" title="Prévia '+m[1]+'" loading="lazy"></iframe>'+
+     '<textarea id="cod-'+m[0]+'" rows="3" readonly style="width:100%;font-size:11px">'+esc(codigoModelo(m[0],m[2]))+'</textarea>'+
+     '<div class="chiprow" style="margin-top:8px">'+
+     '<button class="pillbtn" onclick="PLAYER_CFG.modelo=\''+m[0]+'\';copiar(document.getElementById(\'cod-'+m[0]+'\').value)">⧉ Copiar código</button>'+
+     '<button class="pillbtn" onclick="copiar(\''+linkPlayer(m[0])+'\')">🔗 Copiar link</button>'+
+     '<a class="pillbtn" style="text-decoration:none" target="_blank" rel="noopener" href="'+linkPlayer(m[0])+'">Abrir</a></div></div>'
+   ).join("")+'</div>'+
+   '<p class="mut" style="margin-top:10px">Link direto do play: <b>https://radiooliveira2015.com.br/radio.mp3</b> · IP:porta em Dados de conexão. O player nunca toca sozinho.</p></div>';
 }
 async function salvarPlayer(){
   try{ const d=await chamar("/painel/api/preferencias",{method:"POST",

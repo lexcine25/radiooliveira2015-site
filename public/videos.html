@@ -50,5 +50,6 @@ $('videos').innerHTML=j.videos.map(v=>`<div class="video" data-id="${esc(v.id)}"
 document.querySelectorAll('.video').forEach(el=>el.onclick=()=>{el.innerHTML=`<iframe src="https://www.youtube.com/embed/${el.dataset.id}?autoplay=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;});
 }).catch(()=>{});
 </script>
+<script src="/player-fixo.js?v=1" defer></script>
 </body>
 </html>

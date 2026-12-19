@@ -15,7 +15,7 @@ h1{font-size:1.6rem;text-align:center;background:linear-gradient(180deg,var(--do
 .cartao{background:var(--cartao);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:18px;margin-bottom:16px}
 .cartao h2{color:var(--dourado2);font-size:1.05rem;text-transform:uppercase;letter-spacing:1px;margin-bottom:12px}
 label{display:block;color:var(--suave);font-size:.88rem;margin:10px 0 4px}
-input,textarea{width:100%;padding:13px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.3);color:#fff;font-size:1rem;font-family:inherit}
+input,textarea,select{width:100%;padding:13px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.3);color:#fff;font-size:1rem;font-family:inherit}
 input.pin{font-size:1.6rem;text-align:center;letter-spacing:10px}
 .btn{background:linear-gradient(180deg,var(--dourado2),var(--dourado));color:#3a2400;border:none;padding:14px;border-radius:12px;font-weight:800;font-size:1rem;cursor:pointer;width:100%;margin-top:14px}
 .btn.secundario{background:transparent;border:1px solid var(--borda);color:var(--dourado2)}
@@ -37,6 +37,12 @@ a{color:var(--dourado2)}
 .campo-senha{position:relative}
 .campo-senha input{padding-right:52px}
 .olho{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;font-size:1.5rem;cursor:pointer;padding:8px;line-height:1}
+.logo-cliente{margin-top:10px;padding:10px;border:1px dashed var(--borda);border-radius:12px;background:rgba(0,0,0,.2)}
+.logo-cliente .linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.logo-cliente .linha>*{flex:1;min-width:130px}
+.logo-cliente label{margin:0;display:flex;gap:8px;align-items:center;color:var(--texto)}
+.logo-cliente input[type=checkbox]{width:22px;height:22px;flex:none}
+.logo-previa{max-width:110px;max-height:60px;object-fit:contain;background:rgba(255,255,255,.85);border-radius:8px;padding:4px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -118,7 +124,7 @@ a{color:var(--dourado2)}
 
     <div class="cartao">
       <h2>🎬 Vídeos do meu celular</h2>
-      <p style="color:var(--suave)">Escolha um vídeo que está no seu celular. Ele aparece no site, na parte "PROPAGANDAS". Máximo 150 MB por vídeo.</p>
+      <p style="color:var(--suave)">Escolha um vídeo que está no seu celular. Ele aparece no site, na parte "PROPAGANDAS". Máximo 150 MB por vídeo. Depois de enviar, em cada vídeo aqui embaixo você pode colocar a <b>logo do cliente</b> por cima do vídeo, escolher o canto e o tamanho.</p>
       <label>Título do vídeo</label>
       <input id="celularTitulo" maxlength="160" placeholder="Ex.: Festa da rádio">
       <label>Vídeo do celular</label>
@@ -358,7 +364,29 @@ function pintaVideos(videos){
   document.querySelectorAll('[data-video]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/video-apagar',{id:b.dataset.video});pintaVideos(j.videos);});
 }
 function pintaCelular(lista){
-  $('listaCelular').innerHTML=lista.map(v=>`<div class="item"><div class="info" style="flex:1"><input data-celular-titulo="${esc(v.id)}" maxlength="160" value="${esc(v.titulo)}" aria-label="Título do vídeo"><small>vídeo do celular</small></div><div class="acoes"><button class="btn mini" data-celular-editar="${esc(v.id)}">✏️ Editar título</button><button class="btn perigo" data-celular="${esc(v.id)}">Apagar</button></div></div>`).join('')||'<p>Nenhum vídeo do celular ainda.</p>';
+  const cantos=[['sup-dir','↗ Canto de cima, direita'],['sup-esq','↖ Canto de cima, esquerda'],['inf-dir','↘ Canto de baixo, direita'],['inf-esq','↙ Canto de baixo, esquerda']];
+  $('listaCelular').innerHTML=lista.map(v=>`<div class="item" style="display:block">
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:center">
+      <div class="info" style="flex:1"><input data-celular-titulo="${esc(v.id)}" maxlength="160" value="${esc(v.titulo)}" aria-label="Título do vídeo"><small>vídeo do celular · aparece em PROPAGANDAS</small></div>
+      <div class="acoes"><button class="btn mini" data-celular-editar="${esc(v.id)}">✏️ Editar título</button><button class="btn perigo" data-celular="${esc(v.id)}">Apagar</button></div>
+    </div>
+    <div class="logo-cliente">
+      <b>🏷️ Logo do cliente neste vídeo</b>
+      ${v.logoCliente?`<div class="linha"><img class="logo-previa" src="${esc(v.logoCliente)}" alt="Logo do cliente"><span style="color:var(--suave)">${v.logoVisivel===false?'Logo escondida no site':'Logo aparecendo no site ✓'}</span></div>`:'<small style="color:var(--suave);display:block;margin-top:4px">Ainda sem logo. Escolha a imagem da logo do cliente (PNG sem fundo fica melhor).</small>'}
+      <div class="linha">
+        <input type="file" accept="image/*" data-logo-arquivo="${esc(v.id)}" aria-label="Imagem da logo do cliente">
+        <select data-logo-posicao="${esc(v.id)}" aria-label="Canto da logo">${cantos.map(c=>`<option value="${c[0]}"${(v.logoPosicao||'sup-dir')===c[0]?' selected':''}>${c[1]}</option>`).join('')}</select>
+      </div>
+      <div class="linha">
+        <select data-logo-tamanho="${esc(v.id)}" aria-label="Tamanho da logo">${[[15,'Pequena'],[25,'Média'],[35,'Grande'],[45,'Bem grande']].map(t=>`<option value="${t[0]}"${(parseInt(v.logoTamanho,10)||25)===t[0]?' selected':''}>Tamanho: ${t[1]}</option>`).join('')}</select>
+        <label><input type="checkbox" data-logo-visivel="${esc(v.id)}"${v.logoVisivel===false?'':' checked'}> Mostrar a logo no site</label>
+      </div>
+      <div class="linha">
+        <button class="btn mini" data-logo-salvar="${esc(v.id)}">💾 Salvar logo</button>
+        ${v.logoCliente?`<button class="btn perigo" data-logo-tirar="${esc(v.id)}">Tirar a logo</button>`:''}
+      </div>
+    </div>
+  </div>`).join('')||'<p>Nenhum vídeo do celular ainda.</p>';
   document.querySelectorAll('[data-celular-editar]').forEach(b=>b.onclick=async()=>{
     const campo=document.querySelector('[data-celular-titulo="'+CSS.escape(b.dataset.celularEditar)+'"]');
     const titulo=campo?campo.value.trim():'';
@@ -369,6 +397,46 @@ function pintaCelular(lista){
     else{b.disabled=false;b.textContent=rotulo;erro('msgCelular',j.erro||'Não consegui salvar o título. Tenta de novo.');}
   });
   document.querySelectorAll('[data-celular]').forEach(b=>b.onclick=async()=>{const{j}=await api('/api/area/video-celular-apagar',{id:b.dataset.celular});pintaCelular(j.videosCelular||[]);});
+  document.querySelectorAll('[data-logo-salvar]').forEach(b=>b.onclick=async()=>{
+    const id=b.dataset.logoSalvar;
+    const campoArq=document.querySelector('[data-logo-arquivo="'+CSS.escape(id)+'"]');
+    const temLogoAtual=!!document.querySelector('[data-logo-tirar="'+CSS.escape(id)+'"]');
+    let imagem='';
+    try{imagem=await leLogo(campoArq,600);}catch{return erro('msgCelular','Não consegui ler essa imagem da logo. Tente outra.');}
+    if(!imagem&&!temLogoAtual)return erro('msgCelular','Escolha primeiro a imagem da logo do cliente.');
+    b.disabled=true;const rotulo=b.textContent;b.textContent='⏳ Salvando a logo…';ok('msgCelular','Salvando a logo do cliente…');
+    const{status,j}=await api('/api/area/video-celular-logo',{id,imagem,
+      posicao:document.querySelector('[data-logo-posicao="'+CSS.escape(id)+'"]').value,
+      tamanho:parseInt(document.querySelector('[data-logo-tamanho="'+CSS.escape(id)+'"]').value,10),
+      visivel:document.querySelector('[data-logo-visivel="'+CSS.escape(id)+'"]').checked});
+    if(status===200){pintaCelular(j.videosCelular||[]);ok('msgCelular','✅ Logo salva! Já aparece por cima do vídeo no site, em PROPAGANDAS.');}
+    else{b.disabled=false;b.textContent=rotulo;erro('msgCelular',j.erro||'Não consegui salvar a logo. Tenta de novo.');}
+  });
+  document.querySelectorAll('[data-logo-tirar]').forEach(b=>b.onclick=async()=>{
+    b.disabled=true;b.textContent='⏳ Tirando…';ok('msgCelular','Tirando a logo…');
+    const{status,j}=await api('/api/area/video-celular-logo',{id:b.dataset.logoTirar,apagarLogo:true});
+    if(status===200){pintaCelular(j.videosCelular||[]);ok('msgCelular','✅ Logo tirada do vídeo.');}
+    else{b.disabled=false;b.textContent='Tirar a logo';erro('msgCelular',j.erro||'Não consegui tirar a logo. Tenta de novo.');}
+  });
+}
+// logo do cliente: PNG para manter o fundo transparente (leFoto vira JPG e perde)
+function leLogo(input,larguraMax){
+  return new Promise((resolve,reject)=>{
+    const arquivo=input&&input.files&&input.files[0];
+    if(!arquivo)return resolve('');
+    const img=new Image();
+    img.onload=()=>{
+      const escala=Math.min(1,larguraMax/img.width);
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(img.width*escala));
+      canvas.height=Math.max(1,Math.round(img.height*escala));
+      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      URL.revokeObjectURL(img.src);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror=()=>reject(new Error('logo'));
+    img.src=URL.createObjectURL(arquivo);
+  });
 }
 $('btnCelular').onclick=()=>{
   const arq=$('celularVideo').files[0];

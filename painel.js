@@ -487,22 +487,34 @@ function apagarSessao(hash) {
   if (reg.sessoes[hash]) { delete reg.sessoes[hash]; salvarRegistroSessoes(reg); }
   return tinha;
 }
-function criarSessao(req, res) {
+const SESSAO_LEMBRAR_MS = 180 * 24 * 3600 * 1000; /* caixinha marcada: entra direto por 180 dias */
+const SESSAO_CURTA_MS = 12 * 3600 * 1000; /* sem marcar: só esta abertura do navegador, no máximo 12h */
+function sessaoExpira(sessao) {
+  if (!sessao) return 0;
+  if (Number(sessao.expira) > 0) return Number(sessao.expira);
+  return (Number(sessao.criado) || 0) + 30 * 24 * 3600 * 1000; /* sessões antigas: regra anterior */
+}
+function criarSessao(req, res, lembrar) {
   const token = novoToken();
-  db.sessoes[hashToken(token)] = { criado: Date.now() };
+  const agora = Date.now();
+  const duracao = lembrar ? SESSAO_LEMBRAR_MS : SESSAO_CURTA_MS;
+  /* A senha nunca é guardada no aparelho: só um token aleatório em cookie
+     HttpOnly; no servidor fica apenas o hash dele, com a validade. */
+  db.sessoes[hashToken(token)] = { criado: agora, expira: agora + duracao, lembrar: !!lembrar };
   salvarDB(db);
-  registrarSessao(req, hashToken(token), Date.now());
+  registrarSessao(req, hashToken(token), agora);
   const https = process.env.NODE_ENV === "production" ||
     String(req.headers["x-forwarded-proto"] || "").includes("https");
   res.setHeader("Set-Cookie",
-    "painel_sessao=" + token + "; HttpOnly; Path=/painel; SameSite=Lax; Max-Age=" + (30 * 24 * 3600) +
+    "painel_sessao=" + token + "; HttpOnly; Path=/painel; SameSite=Lax" +
+    (lembrar ? "; Max-Age=" + Math.floor(duracao / 1000) : "") +
     (https ? "; Secure" : ""));
 }
 function sessaoValida(req) {
   const hash = hashDaSessao(req);
   if (!hash) return false;
   const s = db.sessoes[hash];
-  if (!(s && Date.now() - s.criado < 30 * 24 * 3600 * 1000)) return false;
+  if (!(s && Date.now() < sessaoExpira(s))) return false;
   /* Migração suave + último acesso: registra/atualiza no máximo a cada
      5 minutos para não gravar arquivo a cada chamada. Nunca expulsa
      sessão antiga só por faltar registro. */
@@ -1021,7 +1033,46 @@ function lerFrequencia(b) {
 const RE_HORA_MINUTOS = /^hora certa minutos$/i;
 const PASTA_HORA_MINUTOS = "hora-certa-minutos";
 const vigia = { ultimaMusica: null, contadas: 0, idsHora: null, idsQuando: 0, rodando: false,
-  desdeVinheta: null /* músicas desde a última vinheta (null = ainda não viu uma) */ };
+  desdeVinheta: null, /* músicas desde a última vinheta (null = ainda não viu uma) */
+  ultimoDisparo: null, _persistido: null };
+/* A contagem do vigia fica no volume (DATA_DIR/vigia-hora.json): cada
+   publicação/redeploy reinicia o painel e, com a contagem só na
+   memória, ela voltava a zero — publicando várias vezes seguidas, as
+   12 músicas nunca fechavam e a hora certa não falava (Alex notou em
+   19/12/2026: "até agora eu não vi falar horas na rádio"). Guardamos
+   contadas + última música vista + desdeVinheta + último disparo;
+   no restart a contagem continua de onde parou, sem contar de novo a
+   música que já estava tocando. A frequência (12) e o ligado/desligado
+   continuam em streaming.json, como antes. */
+const VIGIA_HORA_FILE = path.join(DATA_DIR, "vigia-hora.json");
+function estadoVigiaTexto() {
+  return JSON.stringify({ contadas: vigia.contadas, ultimaMusica: vigia.ultimaMusica,
+    desdeVinheta: vigia.desdeVinheta, ultimoDisparo: vigia.ultimoDisparo });
+}
+function salvarVigiaHora() {
+  try {
+    const texto = estadoVigiaTexto();
+    if (texto === vigia._persistido) return; /* nada mudou: não escreve */
+    const estado = JSON.parse(texto);
+    estado.atualizadoEm = new Date().toISOString();
+    const tmp = VIGIA_HORA_FILE + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(estado, null, 2));
+    fs.renameSync(tmp, VIGIA_HORA_FILE);
+    vigia._persistido = texto;
+  } catch (e) { logPainel("Não consegui guardar a contagem da hora certa: " + e.message); }
+}
+try {
+  const salvo = JSON.parse(fs.readFileSync(VIGIA_HORA_FILE, "utf8"));
+  if (Number.isFinite(Number(salvo.contadas)))
+    vigia.contadas = Math.min(1000, Math.max(0, Math.floor(Number(salvo.contadas))));
+  if (typeof salvo.ultimaMusica === "string" && salvo.ultimaMusica)
+    vigia.ultimaMusica = salvo.ultimaMusica;
+  if (salvo.desdeVinheta !== null && Number.isFinite(Number(salvo.desdeVinheta)))
+    vigia.desdeVinheta = Math.min(1000, Math.max(0, Math.floor(Number(salvo.desdeVinheta))));
+  if (salvo.ultimoDisparo && typeof salvo.ultimoDisparo === "object")
+    vigia.ultimoDisparo = salvo.ultimoDisparo;
+} catch { /* primeira vez ou arquivo ilegível: começa do zero, como antes */ }
+vigia._persistido = estadoVigiaTexto();
 function ehJingle(np) {
   const s = (np && np.song) || {};
   const texto = ((s.title || "") + " " + (s.artist || "") + " " + (np.playlist || "")).toLowerCase();
@@ -1858,9 +1909,10 @@ async function passoVigia() {
     try {
       const alvo = await dispararHoraMinutos(np, d, fila);
       vigia.contadas = 0; /* só zera depois de disparar: erro tenta de novo na próxima música, não daqui a 12 */
-      const dados = lerStreaming();
-      dados.horaMinutos.ultimoDisparo = { quando: new Date().toISOString(),
+      vigia.ultimoDisparo = { quando: new Date().toISOString(),
         horaFalada: alvo.hora + ":" + alvo.minuto };
+      const dados = lerStreaming();
+      dados.horaMinutos.ultimoDisparo = vigia.ultimoDisparo;
       dados.horaMinutos.ultimoErro = null;
       salvarStreaming(dados);
       logPainel("Hora certa com minutos disparada: " + alvo.hora + ":" + alvo.minuto + ".");
@@ -1869,7 +1921,12 @@ async function passoVigia() {
       dados.horaMinutos.ultimoErro = e.message;
       salvarStreaming(dados);
     }
-  } catch {} finally { vigia.rodando = false; }
+  } catch {} finally {
+    vigia.rodando = false;
+    /* guarda contagem/última música/último disparo no volume a cada
+       mudança: redeploy no meio das 12 músicas não zera mais nada */
+    salvarVigiaHora();
+  }
 }
 setInterval(passoVigia, 20000).unref();
 
@@ -2486,7 +2543,7 @@ async function api(req, res, url) {
     if (String(b.codigo || "") !== PAINEL_CODIGO) return json(res, 403, { erro: "Código de segurança errado. Confira o código que a Muse te passou." });
     db.conta = { porta, senhaHash: hashSenha(senha), criadaEm: new Date().toISOString() };
     salvarDB(db);
-    criarSessao(req, res);
+    criarSessao(req, res, b.lembrar === true);
     logPainel("Conta do painel criada e primeiro acesso feito.");
     return json(res, 201, { ok: true, mensagem: "Conta criada. Bem-vindo ao painel RO2015 STREAMING!" });
   }
@@ -2506,7 +2563,7 @@ async function api(req, res, url) {
       return json(res, 401, { erro: "Porta/e-mail ou senha errados. Confira e tente de novo." });
     }
     delete db.tentativas[ip]; salvarDB(db);
-    criarSessao(req, res);
+    criarSessao(req, res, b.lembrar === true);
     logPainel("Entrada no painel (" + porta + ").");
     return json(res, 200, { ok: true });
   }
@@ -2523,7 +2580,7 @@ async function api(req, res, url) {
     db.sessoes = {};
     salvarDB(db);
     salvarRegistroSessoes({ sessoes: {} });
-    criarSessao(req, res);
+    criarSessao(req, res, b.lembrar === true);
     return json(res, 200, { ok: true, mensagem: "Senha trocada. Você já está dentro do painel." });
   }
 
@@ -2652,7 +2709,7 @@ async function api(req, res, url) {
       let mudou = false;
       const lista = [];
       for (const [hash, sessao] of Object.entries(db.sessoes)) {
-        if (Date.now() - sessao.criado >= 30 * 24 * 3600 * 1000) {
+        if (Date.now() >= sessaoExpira(sessao)) {
           delete db.sessoes[hash];
           if (reg.sessoes[hash]) delete reg.sessoes[hash];
           mudou = true;
@@ -3051,6 +3108,7 @@ async function api(req, res, url) {
                vem em horaMinutos): conferir sem abrir o servidor */
             contadas: vigia.contadas, desdeVinheta: vigia.desdeVinheta,
             vigia: { contadas: vigia.contadas, desdeVinheta: vigia.desdeVinheta,
+              ultimoDisparo: vigia.ultimoDisparo,
               ultimoErro: lerStreaming().horaMinutos.ultimoErro || null } };
         })()),
         erroServidor
@@ -3109,7 +3167,8 @@ async function api(req, res, url) {
       dados.horaMinutos = Object.assign({}, dados.horaMinutos,
         { ligado, frequencia, playlistPronta: !!playlist, atualizadoEm: new Date().toISOString() });
       salvarStreaming(dados);
-      vigia.contadas = 0;
+      vigia.contadas = 0; /* zerou porque o Alex mexeu na tela: guarda o zero também */
+      salvarVigiaHora();
       logPainel("Vigia da hora com minutos " + (ligado ? "ligado (a cada " + frequencia + " músicas)" : "desligado") + ".");
       return json(res, 200, { ok: true, minutos: dados.horaMinutos,
         mensagem: ligado

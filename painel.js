@@ -5815,11 +5815,11 @@ async function tratarApp(req, res, url) {
     }
     if (p === "/app/player" || p === "/app/widget/tocando" || p === "/app/widget/ouvintes") {
       const app = lerApp();
-      const modelo = ["classico", "escuro", "claro"].includes(url.searchParams.get("modelo"))
+      const modelo = ["classico","barra","cartao","mini","grande","escuro","claro","ouro","compacto"].includes(url.searchParams.get("modelo"))
         ? url.searchParams.get("modelo") : "classico";
       const corParam = /^#[0-9a-fA-F]{6}$/.test(url.searchParams.get("cor") || "")
         ? url.searchParams.get("cor") : null;
-      const fundo = corParam || (modelo === "claro" ? "#ffffff" : modelo === "escuro" ? "#0a0a0a" : app.cor);
+      const fundo = corParam || (modelo === "claro" ? "#ffffff" : modelo === "escuro" ? "#0a0a0a" : modelo === "ouro" ? "#1a1206" : app.cor);
       const texto = modelo === "claro" ? "#141a2e" : "#ffffff";
       const logo = app.logoUrl || "/logo.png";
       let corpo = "";
@@ -5854,7 +5854,7 @@ async function tratarApp(req, res, url) {
       res.end('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">' +
         '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escHtml(app.nome) + '</title></head>' +
         '<body style="margin:0;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:' + fundo + ';color:' + texto + '">' +
-        '<div style="display:flex;align-items:center;gap:14px;padding:14px 16px;min-height:64px">' + corpo + '</div></body></html>');
+        '<div style="display:flex;align-items:center;gap:14px;padding:14px 16px;min-height:64px;flex-wrap:wrap;justify-content:'+(modelo==='cartao'||modelo==='grande'?'center':'flex-start')+';text-align:'+(modelo==='cartao'||modelo==='grande'?'center':'left')+'">' + corpo + '</div></body></html>');
       return true;
     }
     return false;

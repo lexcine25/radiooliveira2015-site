@@ -975,6 +975,24 @@ const servidor = http.createServer(async (req, res) => {
         alvo.titulo = titulo; salvar();
         return responde(res, 200, { ok: true, videosCelular: db.videosCelular });
       }
+      if (p === '/api/area/video-celular-logo') {
+        // Logo do cliente sobreposta no vídeo de propaganda (site, PROPAGANDAS)
+        const alvo = (db.videosCelular || []).find((v) => v.id === corpo.id);
+        if (!alvo) return responde(res, 404, { erro: 'Vídeo não encontrado. Atualize a página e tente de novo.' });
+        if (corpo.apagarLogo) { alvo.logoCliente = ''; }
+        else if (corpo.imagem !== undefined && corpo.imagem !== '') {
+          const imagem = imagemValida(corpo.imagem, false);
+          if (!imagem) return responde(res, 400, { erro: 'Essa logo não é válida. Escolha uma imagem PNG ou JPG do cliente.' });
+          alvo.logoCliente = imagem;
+        }
+        if (['sup-esq', 'sup-dir', 'inf-esq', 'inf-dir'].includes(corpo.posicao)) alvo.logoPosicao = corpo.posicao;
+        const tam = parseInt(corpo.tamanho, 10);
+        if (!isNaN(tam)) alvo.logoTamanho = Math.max(10, Math.min(50, tam));
+        if (corpo.visivel !== undefined) alvo.logoVisivel = corpo.visivel !== false;
+        if (alvo.logoCliente && alvo.logoVisivel === undefined) alvo.logoVisivel = true;
+        salvar();
+        return responde(res, 200, { ok: true, videosCelular: db.videosCelular });
+      }
       if (p === '/api/area/video-celular-apagar') {
         const alvo = (db.videosCelular || []).find((v) => v.id === corpo.id);
         if (alvo) { try { fs.unlinkSync(path.join(DATA_DIR, 'videos', path.basename(alvo.arquivo))); } catch {} }

@@ -43,6 +43,19 @@ a{color:var(--dourado2)}
 .logo-cliente label{margin:0;display:flex;gap:8px;align-items:center;color:var(--texto)}
 .logo-cliente input[type=checkbox]{width:22px;height:22px;flex:none}
 .logo-previa{max-width:110px;max-height:60px;object-fit:contain;background:rgba(255,255,255,.85);border-radius:8px;padding:4px}
+.menu-area{position:sticky;top:8px;z-index:60;background:rgba(28,5,51,.96);border:1px solid var(--borda);border-radius:16px;padding:10px;margin-bottom:16px;box-shadow:0 10px 28px rgba(0,0,0,.35);backdrop-filter:blur(8px)}
+.menu-area .linha-menu{display:flex;gap:8px;align-items:center}
+.menu-area .busca-menu{flex:1;min-width:0;padding:11px 12px;border-radius:12px}
+.btn-menu{flex:none;background:linear-gradient(180deg,var(--dourado2),var(--dourado));color:#3a2400;border:none;border-radius:12px;padding:12px 14px;font-weight:800;cursor:pointer;font-size:.95rem}
+.atalhos-menu{display:flex;gap:7px;overflow-x:auto;padding:10px 2px 2px;scrollbar-width:thin}
+.atalho-menu{flex:none;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:var(--texto);border-radius:999px;padding:8px 12px;cursor:pointer;font-weight:700;font-size:.86rem;white-space:nowrap}
+.atalho-menu:hover,.atalho-menu.ativo{border-color:var(--dourado);color:var(--dourado2);background:rgba(245,185,33,.14)}
+.lista-menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:7px;margin-top:10px}
+.lista-menu .atalho-menu{white-space:normal;text-align:left;border-radius:12px;padding:11px 12px}
+.sem-resultado-menu{color:var(--suave);padding:8px 2px 2px}
+#painel .cartao{scroll-margin-top:138px}
+.cartao.destacado{outline:2px solid var(--dourado);outline-offset:2px}
+@media(max-width:560px){.menu-area{top:4px;padding:8px}.btn-menu{padding:11px 10px}.menu-area .busca-menu{padding:10px}#painel .cartao{scroll-margin-top:128px}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -93,6 +106,15 @@ a{color:var(--dourado2)}
 
   <!-- painel -->
   <div id="painel" hidden>
+    <nav class="menu-area" aria-label="Menu da Área do Alex">
+      <div class="linha-menu">
+        <input class="busca-menu" id="buscaMenuArea" type="search" placeholder="🔎 Procurar: vídeos, fotos, ouvintes…" aria-label="Procurar uma parte da Área">
+        <button class="btn-menu" id="btnMenuArea" type="button" aria-expanded="false" aria-controls="listaMenuArea">☰ Menu ▾</button>
+      </div>
+      <div class="atalhos-menu" id="atalhosMenuArea" aria-label="Atalhos das partes da Área"></div>
+      <div class="lista-menu" id="listaMenuArea" hidden></div>
+      <p class="sem-resultado-menu" id="semResultadoMenuArea" hidden>Não achei essa parte. Tenta outra palavra.</p>
+    </nav>
     <div class="cartao">
       <h2>📻 Sua rádio agora</h2>
       <p id="resumo">…</p>
@@ -304,6 +326,59 @@ document.querySelectorAll('input.pin').forEach(inp=>{
   olho.onclick=()=>{inp.type=inp.type==='password'?'text':'password';olho.textContent=inp.type==='password'?'👁️':'🙈';inp.focus();};
   caixa.appendChild(olho);
 });
+
+
+// menu fixo do topo: busca + atalhos para todas as partes da Área
+(function(){
+  const normaliza=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const secoes=[...document.querySelectorAll('#painel > .cartao')].map((cartao,i)=>{
+    const titulo=(cartao.querySelector('h2')?.textContent||('Parte '+(i+1))).trim();
+    if(!cartao.id)cartao.id='secao-area-'+(i+1);
+    return{cartao,titulo,busca:normaliza(titulo)};
+  });
+  const atalhos=$('atalhosMenuArea'),lista=$('listaMenuArea'),busca=$('buscaMenuArea'),botao=$('btnMenuArea'),sem=$('semResultadoMenuArea');
+  function vaiPara(secao,botaoClicado){
+    document.querySelectorAll('.atalho-menu.ativo').forEach(b=>b.classList.remove('ativo'));
+    document.querySelectorAll('[data-secao-menu="'+secao.cartao.id+'"]').forEach(b=>b.classList.add('ativo'));
+    lista.hidden=true;botao.setAttribute('aria-expanded','false');botao.textContent='☰ Menu ▾';
+    secao.cartao.scrollIntoView({behavior:'smooth',block:'start'});
+    secao.cartao.classList.add('destacado');
+    setTimeout(()=>secao.cartao.classList.remove('destacado'),1800);
+    if(botaoClicado)botaoClicado.blur();
+  }
+  function criaBotao(secao){
+    const b=document.createElement('button');
+    b.type='button';b.className='atalho-menu';b.textContent=secao.titulo;b.dataset.secaoMenu=secao.cartao.id;
+    b.onclick=()=>vaiPara(secao,b);
+    return b;
+  }
+  secoes.forEach(secao=>{atalhos.appendChild(criaBotao(secao));lista.appendChild(criaBotao(secao));});
+  function filtra(){
+    const termo=normaliza(busca.value.trim());
+    let achou=0;
+    secoes.forEach(secao=>{
+      const mostraSecao=!termo||secao.busca.includes(termo);
+      document.querySelectorAll('[data-secao-menu="'+secao.cartao.id+'"]').forEach(b=>b.hidden=!mostraSecao);
+      if(mostraSecao)achou++;
+    });
+    sem.hidden=achou>0;
+    if(termo){lista.hidden=false;botao.setAttribute('aria-expanded','true');botao.textContent='☰ Menu ▴';}
+    return secoes.find(secao=>!termo||secao.busca.includes(termo));
+  }
+  busca.addEventListener('input',filtra);
+  busca.addEventListener('keydown',e=>{
+    if(e.key!=='Enter')return;
+    e.preventDefault();
+    const primeira=filtra();
+    if(primeira)vaiPara(primeira,busca);
+  });
+  botao.onclick=()=>{
+    const abrir=lista.hidden;
+    lista.hidden=!abrir;
+    botao.setAttribute('aria-expanded',String(abrir));
+    botao.textContent=abrir?'☰ Menu ▴':'☰ Menu ▾';
+  };
+})();
 
 async function api(caminho,corpo){
   const r=await fetch(caminho,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(corpo||{})});

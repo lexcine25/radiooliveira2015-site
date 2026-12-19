@@ -8,7 +8,7 @@
 <style>
 :root{--roxo:#2a0a4a;--roxo2:#3d1266;--roxo3:#551a8b;--dourado:#f5b921;--dourado2:#ffd75e;--texto:#f7f2ff;--suave:#cbb8ea;--cartao:rgba(255,255,255,.06);--borda:rgba(245,185,33,.35)}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#1c0533,#2a0a4a 30%,#1c0533);color:var(--texto);min-height:100vh}
+body{overflow-x:clip;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#1c0533,#2a0a4a 30%,#1c0533);color:var(--texto);min-height:100vh}
 .wrap{max-width:820px;margin:0 auto;padding:20px 14px 60px}
 h1{font-size:1.6rem;text-align:center;background:linear-gradient(180deg,var(--dourado2),var(--dourado));-webkit-background-clip:text;background-clip:text;color:transparent;text-transform:uppercase}
 .sub{text-align:center;color:var(--suave);margin:6px 0 20px}
@@ -43,19 +43,26 @@ a{color:var(--dourado2)}
 .logo-cliente label{margin:0;display:flex;gap:8px;align-items:center;color:var(--texto)}
 .logo-cliente input[type=checkbox]{width:22px;height:22px;flex:none}
 .logo-previa{max-width:110px;max-height:60px;object-fit:contain;background:rgba(255,255,255,.85);border-radius:8px;padding:4px}
-.menu-area{position:sticky;top:8px;z-index:60;background:rgba(28,5,51,.96);border:1px solid var(--borda);border-radius:16px;padding:10px;margin-bottom:16px;box-shadow:0 10px 28px rgba(0,0,0,.35);backdrop-filter:blur(8px)}
-.menu-area .linha-menu{display:flex;gap:8px;align-items:center}
-.menu-area .busca-menu{flex:1;min-width:0;padding:11px 12px;border-radius:12px}
-.btn-menu{flex:none;background:linear-gradient(180deg,var(--dourado2),var(--dourado));color:#3a2400;border:none;border-radius:12px;padding:12px 14px;font-weight:800;cursor:pointer;font-size:.95rem}
-.atalhos-menu{display:flex;gap:7px;overflow-x:auto;padding:10px 2px 2px;scrollbar-width:thin}
-.atalho-menu{flex:none;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:var(--texto);border-radius:999px;padding:8px 12px;cursor:pointer;font-weight:700;font-size:.86rem;white-space:nowrap}
+.topo-area{position:sticky;top:0;z-index:60;width:100vw;margin-left:calc(50% - 50vw);background:linear-gradient(180deg,#141b3d,#0a1030);color:#fff;display:flex;align-items:center;gap:16px;padding:10px 22px;box-shadow:0 4px 18px rgba(0,0,0,.45);border-bottom:1px solid rgba(255,255,255,.14);margin-bottom:16px}
+.topo-area .logo-topo{height:56px;width:auto;max-width:190px;object-fit:contain;display:block;flex:none}
+.topo-area .titulo-topo{font-size:22px;font-weight:700;white-space:nowrap}
+.topo-area .busca-menu{flex:1;min-width:120px;max-width:460px;margin-left:auto;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:12px 14px;color:#fff;font-size:15px}
+.topo-area .busca-menu::placeholder{color:#aab3d6}
+.menu-wrap{position:relative;flex:none}
+.btn-menu{background:linear-gradient(180deg,var(--dourado2),var(--dourado));color:#3a2400;border:none;border-radius:12px;padding:13px 16px;font-weight:800;cursor:pointer;font-size:.98rem;white-space:nowrap}
+.lista-menu{position:absolute;top:calc(100% + 10px);right:0;width:min(560px,92vw);max-height:72vh;overflow-y:auto;background:#101735;border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:12px;box-shadow:0 18px 44px rgba(0,0,0,.55);display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.atalho-menu{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);color:#eef0ff;border-radius:12px;padding:12px;cursor:pointer;font-weight:700;font-size:.92rem;text-align:left}
 .atalho-menu:hover,.atalho-menu.ativo{border-color:var(--dourado);color:var(--dourado2);background:rgba(245,185,33,.14)}
-.lista-menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:7px;margin-top:10px}
-.lista-menu .atalho-menu{white-space:normal;text-align:left;border-radius:12px;padding:11px 12px}
-.sem-resultado-menu{color:var(--suave);padding:8px 2px 2px}
-#painel .cartao{scroll-margin-top:138px}
+.sem-resultado-menu{grid-column:1/-1;color:#c8cff2;padding:8px 2px}
+.conta-topo{display:flex;align-items:center;gap:11px;flex:none;font-weight:700;font-size:16px}
+.conta-topo .avatar{width:76px;height:76px;border-radius:50%;border:3px solid rgba(255,255,255,.55);object-fit:cover;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.conta-topo .seta{font-size:20px;opacity:.9}
+body.painel-on h1,body.painel-on .sub{display:none}
+body.painel-on .wrap{padding-top:0}
+#painel .cartao{scroll-margin-top:118px}
 .cartao.destacado{outline:2px solid var(--dourado);outline-offset:2px}
-@media(max-width:560px){.menu-area{top:4px;padding:8px}.btn-menu{padding:11px 10px}.menu-area .busca-menu{padding:10px}#painel .cartao{scroll-margin-top:128px}}
+@media(max-width:900px){.topo-area{gap:10px;padding:8px 12px}.topo-area .logo-topo{height:42px;max-width:130px}.topo-area .titulo-topo{font-size:18px}.conta-topo .nome-conta{display:none}.conta-topo .avatar{width:62px;height:62px}.lista-menu{grid-template-columns:1fr}#painel .cartao{scroll-margin-top:100px}}
+@media(max-width:560px){.topo-area .titulo-topo{display:none}.btn-menu{padding:12px 11px}.topo-area .busca-menu{padding:11px 10px;font-size:14px}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -106,15 +113,22 @@ a{color:var(--dourado2)}
 
   <!-- painel -->
   <div id="painel" hidden>
-    <nav class="menu-area" aria-label="Menu da Área do Alex">
-      <div class="linha-menu">
-        <input class="busca-menu" id="buscaMenuArea" type="search" placeholder="🔎 Procurar: vídeos, fotos, ouvintes…" aria-label="Procurar uma parte da Área">
+    <header class="topo-area">
+      <img class="logo-topo" src="/ro2015-logo.png" alt="RO2015 Streaming">
+      <div class="titulo-topo">Área do Alex</div>
+      <input class="busca-menu" id="buscaMenuArea" type="search" placeholder="🔎 Buscar no painel" aria-label="Procurar uma parte da Área">
+      <div class="menu-wrap">
         <button class="btn-menu" id="btnMenuArea" type="button" aria-expanded="false" aria-controls="listaMenuArea">☰ Menu ▾</button>
+        <div class="lista-menu" id="listaMenuArea" hidden>
+          <p class="sem-resultado-menu" id="semResultadoMenuArea" hidden>Não achei essa parte. Tenta outra palavra.</p>
+        </div>
       </div>
-      <div class="atalhos-menu" id="atalhosMenuArea" aria-label="Atalhos das partes da Área"></div>
-      <div class="lista-menu" id="listaMenuArea" hidden></div>
-      <p class="sem-resultado-menu" id="semResultadoMenuArea" hidden>Não achei essa parte. Tenta outra palavra.</p>
-    </nav>
+      <div class="conta-topo">
+        <img class="avatar" src="/logo.png" alt="Foto do Alex">
+        <span class="nome-conta">Radiooliveira2015</span>
+        <span class="seta">⌄</span>
+      </div>
+    </header>
     <div class="cartao">
       <h2>📻 Sua rádio agora</h2>
       <p id="resumo">…</p>
@@ -336,7 +350,7 @@ document.querySelectorAll('input.pin').forEach(inp=>{
     if(!cartao.id)cartao.id='secao-area-'+(i+1);
     return{cartao,titulo,busca:normaliza(titulo)};
   });
-  const atalhos=$('atalhosMenuArea'),lista=$('listaMenuArea'),busca=$('buscaMenuArea'),botao=$('btnMenuArea'),sem=$('semResultadoMenuArea');
+  const lista=$('listaMenuArea'),busca=$('buscaMenuArea'),botao=$('btnMenuArea'),sem=$('semResultadoMenuArea');
   function vaiPara(secao,botaoClicado){
     document.querySelectorAll('.atalho-menu.ativo').forEach(b=>b.classList.remove('ativo'));
     document.querySelectorAll('[data-secao-menu="'+secao.cartao.id+'"]').forEach(b=>b.classList.add('ativo'));
@@ -352,7 +366,7 @@ document.querySelectorAll('input.pin').forEach(inp=>{
     b.onclick=()=>vaiPara(secao,b);
     return b;
   }
-  secoes.forEach(secao=>{atalhos.appendChild(criaBotao(secao));lista.appendChild(criaBotao(secao));});
+  secoes.forEach(secao=>lista.appendChild(criaBotao(secao)));
   function filtra(){
     const termo=normaliza(busca.value.trim());
     let achou=0;
@@ -378,6 +392,13 @@ document.querySelectorAll('input.pin').forEach(inp=>{
     botao.setAttribute('aria-expanded',String(abrir));
     botao.textContent=abrir?'☰ Menu ▴':'☰ Menu ▾';
   };
+  document.addEventListener('click',e=>{
+    if(lista.hidden||e.target.closest('.menu-wrap')||e.target===busca)return;
+    lista.hidden=true;botao.setAttribute('aria-expanded','false');botao.textContent='☰ Menu ▾';
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!lista.hidden){lista.hidden=true;botao.setAttribute('aria-expanded','false');botao.textContent='☰ Menu ▾';}
+  });
 })();
 
 async function api(caminho,corpo){
@@ -391,6 +412,7 @@ function mostra(tela){
   $('telaEntrar').hidden=tela!=='entrar';
   $('telaRecuperar').hidden=tela!=='recuperar';
   $('painel').hidden=tela!=='painel';
+  document.body.classList.toggle('painel-on',tela==='painel');
 }
 function erro(id,txt){const m=$(id);m.className='msg erro';m.textContent=txt;}
 function ok(id,txt){const m=$(id);m.className='msg';m.textContent=txt;}

@@ -43,26 +43,28 @@ a{color:var(--dourado2)}
 .logo-cliente label{margin:0;display:flex;gap:8px;align-items:center;color:var(--texto)}
 .logo-cliente input[type=checkbox]{width:22px;height:22px;flex:none}
 .logo-previa{max-width:110px;max-height:60px;object-fit:contain;background:rgba(255,255,255,.85);border-radius:8px;padding:4px}
-.topo-area{position:sticky;top:0;z-index:60;width:100vw;margin-left:calc(50% - 50vw);background:linear-gradient(180deg,#141b3d,#0a1030);color:#fff;display:flex;align-items:center;gap:16px;padding:10px 22px;box-shadow:0 4px 18px rgba(0,0,0,.45);border-bottom:1px solid rgba(255,255,255,.14);margin-bottom:16px}
-.topo-area .logo-topo{height:56px;width:auto;max-width:190px;object-fit:contain;display:block;flex:none}
-.topo-area .titulo-topo{font-size:22px;font-weight:700;white-space:nowrap}
-.topo-area .busca-menu{flex:1;min-width:120px;max-width:460px;margin-left:auto;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:12px 14px;color:#fff;font-size:15px}
+.topo-area{position:sticky;top:0;z-index:60;width:100vw;margin-left:calc(50% - 50vw);background:linear-gradient(180deg,#141b3d,#0a1030);color:#fff;display:flex;align-items:center;gap:14px;padding:6px 20px;box-shadow:0 4px 18px rgba(0,0,0,.45);border-bottom:1px solid rgba(255,255,255,.14);margin-bottom:16px}
+.topo-area .logo-topo{height:42px;width:auto;max-width:150px;object-fit:contain;display:block;flex:none}
+.topo-area .titulo-topo{font-size:19px;font-weight:700;white-space:nowrap}
+.topo-area .busca-menu{flex:1;min-width:120px;max-width:460px;margin-left:auto;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);border-radius:10px;padding:9px 12px;color:#fff;font-size:14px}
 .topo-area .busca-menu::placeholder{color:#aab3d6}
 .menu-wrap{position:relative;flex:none}
-.btn-menu{background:linear-gradient(180deg,var(--dourado2),var(--dourado));color:#3a2400;border:none;border-radius:12px;padding:13px 16px;font-weight:800;cursor:pointer;font-size:.98rem;white-space:nowrap}
+.btn-conta{background:transparent;color:#fff;border:1px solid transparent;border-radius:14px;padding:2px 7px;cursor:pointer;font:inherit;white-space:nowrap}
+.btn-conta:hover,.btn-conta:focus-visible{border-color:rgba(245,185,33,.65);background:rgba(255,255,255,.07);outline:none}
+.btn-conta[aria-expanded=true]{border-color:var(--dourado);background:rgba(245,185,33,.13)}
 .lista-menu{position:absolute;top:calc(100% + 10px);right:0;width:min(560px,92vw);max-height:72vh;overflow-y:auto;background:#101735;border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:12px;box-shadow:0 18px 44px rgba(0,0,0,.55);display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .atalho-menu{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);color:#eef0ff;border-radius:12px;padding:12px;cursor:pointer;font-weight:700;font-size:.92rem;text-align:left}
 .atalho-menu:hover,.atalho-menu.ativo{border-color:var(--dourado);color:var(--dourado2);background:rgba(245,185,33,.14)}
 .sem-resultado-menu{grid-column:1/-1;color:#c8cff2;padding:8px 2px}
 .conta-topo{display:flex;align-items:center;gap:11px;flex:none;font-weight:700;font-size:16px}
-.conta-topo .avatar{width:76px;height:76px;border-radius:50%;border:3px solid rgba(255,255,255,.55);object-fit:cover;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.conta-topo .avatar{width:56px;height:56px;border-radius:50%;border:3px solid rgba(255,255,255,.55);object-fit:cover;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}
 .conta-topo .seta{font-size:20px;opacity:.9}
 body.painel-on h1,body.painel-on .sub{display:none}
 body.painel-on .wrap{padding-top:0}
-#painel .cartao{scroll-margin-top:118px}
+#painel .cartao{scroll-margin-top:86px}
 .cartao.destacado{outline:2px solid var(--dourado);outline-offset:2px}
-@media(max-width:900px){.topo-area{gap:10px;padding:8px 12px}.topo-area .logo-topo{height:42px;max-width:130px}.topo-area .titulo-topo{font-size:18px}.conta-topo .nome-conta{display:none}.conta-topo .avatar{width:62px;height:62px}.lista-menu{grid-template-columns:1fr}#painel .cartao{scroll-margin-top:100px}}
-@media(max-width:560px){.topo-area .titulo-topo{display:none}.btn-menu{padding:12px 11px}.topo-area .busca-menu{padding:11px 10px;font-size:14px}}
+@media(max-width:900px){.topo-area{gap:9px;padding:5px 12px}.topo-area .logo-topo{height:34px;max-width:115px}.topo-area .titulo-topo{font-size:16px}.conta-topo .nome-conta{display:none}.conta-topo .avatar{width:48px;height:48px}.lista-menu{grid-template-columns:1fr}#painel .cartao{scroll-margin-top:72px}}
+@media(max-width:560px){.topo-area .titulo-topo{display:none}.btn-conta{padding:3px 5px}.topo-area .busca-menu{padding:8px 10px;font-size:13px}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -118,15 +120,14 @@ body.painel-on .wrap{padding-top:0}
       <div class="titulo-topo">Área do Alex</div>
       <input class="busca-menu" id="buscaMenuArea" type="search" placeholder="🔎 Buscar no painel" aria-label="Procurar uma parte da Área">
       <div class="menu-wrap">
-        <button class="btn-menu" id="btnMenuArea" type="button" aria-expanded="false" aria-controls="listaMenuArea">☰ Menu ▾</button>
+        <button class="btn-conta conta-topo" id="btnMenuArea" type="button" aria-expanded="false" aria-controls="listaMenuArea" aria-haspopup="true" aria-label="Abrir o menu da Área" title="Clique para abrir o menu">
+          <img class="avatar" src="/logo.png" alt="Foto do Alex">
+          <span class="nome-conta">Radiooliveira2015</span>
+          <span class="seta" id="setaMenuArea" aria-hidden="true">▾</span>
+        </button>
         <div class="lista-menu" id="listaMenuArea" hidden>
           <p class="sem-resultado-menu" id="semResultadoMenuArea" hidden>Não achei essa parte. Tenta outra palavra.</p>
         </div>
-      </div>
-      <div class="conta-topo">
-        <img class="avatar" src="/logo.png" alt="Foto do Alex">
-        <span class="nome-conta">Radiooliveira2015</span>
-        <span class="seta">⌄</span>
       </div>
     </header>
     <div class="cartao">
@@ -350,11 +351,12 @@ document.querySelectorAll('input.pin').forEach(inp=>{
     if(!cartao.id)cartao.id='secao-area-'+(i+1);
     return{cartao,titulo,busca:normaliza(titulo)};
   });
-  const lista=$('listaMenuArea'),busca=$('buscaMenuArea'),botao=$('btnMenuArea'),sem=$('semResultadoMenuArea');
+  const lista=$('listaMenuArea'),busca=$('buscaMenuArea'),botao=$('btnMenuArea'),seta=$('setaMenuArea'),sem=$('semResultadoMenuArea');
+  function mostraMenu(abrir){lista.hidden=!abrir;botao.setAttribute('aria-expanded',String(abrir));botao.setAttribute('aria-label',abrir?'Fechar o menu da Área':'Abrir o menu da Área');seta.textContent=abrir?'▴':'▾';}
   function vaiPara(secao,botaoClicado){
     document.querySelectorAll('.atalho-menu.ativo').forEach(b=>b.classList.remove('ativo'));
     document.querySelectorAll('[data-secao-menu="'+secao.cartao.id+'"]').forEach(b=>b.classList.add('ativo'));
-    lista.hidden=true;botao.setAttribute('aria-expanded','false');botao.textContent='☰ Menu ▾';
+    mostraMenu(false);
     secao.cartao.scrollIntoView({behavior:'smooth',block:'start'});
     secao.cartao.classList.add('destacado');
     setTimeout(()=>secao.cartao.classList.remove('destacado'),1800);
@@ -376,7 +378,7 @@ document.querySelectorAll('input.pin').forEach(inp=>{
       if(mostraSecao)achou++;
     });
     sem.hidden=achou>0;
-    if(termo){lista.hidden=false;botao.setAttribute('aria-expanded','true');botao.textContent='☰ Menu ▴';}
+    if(termo)mostraMenu(true);
     return secoes.find(secao=>!termo||secao.busca.includes(termo));
   }
   busca.addEventListener('input',filtra);
@@ -386,18 +388,13 @@ document.querySelectorAll('input.pin').forEach(inp=>{
     const primeira=filtra();
     if(primeira)vaiPara(primeira,busca);
   });
-  botao.onclick=()=>{
-    const abrir=lista.hidden;
-    lista.hidden=!abrir;
-    botao.setAttribute('aria-expanded',String(abrir));
-    botao.textContent=abrir?'☰ Menu ▴':'☰ Menu ▾';
-  };
+  botao.onclick=()=>mostraMenu(lista.hidden);
   document.addEventListener('click',e=>{
     if(lista.hidden||e.target.closest('.menu-wrap')||e.target===busca)return;
-    lista.hidden=true;botao.setAttribute('aria-expanded','false');botao.textContent='☰ Menu ▾';
+    mostraMenu(false);
   });
   document.addEventListener('keydown',e=>{
-    if(e.key==='Escape'&&!lista.hidden){lista.hidden=true;botao.setAttribute('aria-expanded','false');botao.textContent='☰ Menu ▾';}
+    if(e.key==='Escape'&&!lista.hidden){mostraMenu(false);}
   });
 })();
 

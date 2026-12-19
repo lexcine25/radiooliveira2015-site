@@ -472,6 +472,7 @@ button.lista-linha{cursor:pointer}
 .grade-modelos{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
 .modelo-card{background:#f8f9fc;border:1px solid var(--line);border-radius:16px;padding:18px;font:inherit;color:inherit;cursor:pointer;text-align:center}
 .modelo-card.escolhida{border-color:#2b3fd8;background:#eef1ff}
+.pillbtn.escolhida,body.escuro .pillbtn.escolhida{background:#2b3fd8;color:#fff}
 .bolinha-cor{width:36px;height:36px;border-radius:50%;border:3px solid transparent;cursor:pointer}
 .bolinha-cor.escolhida{border-color:#fff;box-shadow:0 0 0 2px #2b3fd8}
 .calendario{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px}
@@ -5401,7 +5402,7 @@ function montarPlaylists(filtro){
 
 /* ---- Players, Widgets, Analytics ---- */
 const CORES_PLAYER=["#141a2e","#2b3fd8","#0a8a4a","#d97706","#b91c1c","#7c3aed","#eab308"];
-let PLAYER_CFG={modelo:"classico",cor:"#141a2e",redes:true,popup:false,responsivo:true};
+let PLAYER_CFG={modelo:"classico",cor:"#141a2e",redes:true,popup:false,responsivo:true,posicao:"rodape"};
 async function telaPlayers(){
   telaGenerica("Players","Modelos & Integração","Player da sua rádio para colocar em qualquer site",
     '<div id="playerCorpo"><div class="card"><p class="mut">Lendo suas escolhas…</p></div></div>');
@@ -5411,6 +5412,7 @@ async function telaPlayers(){
   pintarPlayers();
 }
 function codigoPlayer(){
+  if(PLAYER_CFG.modelo==="fixa") return codigoModelo("fixa",72);
   const base="https://radiooliveira2015.com.br/app/player?modelo="+PLAYER_CFG.modelo+
     "&cor="+encodeURIComponent(PLAYER_CFG.cor)+(PLAYER_CFG.redes?"&redes=1":"");
   if(PLAYER_CFG.popup)
@@ -5418,9 +5420,27 @@ function codigoPlayer(){
   return '<iframe src="'+base+'" style="width:'+(PLAYER_CFG.responsivo?"100%":"420px")+
     ';height:220px;border:0;border-radius:16px" title="Radiooliveira2015" loading="lazy"></iframe>';
 }
-const MODELOS_PLAYER=[["barra","Barra fina",92],["cartao","Cartão",220],["mini","Mini",92],["grande","Grande com logo",260],["escuro","Escuro",150],["claro","Claro",150],["ouro","Ouro RO2015",170],["classico","Clássico",150],["compacto","Compacto",110]];
-function linkPlayer(m){return "https://radiooliveira2015.com.br/app/player?modelo="+m+"&cor="+encodeURIComponent(PLAYER_CFG.cor)+(PLAYER_CFG.redes?"&redes=1":"");}
-function codigoModelo(m,h){return '<iframe src="'+linkPlayer(m)+'" style="width:100%;height:'+h+'px;border:0;border-radius:16px" title="Radiooliveira2015" loading="lazy"></iframe>';}
+const MODELOS_PLAYER=[["fixa","Barra fixa comprida — topo ou rodapé",72],["barra","Barra fina",92],["cartao","Cartão",220],["mini","Mini",92],["grande","Grande com logo",260],["escuro","Escuro",150],["claro","Claro",150],["ouro","Ouro RO2015",170],["classico","Clássico",150],["compacto","Compacto",110]];
+function linkPlayer(m){return "https://radiooliveira2015.com.br/app/player?modelo="+m+"&cor="+encodeURIComponent(PLAYER_CFG.cor)+(PLAYER_CFG.redes?"&redes=1":"")+(m==="fixa"?"&posicao="+(PLAYER_CFG.posicao==="topo"?"topo":"rodape"):"");}
+function codigoModelo(m,h){
+  if(m==="fixa"){
+    const topo=PLAYER_CFG.posicao==="topo";
+    return '<style>body{padding-'+(topo?"top":"bottom")+':72px !important}</style>'+
+      '<iframe src="'+linkPlayer(m)+'" style="position:fixed;left:0;right:0;'+(topo?"top:0":"bottom:0")+
+      ';width:100%;height:72px;border:0;z-index:99999;box-shadow:0 '+(topo?"2px":"-2px")+
+      ' 12px rgba(0,0,0,.25)" title="Radiooliveira2015" loading="lazy"></iframe>';
+  }
+  return '<iframe src="'+linkPlayer(m)+'" style="width:100%;height:'+h+'px;border:0;border-radius:16px" title="Radiooliveira2015" loading="lazy"></iframe>';
+}
+function posicaoFixa(pos){
+  PLAYER_CFG.posicao=pos==="topo"?"topo":"rodape";
+  const cod=document.getElementById("cod-fixa"); if(cod) cod.value=codigoModelo("fixa",72);
+  ["topo","rodape"].forEach(p=>{const b=document.getElementById("pos-fixa-"+p);
+    if(b){b.classList.toggle("escolhida",PLAYER_CFG.posicao===p);
+      b.setAttribute("aria-pressed",PLAYER_CFG.posicao===p?"true":"false");
+      b.textContent=(PLAYER_CFG.posicao===p?"✓ ":"")+(p==="topo"?"⬆ No topo":"⬇ No rodapé");}});
+  const abrir=document.getElementById("abrir-fixa"); if(abrir) abrir.href=linkPlayer("fixa");
+}
 function pintarPlayers(){
   $("playerCorpo").innerHTML=
    '<div class="card"><h3 style="font-size:17px">Escolha o modelo e copie o código</h3>'+
@@ -5430,14 +5450,20 @@ function pintarPlayers(){
    '<button class="pillbtn" onclick="PLAYER_CFG.redes=!PLAYER_CFG.redes;pintarPlayers()">Redes sociais: '+(PLAYER_CFG.redes?"ligadas":"desligadas")+'</button>'+
    '<button class="pillbtn" onclick="salvarPlayer()">💾 Salvar escolhas</button></div>'+
    '<div class="grade-modelos">'+MODELOS_PLAYER.map(m=>
-     '<div class="modelo-card'+(PLAYER_CFG.modelo===m[0]?" escolhida":"")+'" style="text-align:left;cursor:default">'+
+     '<div class="modelo-card'+(PLAYER_CFG.modelo===m[0]?" escolhida":"")+'" style="text-align:left;cursor:default'+(m[0]==="fixa"?";grid-column:1/-1":"")+'">'+
      '<b>'+m[1]+'</b> <small class="mut">'+m[2]+'px</small>'+
-     '<iframe src="/app/player?modelo='+m[0]+'&cor='+encodeURIComponent(PLAYER_CFG.cor)+(PLAYER_CFG.redes?"&redes=1":"")+'" style="width:100%;height:'+m[2]+'px;border:1px solid var(--line);border-radius:12px;margin:8px 0;background:#fff" title="Prévia '+m[1]+'" loading="lazy"></iframe>'+
-     '<textarea id="cod-'+m[0]+'" rows="3" readonly style="width:100%;font-size:11px">'+esc(codigoModelo(m[0],m[2]))+'</textarea>'+
+     (m[0]==="fixa"
+       ? '<p class="mut" style="margin:6px 0 8px">A barra comprida que fica grudada na largura toda do site, mesmo rolando a página. Escolha onde ela fica:</p>'+
+         '<div class="chiprow" style="margin-bottom:4px">'+
+         '<button id="pos-fixa-topo" class="pillbtn'+(PLAYER_CFG.posicao==="topo"?" escolhida":"")+'" aria-pressed="'+(PLAYER_CFG.posicao==="topo")+'" onclick="posicaoFixa(\'topo\')">'+(PLAYER_CFG.posicao==="topo"?"✓ ":"")+'⬆ No topo</button>'+
+         '<button id="pos-fixa-rodape" class="pillbtn'+(PLAYER_CFG.posicao!=="topo"?" escolhida":"")+'" aria-pressed="'+(PLAYER_CFG.posicao!=="topo")+'" onclick="posicaoFixa(\'rodape\')">'+(PLAYER_CFG.posicao!=="topo"?"✓ ":"")+'⬇ No rodapé</button></div>'
+       : "")+
+     '<iframe src="/app/player?modelo='+m[0]+'&cor='+encodeURIComponent(PLAYER_CFG.cor)+(PLAYER_CFG.redes?"&redes=1":"")+(m[0]==="fixa"?"&posicao="+(PLAYER_CFG.posicao==="topo"?"topo":"rodape"):"")+'" style="width:100%;height:'+m[2]+'px;border:1px solid var(--line);border-radius:'+(m[0]==="fixa"?"0":"12px")+';margin:8px 0;background:#fff" title="Prévia '+m[1]+'" loading="lazy"></iframe>'+
+     '<textarea id="cod-'+m[0]+'" rows="'+(m[0]==="fixa"?4:3)+'" readonly style="width:100%;font-size:11px">'+esc(codigoModelo(m[0],m[2]))+'</textarea>'+
      '<div class="chiprow" style="margin-top:8px">'+
      '<button class="pillbtn" onclick="PLAYER_CFG.modelo=\''+m[0]+'\';copiar(document.getElementById(\'cod-'+m[0]+'\').value)">⧉ Copiar código</button>'+
-     '<button class="pillbtn" onclick="copiar(\''+linkPlayer(m[0])+'\')">🔗 Copiar link</button>'+
-     '<a class="pillbtn" style="text-decoration:none" target="_blank" rel="noopener" href="'+linkPlayer(m[0])+'">Abrir</a></div></div>'
+     '<button class="pillbtn" onclick="copiar(linkPlayer(\''+m[0]+'\'))">🔗 Copiar link</button>'+
+     '<a '+(m[0]==="fixa"?'id="abrir-fixa" ':"")+'class="pillbtn" style="text-decoration:none" target="_blank" rel="noopener" href="'+linkPlayer(m[0])+'">Abrir</a></div></div>'
    ).join("")+'</div>'+
    '<p class="mut" style="margin-top:10px">Link direto do play: <b>https://radiooliveira2015.com.br/radio.mp3</b> · IP:porta em Dados de conexão. O player nunca toca sozinho.</p></div>';
 }

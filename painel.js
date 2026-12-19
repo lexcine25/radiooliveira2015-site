@@ -170,7 +170,7 @@ const STREAMING_PADRAO = {
   preferencias: { telaInicial: "inicio", mostrarAtalho: true, idioma: "pt-BR", fuso: "America/Sao_Paulo",
     notificacoes: { pedidos: true, recados: true },
     personalizacao: { tema: "claro", compacto: false } },
-  player: { modelo: "classico", cor: "#5b2a86", popup: false, responsivo: true, autoplay: false, redes: true },
+  player: { modelo: "classico", cor: "#5b2a86", popup: false, responsivo: true, autoplay: false, redes: true, posicao: "rodape" },
   widgets: { cor: "#5b2a86", mostrar: { chat: true, pedidos: true, top: true, historico: true, grade: true, recados: true } },
   reacoes: {},
   restricoes: [],
@@ -4256,7 +4256,9 @@ async function api(req, res, url) {
         modelo: textoLimpo(b.player.modelo, 30) || dados.player.modelo,
         cor: corValida(b.player.cor, dados.player.cor),
         popup: !!b.player.popup, responsivo: b.player.responsivo !== false,
-        autoplay: false, redes: b.player.redes !== false
+        autoplay: false, redes: b.player.redes !== false,
+        posicao: ["topo", "rodape"].includes(b.player.posicao) ? b.player.posicao
+          : (dados.player.posicao === "topo" ? "topo" : "rodape")
       });
       if (b.widgets) dados.widgets = Object.assign({}, dados.widgets, {
         tipo: textoLimpo(b.widgets.tipo, 30) || dados.widgets.tipo,
@@ -5815,8 +5817,9 @@ async function tratarApp(req, res, url) {
     }
     if (p === "/app/player" || p === "/app/widget/tocando" || p === "/app/widget/ouvintes") {
       const app = lerApp();
-      const modelo = ["classico","barra","cartao","mini","grande","escuro","claro","ouro","compacto"].includes(url.searchParams.get("modelo"))
+      const modelo = ["classico","barra","cartao","mini","grande","escuro","claro","ouro","compacto","fixa"].includes(url.searchParams.get("modelo"))
         ? url.searchParams.get("modelo") : "classico";
+      const fixa = modelo === "fixa";
       const corParam = /^#[0-9a-fA-F]{6}$/.test(url.searchParams.get("cor") || "")
         ? url.searchParams.get("cor") : null;
       const fundo = corParam || (modelo === "claro" ? "#ffffff" : modelo === "escuro" ? "#0a0a0a" : modelo === "ouro" ? "#1a1206" : app.cor);
@@ -5824,12 +5827,12 @@ async function tratarApp(req, res, url) {
       const logo = app.logoUrl || "/logo.png";
       let corpo = "";
       if (p === "/app/player") {
-        corpo = '<img src="' + escHtml(logo) + '" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover">' +
+        corpo = '<img src="' + escHtml(logo) + '" alt="" style="width:' + (fixa ? 48 : 64) + 'px;height:' + (fixa ? 48 : 64) + 'px;border-radius:50%;object-fit:cover;flex:none">' +
           '<div style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escHtml(app.nome) + '</b>' +
-          '<span id="t" style="opacity:.85;font-size:14px">Toque no play para ouvir</span></div>' +
-          '<button id="b" aria-label="Ouvir" style="width:64px;height:64px;border-radius:50%;border:none;background:' + escHtml(app.cor2) + ';color:#1a1206;font-size:26px;cursor:pointer">▶</button>' +
+          '<span id="t" style="display:block;opacity:.85;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Toque no play para ouvir</span></div>' +
+          '<button id="b" aria-label="Ouvir" style="width:' + (fixa ? 52 : 64) + 'px;height:' + (fixa ? 52 : 64) + 'px;flex:none;border-radius:50%;border:none;background:' + escHtml(app.cor2) + ';color:#1a1206;font-size:26px;cursor:pointer">▶</button>' +
           (url.searchParams.get("redes") === "1"
-            ? '<div style="display:flex;gap:10px;font-size:13px;font-weight:700">' +
+            ? '<div class="redes" style="display:flex;gap:10px;font-size:13px;font-weight:700;flex:none">' +
               '<a style="color:inherit" target="_blank" rel="noopener" href="https://instagram.com/radiooliveira2015">Instagram</a>' +
               '<a style="color:inherit" target="_blank" rel="noopener" href="https://x.com/Radiooliveira15">X</a>' +
               '<a style="color:inherit" target="_blank" rel="noopener" href="https://facebook.com/100022133559026">Facebook</a>' +
@@ -5852,9 +5855,13 @@ async function tratarApp(req, res, url) {
       }
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
       res.end('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">' +
-        '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escHtml(app.nome) + '</title></head>' +
+        '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escHtml(app.nome) + '</title>' +
+        (fixa ? '<style>@media (max-width:640px){.redes{display:none !important}}</style>' : '') + '</head>' +
         '<body style="margin:0;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:' + fundo + ';color:' + texto + '">' +
-        '<div style="display:flex;align-items:center;gap:14px;padding:14px 16px;min-height:64px;flex-wrap:wrap;justify-content:'+(modelo==='cartao'||modelo==='grande'?'center':'flex-start')+';text-align:'+(modelo==='cartao'||modelo==='grande'?'center':'left')+'">' + corpo + '</div></body></html>');
+        '<div style="display:flex;align-items:center;gap:14px;box-sizing:border-box;' +
+        (fixa ? 'padding:10px 14px;height:72px;width:100%;flex-wrap:nowrap;justify-content:flex-start;text-align:left'
+              : 'padding:14px 16px;min-height:64px;flex-wrap:wrap;justify-content:'+(modelo==='cartao'||modelo==='grande'?'center':'flex-start')+';text-align:'+(modelo==='cartao'||modelo==='grande'?'center':'left')) +
+        '">' + corpo + '</div></body></html>');
       return true;
     }
     return false;

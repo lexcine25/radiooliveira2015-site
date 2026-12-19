@@ -5824,10 +5824,23 @@ async function tratarApp(req, res, url) {
         ? url.searchParams.get("cor") : null;
       const fundo = corParam || (modelo === "claro" ? "#ffffff" : modelo === "escuro" ? "#0a0a0a" : modelo === "ouro" ? "#1a1206" : app.cor);
       const texto = modelo === "claro" ? "#141a2e" : "#ffffff";
-      const logo = app.logoUrl || "/logo.png";
+      /* Nos modelos de player vai sempre a logo nova RO2015 transparente.
+         Nao usar app.logoUrl aqui: ela pode apontar para a foto antiga
+         redonda salva no painel, que o Alex pediu para tirar dos players. */
+      const logo = "/ro2015-logo.png";
+      const logoLargura = fixa ? 132 : modelo === "grande" ? 190
+        : modelo === "cartao" ? 160
+        : ["barra", "mini", "compacto"].includes(modelo) ? 104 : 132;
+      const logoMaxLargura = fixa ? "30vw" : modelo === "grande" ? "58vw"
+        : modelo === "cartao" ? "52vw"
+        : ["barra", "mini", "compacto"].includes(modelo) ? "34vw" : "42vw";
+      const logoAltura = fixa ? 48 : modelo === "grande" ? 72 : 56;
       let corpo = "";
       if (p === "/app/player") {
-        corpo = '<img src="' + escHtml(logo) + '" alt="" style="width:' + (fixa ? 48 : 64) + 'px;height:' + (fixa ? 48 : 64) + 'px;border-radius:50%;object-fit:cover;flex:none">' +
+        corpo = '<img src="' + logo + '" alt="RO2015 Streaming" style="width:' + logoLargura +
+          'px;max-width:' + logoMaxLargura + ';height:auto;max-height:' + logoAltura +
+          'px;object-fit:contain;flex:0 1 auto;min-width:0;background:transparent;' +
+          'filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))">' +
           '<div style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escHtml(app.nome) + '</b>' +
           '<span id="t" style="display:block;opacity:.85;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Toque no play para ouvir</span></div>' +
           '<button id="b" aria-label="Ouvir" style="width:' + (fixa ? 52 : 64) + 'px;height:' + (fixa ? 52 : 64) + 'px;flex:none;border-radius:50%;border:none;background:' + escHtml(app.cor2) + ';color:#1a1206;font-size:26px;cursor:pointer">▶</button>' +

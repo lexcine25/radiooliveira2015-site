@@ -43,27 +43,27 @@ a{color:var(--dourado2)}
 .logo-cliente label{margin:0;display:flex;gap:8px;align-items:center;color:var(--texto)}
 .logo-cliente input[type=checkbox]{width:22px;height:22px;flex:none}
 .logo-previa{max-width:110px;max-height:60px;object-fit:contain;background:rgba(255,255,255,.85);border-radius:8px;padding:4px}
-.topo-area{position:sticky;top:0;z-index:60;width:100vw;margin-left:calc(50% - 50vw);background:linear-gradient(180deg,#141b3d,#0a1030);color:#fff;display:flex;align-items:center;gap:14px;padding:6px 20px;box-shadow:0 4px 18px rgba(0,0,0,.45);border-bottom:1px solid rgba(255,255,255,.14);margin-bottom:16px}
-.topo-area .logo-topo{height:42px;width:auto;max-width:150px;object-fit:contain;display:block;flex:none}
-.topo-area .titulo-topo{font-size:19px;font-weight:700;white-space:nowrap}
-.topo-area .busca-menu{flex:1;min-width:120px;max-width:460px;margin-left:auto;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);border-radius:10px;padding:9px 12px;color:#fff;font-size:14px}
+.topo-area{position:sticky;top:0;z-index:60;width:100vw;margin-left:calc(50% - 50vw);background:linear-gradient(180deg,#141b3d,#0a1030);color:#fff;display:flex;align-items:center;gap:12px;padding:4px 20px;box-shadow:0 4px 18px rgba(0,0,0,.45);border-bottom:1px solid rgba(255,255,255,.14);margin-bottom:16px}
+.topo-area .logo-topo{height:36px;width:auto;max-width:135px;object-fit:contain;display:block;flex:none}
+.topo-area .titulo-topo{font-size:17px;font-weight:700;white-space:nowrap}
+.topo-area .busca-menu{flex:1;min-width:120px;max-width:460px;margin-left:auto;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);border-radius:10px;padding:7px 12px;color:#fff;font-size:14px}
 .topo-area .busca-menu::placeholder{color:#aab3d6}
 .menu-wrap{position:relative;flex:none}
-.btn-conta{background:transparent;color:#fff;border:1px solid transparent;border-radius:14px;padding:2px 7px;cursor:pointer;font:inherit;white-space:nowrap}
+.btn-conta{background:transparent;color:#fff;border:1px solid transparent;border-radius:14px;padding:1px 6px;cursor:pointer;font:inherit;white-space:nowrap}
 .btn-conta:hover,.btn-conta:focus-visible{border-color:rgba(245,185,33,.65);background:rgba(255,255,255,.07);outline:none}
 .btn-conta[aria-expanded=true]{border-color:var(--dourado);background:rgba(245,185,33,.13)}
 .lista-menu{position:absolute;top:calc(100% + 10px);right:0;width:min(560px,92vw);max-height:72vh;overflow-y:auto;background:#101735;border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:12px;box-shadow:0 18px 44px rgba(0,0,0,.55);display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .atalho-menu{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);color:#eef0ff;border-radius:12px;padding:12px;cursor:pointer;font-weight:700;font-size:.92rem;text-align:left}
 .atalho-menu:hover,.atalho-menu.ativo{border-color:var(--dourado);color:var(--dourado2);background:rgba(245,185,33,.14)}
 .sem-resultado-menu{grid-column:1/-1;color:#c8cff2;padding:8px 2px}
-.conta-topo{display:flex;align-items:center;gap:11px;flex:none;font-weight:700;font-size:16px}
-.conta-topo .avatar{width:56px;height:56px;border-radius:50%;border:3px solid rgba(255,255,255,.55);object-fit:cover;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.conta-topo{display:flex;align-items:center;gap:9px;flex:none;font-weight:700;font-size:15px}
+.conta-topo .avatar{width:48px;height:48px;border-radius:50%;border:3px solid rgba(255,255,255,.55);object-fit:cover;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}
 .conta-topo .seta{font-size:20px;opacity:.9}
 body.painel-on h1,body.painel-on .sub{display:none}
 body.painel-on .wrap{padding-top:0}
-#painel .cartao{scroll-margin-top:86px}
+#painel .cartao{scroll-margin-top:72px}
 .cartao.destacado{outline:2px solid var(--dourado);outline-offset:2px}
-@media(max-width:900px){.topo-area{gap:9px;padding:5px 12px}.topo-area .logo-topo{height:34px;max-width:115px}.topo-area .titulo-topo{font-size:16px}.conta-topo .nome-conta{display:none}.conta-topo .avatar{width:48px;height:48px}.lista-menu{grid-template-columns:1fr}#painel .cartao{scroll-margin-top:72px}}
+@media(max-width:900px){.topo-area{gap:8px;padding:4px 12px}.topo-area .logo-topo{height:30px;max-width:105px}.topo-area .titulo-topo{font-size:15px}.conta-topo .nome-conta{display:none}.conta-topo .avatar{width:42px;height:42px}.lista-menu{grid-template-columns:1fr}#painel .cartao{scroll-margin-top:62px}}
 @media(max-width:560px){.topo-area .titulo-topo{display:none}.btn-conta{padding:3px 5px}.topo-area .busca-menu{padding:8px 10px;font-size:13px}}
 [hidden]{display:none!important}
 </style>

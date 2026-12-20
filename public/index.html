@@ -114,7 +114,7 @@ input[type=text],textarea{width:100%;padding:13px;border-radius:12px;border:1px 
 .anunciante{background:var(--cartao);border:1px solid var(--borda);border-radius:14px;overflow:hidden;text-align:center;text-decoration:none;color:var(--texto);display:block}
 .anunciante img{width:100%;height:auto;display:block;object-fit:contain;background:#000}
 .anunciante .nome{padding:12px;font-weight:800;color:var(--dourado2)}
-.starlink-card{display:block;max-width:560px;margin:0 auto;background:#061228;border:2px solid var(--dourado);border-radius:18px;overflow:hidden;text-decoration:none;color:var(--texto);box-shadow:0 14px 38px rgba(0,0,0,.45)}
+.starlink-card{display:block;width:100%;background:#061228;border:2px solid var(--dourado);border-radius:18px;overflow:hidden;text-decoration:none;color:var(--texto);box-shadow:0 14px 38px rgba(0,0,0,.45)}
 .starlink-card img{width:100%;height:auto;display:block}
 .starlink-card .starlink-texto{display:block;padding:16px;text-align:center;line-height:1.5}
 .starlink-card .starlink-texto b{color:var(--dourado2)}
@@ -184,8 +184,7 @@ footer a{color:var(--suave);font-size:.85rem}
     <a href="#pedido-secao">Peça sua música</a>
     <a href="#enquete-secao">Enquete</a>
     <a href="#recados-secao">Recados</a>
-    <a href="#anunciantes-secao" id="chipAnunciantes" hidden>Anunciantes</a>
-    <a href="#starlink-secao">🚀 Starlink</a>
+    <a href="#anunciantes-secao" id="chipAnunciantes">Anunciantes</a>
     <a href="#ouvintes-secao" id="chipOuvintes" hidden>Ouvintes</a>
     <a href="#ingles-secao" id="chipIngles" hidden>📚 Estudar inglês</a>
     <a href="/tiktok-kwai">📱 TikTok e Kwai</a>
@@ -212,18 +211,15 @@ footer a{color:var(--suave);font-size:.85rem}
     </div>
   </div>
 
-  <section id="anunciantes-secao" hidden>
+  <section id="anunciantes-secao">
     <h2>📣 Anunciantes</h2>
-    <div class="anunciantes" id="anunciantes"></div>
-  </section>
-
-  <section id="starlink-secao">
-    <h2>🚀 Starlink</h2>
-    <a class="starlink-card" href="https://starlink.com/?referral=RC-2927492-14719-72" target="_blank" rel="noopener">
+    <div class="anunciantes" id="anunciantes">
+    <a class="starlink-card" id="starlink-secao" href="https://starlink.com/?referral=RC-2927492-14719-72" target="_blank" rel="noopener">
       <img src="/starlink-propaganda.jpg" alt="Starlink — internet rápida em qualquer lugar. Receba R$100 em dinheiro ou em crédito de serviço ao se cadastrar pelo link" loading="lazy">
       <span class="starlink-texto">Receba <b>R$100 em dinheiro ou em crédito de serviço Starlink</b> ao se cadastrar pelo link. Internet rápida e estável em casa e em qualquer lugar. Sujeito a termos.</span>
       <span class="starlink-btn">👉 CLICA AQUI PRA SE CADASTRAR</span>
     </a>
+    </div>
   </section>
 
   <section id="top10-secao">
@@ -494,13 +490,14 @@ async function carregaSite(){
 }
 function pintaAnunciantes(anunciantes){
   const secao=$('anunciantes-secao');
-  secao.hidden=!anunciantes.length;
-  $('chipAnunciantes').hidden=!anunciantes.length;
+  secao.hidden=false;
+  $('chipAnunciantes').hidden=false;
+  const starlink=`<a class="starlink-card" id="starlink-secao" href="https://starlink.com/?referral=RC-2927492-14719-72" target="_blank" rel="noopener"><img src="/starlink-propaganda.jpg" alt="Starlink — internet rápida em qualquer lugar" loading="lazy"><span class="starlink-texto">Receba <b>R$100 em dinheiro ou em crédito de serviço Starlink</b> ao se cadastrar pelo link. Internet rápida e estável em casa e em qualquer lugar. Sujeito a termos.</span><span class="starlink-btn">👉 CLICA AQUI PRA SE CADASTRAR</span></a>`;
   $('anunciantes').innerHTML=anunciantes.map(a=>{
     const dentro=`<img src="${esc(a.imagem)}" alt="${esc(a.nome)}" loading="lazy"><div class="nome">${esc(a.nome)}</div>`;
     const destino=a.link||'https://wa.me/5527997086521?text='+encodeURIComponent('Olá! Vi o anúncio de '+a.nome+' na Radiooliveira2015 e quero saber mais.');
     return `<a class="anunciante" href="${esc(destino)}" target="_blank" rel="noopener">${dentro}</a>`;
-  }).join('');
+  }).join('')+starlink;
 }
 function pintaOuvintes(ouvintes){
   const secao=$('ouvintes-secao');

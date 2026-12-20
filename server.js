@@ -62,7 +62,7 @@ function padrao() {
     videosCelular: [],
     appsDownload: [{ id: 'app-android', nome: 'App Android', link: 'https://play.google.com/store/apps/details?id=com.shoutcast.stm.radiooliveira' }, { id: 'app-novo', nome: 'Aplicativo novo', link: '/Radiooliveira2015.apk' }],
     appsIngles: [
-      { id: 'bara', nome: 'Bara', descricao: 'Aprenda inglês conversando com a Bara, a capivara que fala, escuta e corrige você na hora. 🇺🇸', imagem: '/bara-icone.png', linkSite: 'https://bara-server-production-29e04c98.up.railway.app', apkLink: '/Bara.apk', arquivoApk: '', apkNome: '', visivel: true },
+      { id: 'bara', nome: 'Bara', descricao: 'Aprenda inglês, espanhol, francês, italiano e matemática conversando com a Bara, a capivara que fala, escuta e corrige você na hora — nos níveis básico, médio e avançado. 🇺🇸', imagem: '/bara-icone.png', linkSite: 'https://bara-server-production-29e04c98.up.railway.app', apkLink: '/Bara.apk', arquivoApk: '', apkNome: '', visivel: true },
       { id: 'falaai', nome: 'FalaAí', descricao: 'Aprenda idiomas conversando com a Luna, a corujinha que fala e escuta você.', imagem: '/falaai-icone.png', linkSite: 'https://web-production-feb36d4b.up.railway.app', apkLink: '', arquivoApk: '', apkNome: '', visivel: false },
     ],
     fotosAlbum: [],
@@ -95,6 +95,15 @@ try {
     if (!Array.isArray(db.videosCelular)) db.videosCelular = [];
     if (!Array.isArray(db.appsDownload)) db.appsDownload = [{ id: 'app-android', nome: 'App Android', link: 'https://play.google.com/store/apps/details?id=com.shoutcast.stm.radiooliveira' }, { id: 'app-novo', nome: 'Aplicativo novo', link: '/Radiooliveira2015.apk' }];
     if (!Array.isArray(db.appsIngles)) db.appsIngles = padrao().appsIngles;
+    // Bara v3.2 (níveis básico/médio/avançado): atualiza a descrição antiga
+    // e garante o botão do iPhone (site) e o APK do Android, sem apagar
+    // edição feita pelo Alex na Área (só troca o texto padrão antigo).
+    db.appsIngles.forEach((a) => {
+      if (a.id !== 'bara') return;
+      if (!a.descricao || a.descricao.startsWith('Aprenda inglês conversando com a Bara')) a.descricao = padrao().appsIngles[0].descricao;
+      if (!a.linkSite) a.linkSite = 'https://bara-server-production-29e04c98.up.railway.app';
+      if (!a.arquivoApk && !a.apkLink) a.apkLink = '/Bara.apk';
+    });
     if (!Array.isArray(db.fotosAlbum)) db.fotosAlbum = [];
     if (!Array.isArray(db.grade) || !db.grade.length) db.grade = padrao().grade;
     if (db.grade.length === 2 && db.grade[0].inicio === '06:00' && db.grade[0].fim === '22:00' && !db.grade[0].dias) db.grade = padrao().grade;
@@ -415,7 +424,8 @@ function serveEstatico(req, res, urlPath) {
     const ext = path.extname(arquivo).toLowerCase();
     res.writeHead(200, {
       'Content-Type': MIMES[ext] || 'application/octet-stream',
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=86400',
+      // APK sem cache: senão o celular baixa a versão antiga por até 24h
+      'Cache-Control': (ext === '.html' || ext === '.apk') ? 'no-cache' : 'public, max-age=86400',
       'X-Content-Type-Options': 'nosniff',
     });
     res.end(dados);

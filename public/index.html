@@ -137,6 +137,17 @@ input[type=text],textarea{width:100%;padding:13px;border-radius:12px;border:1px 
 .app-ingles .botoes{display:grid;gap:9px}
 .app-ingles .btn.site{background:rgba(255,194,28,.14);border:2px solid var(--dourado);color:var(--dourado2)}
 .apps-ingles-ajuda{color:var(--suave);text-align:center;margin-top:12px;font-size:.9rem}
+.codigos-downloader{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:760px){.codigos-downloader{grid-template-columns:1fr}}
+.codigo-downloader{background:var(--cartao);border:2px solid var(--borda);border-radius:16px;padding:20px 16px;text-align:center}
+.codigo-downloader img{width:84px;height:84px;border-radius:22px;object-fit:contain;padding:4px;border:3px solid var(--dourado);display:block;margin:0 auto 12px;background:#2a0a4a}
+.codigo-downloader .nome{font-size:1.2rem;font-weight:900;color:var(--dourado2)}
+.codigo-downloader .rotulo-codigo{color:var(--suave);margin-top:12px;font-size:.88rem;font-weight:700;text-transform:uppercase;letter-spacing:1px}
+.codigo-downloader .numero{font-size:2.5rem;line-height:1.15;font-weight:900;letter-spacing:3px;color:#fff;margin:4px 0 14px;word-break:break-all}
+.codigo-downloader .btn{width:100%}
+.codigo-downloader .copiado{min-height:1.3em;color:#8ef0a8;font-weight:700;margin-top:8px}
+.downloader-ajuda{color:var(--suave);text-align:center;margin-top:14px;line-height:1.55}
+.downloader-ajuda b{color:var(--texto)}
 .redes{display:flex;flex-wrap:wrap;gap:10px}
 .redes a{background:var(--cartao);border:1px solid var(--borda);padding:11px 16px;border-radius:30px;text-decoration:none;font-weight:700}
 footer{text-align:center;color:var(--suave);padding:26px 10px 10px;font-size:.92rem}
@@ -187,6 +198,7 @@ footer a{color:var(--suave);font-size:.85rem}
     <a href="#anunciantes-secao" id="chipAnunciantes">Anunciantes</a>
     <a href="#ouvintes-secao" id="chipOuvintes" hidden>Ouvintes</a>
     <a href="#ingles-secao" id="chipIngles" hidden>📚 Estudar inglês</a>
+    <a href="#downloader-secao" id="chipDownloader" hidden>📺 Códigos da TV</a>
     <a href="/tiktok-kwai">📱 TikTok e Kwai</a>
     <a href="/fotos">📸 Álbum de fotos</a>
   </nav>
@@ -286,6 +298,40 @@ footer a{color:var(--suave);font-size:.85rem}
     <h2>📚 Aplicativos para estudar inglês</h2>
     <div class="apps-ingles" id="appsIngles"></div>
     <p class="apps-ingles-ajuda">No celular Android, toque em <b>Baixar no Android (APK)</b> e permita instalar. No iPhone, toque em <b>Abrir no iPhone / usar pelo site</b> — abre direto no navegador, sem baixar nada.</p>
+  </section>
+
+  <!-- CÓDIGOS DOWNLOADER: preencher CODIGOS_DOWNLOADER no script abaixo.
+       Enquanto algum código estiver vazio, o cartão dele fica escondido;
+       se todos estiverem vazios, a seção inteira e o atalho ficam escondidos. -->
+  <section id="downloader-secao" hidden>
+    <h2>📺 Baixar na TV — códigos do Downloader</h2>
+    <div class="codigos-downloader">
+      <div class="codigo-downloader" data-downloader-cartao="radio" hidden>
+        <img src="/ro2015-logo.png" alt="Radiooliveira2015" loading="lazy">
+        <div class="nome">📻 Radiooliveira2015</div>
+        <div class="rotulo-codigo">Código no Downloader</div>
+        <div class="numero" data-downloader-codigo="radio"></div>
+        <button class="btn" type="button" data-downloader-copiar="radio">📋 Copiar código</button>
+        <div class="copiado" data-downloader-msg="radio" aria-live="polite"></div>
+      </div>
+      <div class="codigo-downloader" data-downloader-cartao="bara" hidden>
+        <img src="/bara-icone.png" alt="Bara" loading="lazy">
+        <div class="nome">🐹 Bara</div>
+        <div class="rotulo-codigo">Código no Downloader</div>
+        <div class="numero" data-downloader-codigo="bara"></div>
+        <button class="btn" type="button" data-downloader-copiar="bara">📋 Copiar código</button>
+        <div class="copiado" data-downloader-msg="bara" aria-live="polite"></div>
+      </div>
+      <div class="codigo-downloader" data-downloader-cartao="luna" hidden>
+        <img src="/falaai-icone.png" alt="FalaAí — Luna" loading="lazy">
+        <div class="nome">🦉 FalaAí / Luna</div>
+        <div class="rotulo-codigo">Código no Downloader</div>
+        <div class="numero" data-downloader-codigo="luna"></div>
+        <button class="btn" type="button" data-downloader-copiar="luna">📋 Copiar código</button>
+        <div class="copiado" data-downloader-msg="luna" aria-live="polite"></div>
+      </div>
+    </div>
+    <p class="downloader-ajuda">Na <b>Fire TV ou TV Box</b>, abra o aplicativo <b>Downloader</b>, digite <b>só o número do código</b> no campo de endereço e aperte <b>Go</b>. Depois baixe e instale. Se a TV pedir permissão, permita instalar pelo Downloader.</p>
   </section>
 
   <section>
@@ -514,6 +560,39 @@ function pintaAppsIngles(apps){
 function pintaRecados(recados){
   $('recados').innerHTML=recados.map(r=>`<div class="recado"><b>${esc(r.nome)}</b> <span class="quando">${new Date(r.quando).toLocaleString('pt-BR')}</span><br>${esc(r.texto)}</div>`).join('')||'<p>Seja o primeiro a deixar um recado!</p>';
 }
+// ---- códigos do Downloader (TV / TV Box) ----
+// Gerados em go.aftvnews.com apontando para os APKs fixos do site.
+// Só o número, entre aspas.
+const CODIGOS_DOWNLOADER={radio:'8626416',bara:'2930577',luna:'6552605'};
+(function pintaCodigosDownloader(){
+  let algum=false;
+  Object.entries(CODIGOS_DOWNLOADER).forEach(([app,codigoBruto])=>{
+    const codigo=String(codigoBruto||'').replace(/\D/g,'');
+    const cartao=document.querySelector('[data-downloader-cartao="'+app+'"]');
+    if(!cartao||!codigo)return;
+    algum=true;
+    cartao.hidden=false;
+    cartao.querySelector('[data-downloader-codigo]').textContent=codigo;
+    const botao=cartao.querySelector('[data-downloader-copiar]');
+    const msg=cartao.querySelector('[data-downloader-msg]');
+    botao.onclick=async()=>{
+      botao.disabled=true;msg.textContent='Copiando…';
+      try{
+        if(navigator.clipboard&&navigator.clipboard.writeText)await navigator.clipboard.writeText(codigo);
+        else{
+          const campo=document.createElement('textarea');campo.value=codigo;campo.style.position='fixed';campo.style.opacity='0';
+          document.body.appendChild(campo);campo.select();document.execCommand('copy');campo.remove();
+        }
+        botao.textContent='✅ Código copiado';msg.textContent='Código '+codigo+' copiado!';
+      }catch{
+        botao.textContent='📋 Copiar código';msg.textContent='Não consegui copiar. O código é '+codigo+'.';
+      }
+      botao.disabled=false;
+    };
+  });
+  $('downloader-secao').hidden=!algum;
+  $('chipDownloader').hidden=!algum;
+})();
 carregaSite();
 
 $('formPedido').onsubmit=async e=>{e.preventDefault();

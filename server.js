@@ -62,7 +62,7 @@ function padrao() {
     videosCelular: [],
     appsDownload: [{ id: 'app-android', nome: 'App Android', link: 'https://play.google.com/store/apps/details?id=com.shoutcast.stm.radiooliveira' }, { id: 'app-novo', nome: 'Aplicativo novo', link: '/Radiooliveira2015.apk' }],
     appsIngles: [
-      { id: 'bara', nome: 'Bara', descricao: 'Aprenda inglês, espanhol, francês, italiano e matemática conversando com a Bara, a capivara que fala, escuta e corrige você na hora — nos níveis básico, médio e avançado. 🇺🇸', imagem: '/bara-icone.png', linkSite: 'https://bara-server-production-29e04c98.up.railway.app', apkLink: '/Bara.apk', arquivoApk: '', apkNome: '', visivel: true },
+      { id: 'bara', nome: 'Bara', descricao: 'Aprenda inglês, espanhol, francês, italiano e matemática conversando com a Bara, a capivara que fala, escuta e corrige você na hora — nos níveis básico, médio e avançado. 🇺🇸', imagem: '/bara-icone.png', linkSite: 'https://bara-server-production-29e04c98.up.railway.app', apkLink: '/Bara.apk?v=3.4', arquivoApk: '', apkNome: '', visivel: true },
       { id: 'falaai', nome: 'FalaAí', descricao: 'Aprenda idiomas conversando com a Luna, a corujinha que fala e escuta você.', imagem: '/falaai-icone.png', linkSite: 'https://web-production-feb36d4b.up.railway.app', apkLink: '', arquivoApk: '', apkNome: '', visivel: false },
     ],
     fotosAlbum: [],
@@ -102,7 +102,7 @@ try {
       if (a.id !== 'bara') return;
       if (!a.descricao || a.descricao.startsWith('Aprenda inglês conversando com a Bara')) a.descricao = padrao().appsIngles[0].descricao;
       if (!a.linkSite) a.linkSite = 'https://bara-server-production-29e04c98.up.railway.app';
-      if (!a.arquivoApk && !a.apkLink) a.apkLink = '/Bara.apk';
+      if (!a.arquivoApk && (!a.apkLink || a.apkLink.startsWith('/Bara.apk'))) a.apkLink = '/Bara.apk?v=3.4';
     });
     if (!Array.isArray(db.fotosAlbum)) db.fotosAlbum = [];
     if (!Array.isArray(db.grade) || !db.grade.length) db.grade = padrao().grade;
@@ -425,7 +425,7 @@ function serveEstatico(req, res, urlPath) {
     res.writeHead(200, {
       'Content-Type': MIMES[ext] || 'application/octet-stream',
       // APK sem cache: senão o celular baixa a versão antiga por até 24h
-      'Cache-Control': (ext === '.html' || ext === '.apk') ? 'no-cache' : 'public, max-age=86400',
+      'Cache-Control': ext === '.apk' ? 'no-store' : (ext === '.html' ? 'no-cache' : 'public, max-age=86400'),
       'X-Content-Type-Options': 'nosniff',
     });
     res.end(dados);
@@ -667,7 +667,7 @@ const servidor = http.createServer(async (req, res) => {
         'Content-Type': 'application/vnd.android.package-archive',
         'Content-Length': fs.statSync(arquivo).size,
         'Content-Disposition': 'attachment; filename="' + baixarComo + '"',
-        'Cache-Control': 'public, max-age=86400',
+        'Cache-Control': 'no-store',
       });
       return fs.createReadStream(arquivo).pipe(res);
     }

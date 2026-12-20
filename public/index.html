@@ -130,7 +130,7 @@ input[type=text],textarea{width:100%;padding:13px;border-radius:12px;border:1px 
 .app-ingles .nome{font-size:1.35rem;font-weight:900;color:var(--dourado2)}
 .app-ingles .descricao{color:var(--suave);margin:8px 0 16px;line-height:1.45}
 .app-ingles .botoes{display:grid;gap:9px}
-.app-ingles .btn.site{background:transparent;border:1px solid var(--borda);color:var(--dourado2)}
+.app-ingles .btn.site{background:rgba(255,194,28,.14);border:2px solid var(--dourado);color:var(--dourado2)}
 .apps-ingles-ajuda{color:var(--suave);text-align:center;margin-top:12px;font-size:.9rem}
 .redes{display:flex;flex-wrap:wrap;gap:10px}
 .redes a{background:var(--cartao);border:1px solid var(--borda);padding:11px 16px;border-radius:30px;text-decoration:none;font-weight:700}
@@ -274,7 +274,7 @@ footer a{color:var(--suave);font-size:.85rem}
   <section id="ingles-secao" hidden>
     <h2>📚 Aplicativos para estudar inglês</h2>
     <div class="apps-ingles" id="appsIngles"></div>
-    <p class="apps-ingles-ajuda">No celular Android, toque em <b>Baixar o aplicativo</b> e permita instalar. Ou toque em <b>Abrir o site</b> para estudar direto no navegador.</p>
+    <p class="apps-ingles-ajuda">No celular Android, toque em <b>Baixar no Android (APK)</b> e permita instalar. No iPhone, toque em <b>Abrir no iPhone / usar pelo site</b> — abre direto no navegador, sem baixar nada.</p>
   </section>
 
   <section>
@@ -497,7 +497,7 @@ function pintaAppsIngles(apps){
   const secao=$('ingles-secao');
   secao.hidden=!apps.length;
   $('chipIngles').hidden=!apps.length;
-  $('appsIngles').innerHTML=apps.map(a=>`<div class="app-ingles">${a.imagem?`<img src="${esc(a.imagem)}" alt="${esc(a.nome)}" loading="lazy">`:'<div class="sem-icone">📚</div>'}<div class="nome">${esc(a.nome)}</div>${a.descricao?`<p class="descricao">${esc(a.descricao)}</p>`:''}<div class="botoes">${a.apkLink?`<a class="btn" href="${esc(a.apkLink)}" download>📲 Baixar o aplicativo</a>`:''}${a.linkSite?`<a class="btn site" href="${esc(a.linkSite)}" target="_blank" rel="noopener">🌐 Abrir o site</a>`:''}</div></div>`).join('');
+  $('appsIngles').innerHTML=apps.map(a=>`<div class="app-ingles">${a.imagem?`<img src="${esc(a.imagem)}" alt="${esc(a.nome)}" loading="lazy">`:'<div class="sem-icone">📚</div>'}<div class="nome">${esc(a.nome)}</div>${a.descricao?`<p class="descricao">${esc(a.descricao)}</p>`:''}<div class="botoes">${a.apkLink?`<a class="btn" href="${esc(a.apkLink)}" download>📲 Baixar no Android (APK)</a>`:''}${a.linkSite?`<a class="btn site" href="${esc(a.linkSite)}" target="_blank" rel="noopener">🍎 Abrir no iPhone / usar pelo site</a>`:''}</div></div>`).join('');
 }
 function pintaRecados(recados){
   $('recados').innerHTML=recados.map(r=>`<div class="recado"><b>${esc(r.nome)}</b> <span class="quando">${new Date(r.quando).toLocaleString('pt-BR')}</span><br>${esc(r.texto)}</div>`).join('')||'<p>Seja o primeiro a deixar um recado!</p>';

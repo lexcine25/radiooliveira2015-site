@@ -683,9 +683,12 @@ async function enfileirarMedia(media) {
    servidor próprio do Alex e colocamos na fila do AutoDJ pelo pedido
    do AzuraCast. A música atual termina inteira e a pedida toca em
    seguida, sem o Alex programar nada. Vinheta, hora certa, comercial,
-   disparo e propaganda nunca entram como "música pedida". Não baixa
-   áudio do YouTube: se não estiver na biblioteca, o pedido fica
-   anotado para o Alex e o ouvinte recebe esse aviso com clareza. */
+   disparo e propaganda nunca entram como "música pedida". A busca
+   casa palavra por palavra e exige o cantor pedido: título parecido
+   de outro cantor nunca toca no lugar. Se a música certa não estiver
+   na biblioteca, procuramos fora e importamos só áudio com licença
+   de baixar/reusar (ver busca externa abaixo); não achando, o pedido
+   fica anotado para o Alex e o ouvinte recebe esse aviso. */
 const PALAVRAS_PEDIDO_IGNORAR = new Set(("a o as os um uma uns umas de da do das dos e em no na nos nas " +
   "por pelo pela para pra com sem que musica cantor cantora artista toca tocar coloca colocar " +
   "quero ouvir pedir pedido pede por favor radio ao vivo oficial clipe video audio").split(" "));
@@ -721,51 +724,439 @@ function rotuloMusicaPedido(item) {
   return String(item.nome || item.caminho || "Música").split("/").pop()
     .replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ").trim();
 }
-function pontuarPedido(pedido, item) {
-  if (!item || ehInsercaoPedido(item)) return { pontos: -1, cobertura: 0 };
-  const consulta = normalizarPedido(pedido);
-  const tokens = tokensPedido(pedido);
-  if (!tokens.length) return { pontos: -1, cobertura: 0 };
-  const artista = normalizarPedido(item.artista);
-  const titulo = normalizarPedido(item.titulo);
-  const arquivo = normalizarPedido(String(item.nome || "").replace(/\.[a-z0-9]+$/i, ""));
-  const caminho = normalizarPedido(item.caminho);
-  const tudo = [artista, titulo, arquivo, caminho].join(" ");
-  const tokensTudo = new Set(tokensPedido(tudo));
-  let pontos = 0, achados = 0;
-  if (consulta && tudo.includes(consulta)) pontos += 80;
-  const partes = String(pedido).split(/\s+-\s+|\s+–\s+/).map(normalizarPedido).filter(Boolean);
-  if (partes.length >= 2) {
-    const [p1, p2] = partes;
-    if ((artista.includes(p1) && titulo.includes(p2)) ||
-        (artista.includes(p2) && titulo.includes(p1)) ||
-        (arquivo.includes(p1) && arquivo.includes(p2))) pontos += 90;
+function tokensSequenciaPedido(v) {
+  return normalizarPedido(v).split(" ")
+    .filter(t => t.length >= 2 && !PALAVRAS_PEDIDO_IGNORAR.has(t));
+}
+/* Casamento por PALAVRA INTEIRA (com tolerância a um erro de digitação
+   em palavra longa e a plural simples). Nunca por pedaço de palavra:
+   foi assim que "Amado Batista Amar Amar" tocou Zezé Di Camargo —
+   "amar" casava dentro de "amado", "batista" faltando era ignorado e
+   a cobertura passava do limite (21/12/2026). */
+function tokenCasaPedido(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length >= 4 && b.length >= 4 && (a + "s" === b || b + "s" === a)) return true;
+  if (Math.min(a.length, b.length) >= 5 && distanciaPedido(a, b) <= 1) return true;
+  return false;
+}
+function coberturaTokensPedido(tokens, conjunto) {
+  const lista = conjunto instanceof Set ? [...conjunto] : (conjunto || []);
+  let achados = 0, exatos = 0;
+  for (const token of tokens || []) {
+    if (lista.includes(token)) { achados++; exatos++; continue; }
+    if (lista.some(outro => tokenCasaPedido(token, outro))) achados++;
   }
-  for (const token of tokens) {
-    if (tokensTudo.has(token)) { achados++; pontos += 18; continue; }
-    if (tudo.includes(token)) { achados++; pontos += 12; continue; }
-    if (token.length >= 5) {
-      let melhor = 99;
-      for (const outro of tokensTudo) melhor = Math.min(melhor, distanciaPedido(token, outro));
-      if (melhor <= (token.length >= 8 ? 2 : 1)) { achados++; pontos += 8; }
+  const total = (tokens || []).length;
+  return { achados, exatos, total, cobertura: total ? achados / total : 0 };
+}
+const PARTES_GENERICAS_PEDIDO = new Set(("ao vivo cd dvd vol volume faixa track " +
+  "sertanejo sertanejos pagode dance internacional musica musicas coletanea hits " +
+  "sucesso sucessos varios artistas various artists desconhecido unknown " +
+  "pedidos externos disparos texto").split(" "));
+function parteGenericaPedido(texto) {
+  const n = normalizarPedido(texto);
+  if (!n || /^\d+$/.test(n)) return true;
+  if (/^(cd|dvd|vol|volume|faixa|track)\s*\d*$/.test(n)) return true;
+  return n.split(" ").every(t => PARTES_GENERICAS_PEDIDO.has(t) || /^\d+$/.test(t));
+}
+function partesComTracoPedido(texto) {
+  return String(texto || "").replace(/\.[a-z0-9]+$/i, "")
+    .split(/\s+[-–—]\s+/).map(p => p.trim()).filter(Boolean);
+}
+/* Quem é o cantor neste arquivo: a tag artista, o pedaço antes do
+   primeiro traço no nome do arquivo/título ("Amado Batista - Amar
+   Amar.mp3") ou a pasta com nome de cantor. Sem inventar: só o que
+   já está escrito no arquivo. */
+function artistasCandidatoPedido(item) {
+  const candidatos = [];
+  const juntar = v => {
+    const t = String(v || "").trim();
+    if (t && !parteGenericaPedido(t) &&
+        !candidatos.some(c => normalizarPedido(c) === normalizarPedido(t)))
+      candidatos.push(t);
+  };
+  juntar(item.artista);
+  const doArquivo = partesComTracoPedido(item.nome);
+  if (doArquivo.length >= 2) juntar(doArquivo[0]);
+  const doTitulo = partesComTracoPedido(item.titulo);
+  if (doTitulo.length >= 2 && !String(item.artista || "").trim()) juntar(doTitulo[0]);
+  for (const pasta of String(item.caminho || "").split("/").slice(0, -1))
+    if (tokensSequenciaPedido(pasta).length >= 2) juntar(pasta);
+  return candidatos;
+}
+/* Qual é o título neste arquivo: a tag título (sem repetir o cantor
+   na frente) e o pedaço depois do traço no nome do arquivo. O nome
+   inteiro do arquivo NÃO entra, senão palavra do cantor contaria
+   como palavra do título. */
+function titulosCandidatoPedido(item) {
+  const titulos = [];
+  const juntar = v => {
+    const t = String(v || "").trim();
+    if (t && !titulos.some(c => normalizarPedido(c) === normalizarPedido(t)))
+      titulos.push(t);
+  };
+  const artistas = artistasCandidatoPedido(item).map(normalizarPedido);
+  const semArtistaNaFrente = texto => {
+    const partes = partesComTracoPedido(texto);
+    if (partes.length >= 2 &&
+        artistas.some(a => a && (a === normalizarPedido(partes[0]) ||
+          coberturaTokensPedido(tokensSequenciaPedido(partes[0]),
+            new Set(tokensSequenciaPedido(a))).cobertura === 1)))
+      return partes.slice(1).join(" - ");
+    return texto;
+  };
+  juntar(semArtistaNaFrente(item.titulo));
+  const doArquivo = partesComTracoPedido(item.nome);
+  if (doArquivo.length >= 2) juntar(doArquivo.slice(1).join(" - "));
+  else juntar(item.nome);
+  return titulos;
+}
+function artistasConhecidosPedido(itens) {
+  const mapa = new Map();
+  for (const item of itens || []) {
+    if (!item || ehInsercaoPedido(item)) continue;
+    for (const nome of artistasCandidatoPedido(item)) {
+      const tokens = tokensSequenciaPedido(nome);
+      if (!tokens.length || (tokens.length === 1 && tokens[0].length < 4)) continue;
+      const chave = tokens.join(" ");
+      if (!mapa.has(chave)) mapa.set(chave, { nome, tokens });
     }
   }
-  const cobertura = achados / tokens.length;
-  pontos += cobertura * 50;
-  if (artista && tokens.some(t => artista.includes(t))) pontos += 8;
-  if (titulo && tokens.some(t => titulo.includes(t))) pontos += 8;
-  if (item.duracao && item.duracao < 45) pontos -= 40;
-  return { pontos, cobertura, achados, totalTokens: tokens.length };
+  return mapa;
+}
+/* Acha um cantor conhecido escrito no pedido ("musica do Amado
+   Batista Amar Amar", "Preciso Ser Amado Zeze Di Camargo e Luciano"):
+   o nome mais longo que aparece inteiro, na ordem. */
+function acharArtistaConhecidoPedido(sequencia, conhecidos) {
+  let melhor = null;
+  for (const artista of conhecidos.values()) {
+    const alvo = artista.tokens;
+    if (alvo.length > sequencia.length) continue;
+    for (let i = 0; i + alvo.length <= sequencia.length; i++) {
+      if (!alvo.every((t, j) => tokenCasaPedido(t, sequencia[i + j]))) continue;
+      if (!melhor || alvo.length > melhor.tokens.length ||
+          (alvo.length === melhor.tokens.length && i < melhor.inicio))
+        melhor = { nome: artista.nome, tokens: alvo, inicio: i, fim: i + alvo.length };
+      break;
+    }
+  }
+  return melhor;
+}
+/* Entende o pedido: "Cantor - Música" (ou o contrário), cantor
+   conhecido no meio da frase, ou texto livre. O que sobra depois do
+   cantor é o título pedido. */
+function analisarPedido(pedido, itens) {
+  const sequencia = tokensSequenciaPedido(pedido);
+  const conhecidos = artistasConhecidosPedido(itens);
+  const lados = String(pedido || "").split(/\s+[-–—]\s+/)
+    .map(p => tokensSequenciaPedido(p)).filter(p => p.length);
+  let artistaPedido = null, tituloTokens = null, hipotesesDash = null;
+  if (lados.length >= 2) {
+    const ladoArtista = lados.map(lado => {
+      const achado = acharArtistaConhecidoPedido(lado, conhecidos);
+      return achado && achado.inicio === 0 && achado.fim === lado.length
+        ? achado : null;
+    });
+    const indice = ladoArtista.findIndex(Boolean);
+    if (indice >= 0) {
+      artistaPedido = ladoArtista[indice];
+      tituloTokens = lados.filter((_, i) => i !== indice).flat();
+    } else {
+      /* Nenhum lado é cantor conhecido: vale qualquer ordem, mas os
+         dois lados têm que casar — um no cantor, outro no título. */
+      hipotesesDash = [
+        { artistaTokens: lados[0], tituloTokens: lados.slice(1).flat() },
+        { artistaTokens: lados.slice(1).flat(), tituloTokens: lados[0] }
+      ];
+      tituloTokens = lados.slice(1).flat();
+    }
+  }
+  if (!artistaPedido && !hipotesesDash) {
+    const achado = acharArtistaConhecidoPedido(sequencia, conhecidos);
+    if (achado) {
+      artistaPedido = achado;
+      tituloTokens = sequencia.filter((_, i) => i < achado.inicio || i >= achado.fim);
+    } else tituloTokens = sequencia;
+  }
+  return { sequencia, tokens: [...new Set(sequencia)], artistaPedido,
+    tituloTokens: [...new Set(tituloTokens || [])],
+    tituloSequencia: tituloTokens || [], hipotesesDash };
+}
+function pontuarPedido(pedido, item, analise) {
+  if (!item || ehInsercaoPedido(item))
+    return { pontos: -1, cobertura: 0, achados: 0, totalTokens: 0,
+      artistaOk: false, tituloOk: false, aceitavel: false };
+  const a = analise || analisarPedido(pedido, [item]);
+  const tokens = a.tokens;
+  if (!tokens.length)
+    return { pontos: -1, cobertura: 0, achados: 0, totalTokens: 0,
+      artistaOk: false, tituloOk: false, aceitavel: false };
+  const artistas = artistasCandidatoPedido(item);
+  const titulos = titulosCandidatoPedido(item);
+  const tokensArtista = new Set(artistas.flatMap(tokensSequenciaPedido));
+  const tokensTitulo = new Set(titulos.flatMap(tokensSequenciaPedido));
+  const tokensTudo = new Set([...tokensArtista, ...tokensTitulo]);
+  const geral = coberturaTokensPedido(tokens, tokensTudo);
+  const confereArtista = tokensArtistaPedido => !!tokensArtistaPedido.length &&
+    artistas.some(nome => coberturaTokensPedido(tokensArtistaPedido,
+      new Set(tokensSequenciaPedido(nome))).cobertura === 1);
+  const confereTitulo = tokensTituloPedido => !!tokensTituloPedido.length &&
+    coberturaTokensPedido(tokensTituloPedido, tokensTitulo).cobertura === 1;
+  let artistaOk = false, tituloOk = false, artistaExato = false, tituloExato = false;
+  if (a.hipotesesDash) {
+    for (const h of a.hipotesesDash) {
+      const okA = confereArtista(h.artistaTokens);
+      const okT = confereTitulo(h.tituloTokens);
+      if (okA && okT) { artistaOk = true; tituloOk = true; }
+      else { artistaOk = artistaOk || okA; tituloOk = tituloOk || okT; }
+    }
+  } else {
+    if (a.artistaPedido) {
+      artistaOk = confereArtista(a.artistaPedido.tokens);
+      artistaExato = artistas.some(nome =>
+        normalizarPedido(nome) === a.artistaPedido.tokens.join(" "));
+    }
+    if (a.tituloTokens.length) {
+      tituloOk = confereTitulo(a.tituloTokens);
+      const fraseTitulo = a.tituloSequencia.join(" ");
+      tituloExato = titulos.some(t => normalizarPedido(t) === fraseTitulo);
+    }
+  }
+  let pontos = geral.cobertura * 40;
+  if (artistaOk) pontos += 60 + (artistaExato ? 20 : 0);
+  if (tituloOk) pontos += 60 + (tituloExato ? 40 : 0);
+  const consulta = normalizarPedido(pedido);
+  const tudoTexto = normalizarPedido([item.artista, item.titulo, item.nome].join(" "));
+  if (consulta && tudoTexto.includes(consulta)) pontos += 50;
+  /* Cantor pedido que não é o cantor do arquivo: nunca aceita, por
+     mais que o título tenha palavra parecida. */
+  if ((a.artistaPedido || a.hipotesesDash) && !artistaOk) pontos -= 80;
+  if (a.tituloTokens.length && !tituloOk) pontos -= 40;
+  const tituloTexto = normalizarPedido(titulos.join(" "));
+  const pedidoTexto = normalizarPedido(pedido);
+  for (const marca of ["ao vivo", "pot pourri", "medley"])
+    if (tituloTexto.includes(marca) && !pedidoTexto.includes(marca)) pontos -= 12;
+  if (/\b(cd|dvd)\s*\d+\b/.test(tituloTexto)) pontos -= 8;
+  if (item.duracao && item.duracao < 45) pontos -= 100;
+  if (item.duracao && item.duracao >= 120 && item.duracao <= 420) pontos += 5;
+  let aceitavel = false;
+  if (!(item.duracao && item.duracao < 45)) {
+    if (a.hipotesesDash) aceitavel = artistaOk && tituloOk;
+    else if (a.artistaPedido && a.tituloTokens.length) aceitavel = artistaOk && tituloOk;
+    else if (a.artistaPedido) aceitavel = artistaOk;
+    else if (tokens.length === 1)
+      aceitavel = tokensTudo.has(tokens[0]);
+    else aceitavel = geral.cobertura === 1 && geral.exatos >= geral.total - 1;
+  }
+  return { pontos, cobertura: geral.cobertura, achados: geral.achados,
+    totalTokens: tokens.length, artistaOk, tituloOk, artistaExato,
+    tituloExato, aceitavel };
 }
 function escolherMusicaPedido(pedido, itens) {
-  const avaliados = (itens || []).map(item => ({ item, ...pontuarPedido(pedido, item) }))
+  const analise = analisarPedido(pedido, itens);
+  const avaliados = (itens || []).map(item => ({ item, ...pontuarPedido(pedido, item, analise) }))
     .filter(x => x.pontos > 0)
-    .sort((a, b) => b.pontos - a.pontos || b.cobertura - a.cobertura);
+    .sort((x, y) => y.pontos - x.pontos || y.cobertura - x.cobertura);
+  const sugestoesDe = lista => [...new Set(lista.map(x => rotuloMusicaPedido(x.item)))].slice(0, 3);
+  const aceitaveis = avaliados.filter(x => x.aceitavel);
   const melhor = avaliados[0] || null;
-  const aceita = !!(melhor && melhor.cobertura >= 0.6 &&
-    (melhor.totalTokens === 1 ? melhor.pontos >= 55 : melhor.pontos >= 70));
-  return { escolhida: aceita ? melhor.item : null, melhor,
-    sugestoes: avaliados.slice(0, 3).map(x => rotuloMusicaPedido(x.item)) };
+  if (!aceitaveis.length)
+    return { escolhida: null, melhor, analise, motivo: "nao-achou",
+      sugestoes: sugestoesDe(avaliados) };
+  const topo = aceitaveis[0];
+  const identidade = x => normalizarPedido(
+    (artistasCandidatoPedido(x.item)[0] || "") + " " +
+    (titulosCandidatoPedido(x.item)[0] || ""));
+  const outra = aceitaveis.find(x => identidade(x) !== identidade(topo));
+  /* Casamento forte (cantor + título, ou título exato) decide. Sem
+     isso, duas músicas diferentes empatadas = pedido ambíguo: não
+     toca a errada, pede o cantor. Pedido só do cantor aceita uma
+     música dele (a mais limpa vem primeiro na pontuação). */
+  const forte = !!((analise.artistaPedido && analise.tituloTokens.length &&
+      topo.artistaOk && topo.tituloOk) ||
+    (analise.hipotesesDash && topo.artistaOk && topo.tituloOk) ||
+    (analise.artistaPedido && !analise.tituloTokens.length && topo.artistaOk));
+  if (outra && !forte && topo.pontos - outra.pontos < 10)
+    return { escolhida: null, melhor: topo, analise, motivo: "ambiguo",
+      sugestoes: sugestoesDe(aceitaveis) };
+  return { escolhida: topo.item, melhor: topo, analise, motivo: "achou",
+    sugestoes: sugestoesDe(avaliados) };
+}
+
+/* ---------- busca fora da biblioteca ----------
+   Se a música certa não está no servidor do Alex, procuramos fora e
+   importamos para a biblioteca dele, para tocar na fila igual às
+   outras. Só entra áudio que a fonte libera para baixar e reusar
+   (licença Creative Commons BY/BY-SA/BY-ND, CC0 ou domínio público
+   no Internet Archive), com cantor e título casando palavra por
+   palavra — nada de baixar áudio de página de vídeo/streaming
+   (YouTube e afins não entregam o arquivo e os termos deles não
+   permitem baixar para tocar na rádio). Não achando com licença,
+   o pedido fica anotado para o Alex subir a música. */
+function licencaExternaPermitida(licenca) {
+  const texto = String(licenca || "").toLowerCase();
+  if (!texto) return false;
+  if (texto.includes("creativecommons.org/publicdomain/zero") ||
+      texto.includes("creativecommons.org/publicdomain/mark") ||
+      texto.includes("public domain")) return true;
+  return /creativecommons\.org\/licenses\/(by|by-sa|by-nd)(\/|$)/.test(texto);
+}
+function duracaoExternaSegundos(v) {
+  if (typeof v === "number" && v > 0) return v;
+  const texto = String(v || "").trim();
+  if (/^\d+(\.\d+)?$/.test(texto)) return Number(texto);
+  const partes = texto.split(":").map(Number);
+  if (partes.length >= 2 && partes.every(n => Number.isFinite(n)))
+    return partes.reduce((total, n) => total * 60 + n, 0);
+  return null;
+}
+async function fetchJsonExterno(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(10000),
+    headers: { "User-Agent": "RO2015-PedidoAutomatico/1.0 (radiooliveira2015.com.br)",
+      "Accept": "application/json" } });
+  if (!r.ok) throw new Error("A busca externa respondeu com erro " + r.status + ".");
+  return r.json();
+}
+function candidatoExternoConfere(pedido, analise, artista, titulo) {
+  const item = { artista: artista || "", titulo: titulo || "", nome: "", caminho: "" };
+  return pontuarPedido(pedido, item, analise).aceitavel;
+}
+async function encontrarMusicaExterna(pedido, analise) {
+  const a = analise || analisarPedido(pedido, []);
+  if (!a.artistaPedido && !a.hipotesesDash && a.tokens.length < 2) return null;
+  const artistaBusca = a.artistaPedido ? a.artistaPedido.tokens.join(" ")
+    : a.hipotesesDash ? a.hipotesesDash[0].artistaTokens.join(" ") : "";
+  const tituloBusca = a.tituloTokens.join(" ");
+  const consultas = [];
+  if (artistaBusca && tituloBusca)
+    consultas.push('creator:("' + artistaBusca + '") AND title:("' + tituloBusca + '")');
+  consultas.push(a.tokens.join(" "));
+  for (const consulta of [...new Set(consultas.filter(Boolean))]) {
+    const url = new URL("https://archive.org/advancedsearch.php");
+    url.searchParams.set("q", "(" + consulta + ") AND mediatype:audio");
+    for (const campo of ["identifier", "title", "creator", "licenseurl"])
+      url.searchParams.append("fl[]", campo);
+    url.searchParams.set("rows", "12");
+    url.searchParams.set("output", "json");
+    const busca = await fetchJsonExterno(url.toString());
+    const docs = (busca && busca.response && busca.response.docs) || [];
+    for (const doc of docs.slice(0, 6)) {
+      const identificador = String((doc && doc.identifier) || "").trim();
+      if (!identificador || !/^[A-Za-z0-9._-]+$/.test(identificador)) continue;
+      const criadorDoc = Array.isArray(doc.creator) ? doc.creator.join(", ") : doc.creator;
+      if (!licencaExternaPermitida(doc.licenseurl) &&
+          !candidatoExternoConfere(pedido, a, criadorDoc, doc.title)) continue;
+      let meta;
+      try {
+        meta = await fetchJsonExterno(
+          "https://archive.org/metadata/" + encodeURIComponent(identificador));
+      } catch { continue; }
+      const dados = (meta && meta.metadata) || {};
+      const licenca = dados.licenseurl || doc.licenseurl;
+      if (!licencaExternaPermitida(licenca)) continue;
+      const artista = String(Array.isArray(dados.creator)
+        ? dados.creator.join(", ") : (dados.creator || criadorDoc || "")).trim();
+      const titulo = String(dados.title || doc.title || "").trim();
+      if (!candidatoExternoConfere(pedido, a, artista, titulo)) continue;
+      const arquivos = (Array.isArray(meta.files) ? meta.files : [])
+        .map(f => ({ nome: String((f && f.name) || ""),
+          tamanho: Number(f && f.size) || 0,
+          duracao: duracaoExternaSegundos(f && f.length) }))
+        .filter(f => /\.(mp3|ogg|flac|m4a)$/i.test(f.nome) &&
+          f.tamanho >= 200 * 1024 && f.tamanho <= 30 * 1024 * 1024 &&
+          (!f.duracao || (f.duracao >= 60 && f.duracao <= 720)))
+        .sort((x, y) =>
+          (/\.mp3$/i.test(y.nome) ? 1 : 0) - (/\.mp3$/i.test(x.nome) ? 1 : 0) ||
+          x.tamanho - y.tamanho);
+      const arquivo = arquivos[0];
+      if (!arquivo) continue;
+      return { identificador, artista, titulo, licenca,
+        arquivo: arquivo.nome, tamanho: arquivo.tamanho,
+        duracao: arquivo.duracao, fonte: "Internet Archive",
+        urlDownload: "https://archive.org/download/" +
+          encodeURIComponent(identificador) + "/" +
+          arquivo.nome.split("/").map(encodeURIComponent).join("/") };
+    }
+  }
+  return null;
+}
+function audioExternoValido(buf, nome) {
+  if (!buf || buf.length < 200 * 1024) return false;
+  const ext = String(nome || "").toLowerCase().split(".").pop();
+  if (ext === "mp3")
+    return buf.toString("ascii", 0, 3) === "ID3" ||
+      (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0);
+  if (ext === "ogg") return buf.toString("ascii", 0, 4) === "OggS";
+  if (ext === "flac") return buf.toString("ascii", 0, 4) === "fLaC";
+  if (ext === "m4a") return buf.toString("ascii", 4, 8) === "ftyp";
+  return false;
+}
+async function importarMusicaExterna(candidata, itens) {
+  const ext = String(candidata.arquivo || "").toLowerCase().split(".").pop();
+  const slug = normalizarPedido(candidata.artista + " " + candidata.titulo)
+    .replace(/ /g, "-").slice(0, 80) || "musica-pedida";
+  const marca = crypto.createHash("sha1")
+    .update(candidata.identificador + "/" + candidata.arquivo)
+    .digest("hex").slice(0, 8);
+  const nome = slug + "-" + marca + "." + ext;
+  const destino = "pedidos-externos/" + nome;
+  const existente = (itens || []).find(i => i.caminho === destino);
+  if (existente) return { ...existente, externa: true, fonte: candidata.fonte };
+  const baixado = await baixarUrlPublica(candidata.urlDownload, 30 * 1024 * 1024);
+  if (!audioExternoValido(baixado.buf, nome))
+    throw new Error("O arquivo externo não veio como áudio válido. Nada foi importado.");
+  const enviado = await azura("POST", S + "/files",
+    { path: destino, file: baixado.buf.toString("base64") });
+  let arquivoId = Number(enviado && (enviado.id ||
+    (enviado.media && enviado.media.id))) || null;
+  let uniqueId = (enviado && (enviado.unique_id ||
+    (enviado.media && enviado.media.unique_id))) || null;
+  if (!arquivoId) {
+    const achado = (await listarArquivosPasta("pedidos-externos"))
+      .find(i => i.nome === nome);
+    if (achado) { arquivoId = achado.id; uniqueId = achado.uniqueId || uniqueId; }
+  }
+  if (!arquivoId)
+    throw new Error("A música externa foi enviada, mas não achei o arquivo no servidor para enfileirar.");
+  await aplicarMetadados(arquivoId,
+    { title: candidata.titulo, artist: candidata.artista })
+    .catch(e => logPainel("Pedido externo: título/artista não salvaram: " + e.message));
+  cacheBibliotecaPedidos.quando = 0; /* próxima busca já enxerga a importada */
+  logPainel("Pedido automático importou de fora (" + candidata.fonte + ", " +
+    candidata.licenca + "): " + candidata.artista + " - " + candidata.titulo + ".");
+  return { id: arquivoId, uniqueId, nome, caminho: destino,
+    titulo: candidata.titulo, artista: candidata.artista,
+    duracao: candidata.duracao, playlists: null,
+    externa: true, fonte: candidata.fonte };
+}
+
+/* Mesmo pedido repetido não chama a busca externa toda hora nem
+   importa duplicado: tentativa em andamento é reaproveitada e
+   "não achei fora" fica guardado por 30 minutos. */
+const cacheBuscaExternaPedido = new Map();
+async function buscarEImportarMusicaExterna(pedido, analise, itens) {
+  const chave = normalizarPedido(pedido);
+  const guardado = cacheBuscaExternaPedido.get(chave);
+  if (guardado && guardado.promessa) return guardado.promessa;
+  if (guardado && Date.now() - guardado.quando < 30 * 60 * 1000) return null;
+  const promessa = (async () => {
+    const candidata = await encontrarMusicaExterna(pedido, analise);
+    return candidata ? importarMusicaExterna(candidata, itens) : null;
+  })();
+  cacheBuscaExternaPedido.set(chave, { promessa, quando: Date.now() });
+  try {
+    const item = await promessa;
+    if (item) cacheBuscaExternaPedido.delete(chave);
+    else cacheBuscaExternaPedido.set(chave, { quando: Date.now() });
+    return item;
+  } catch (e) {
+    cacheBuscaExternaPedido.set(chave, { quando: Date.now() });
+    throw e;
+  } finally {
+    if (cacheBuscaExternaPedido.size > 200)
+      cacheBuscaExternaPedido.delete(cacheBuscaExternaPedido.keys().next().value);
+  }
 }
 let cacheBibliotecaPedidos = { quando: 0, itens: [], promessa: null };
 async function carregarBibliotecaPedidos() {
@@ -960,10 +1351,32 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
     return { ok: false, encontrada: false, enfileirada: false,
       mensagem: "Escreve o nome do cantor e da música. Ex.: Ana Castela - Pipoco." };
   const itens = await carregarBibliotecaPedidos();
-  const { escolhida, sugestoes } = escolherMusicaPedido(pedido, itens);
+  const escolha = escolherMusicaPedido(pedido, itens);
+  let escolhida = escolha.escolhida;
+  const sugestoes = escolha.sugestoes;
+  if (!escolhida && escolha.motivo === "ambiguo") {
+    /* Mais de uma música casa com o pedido: tocar qualquer uma seria
+       tocar a errada. Pede o cantor, mostrando o que achou. */
+    return { ok: true, encontrada: false, enfileirada: false, sugestoes,
+      mensagem: "Achei mais de uma música parecida com esse pedido" +
+        (sugestoes.length ? " (" + sugestoes.join("; ") + ")" : "") +
+        ". Escreve o cantor e a música, ex.: Ana Castela - Pipoco, " +
+        "que eu coloco a certa pra tocar." };
+  }
+  if (!escolhida) {
+    /* Não está na biblioteca: busca fora e importa só áudio com
+       licença de baixar/reusar, com cantor e título certos. */
+    try {
+      escolhida = await buscarEImportarMusicaExterna(pedido, escolha.analise, itens);
+    } catch (e) {
+      logPainel("Pedido automático: busca externa não trouxe \"" + pedido +
+        "\": " + e.message);
+    }
+  }
   if (!escolhida) {
     return { ok: true, encontrada: false, enfileirada: false, sugestoes,
-      mensagem: "Não achei essa música na biblioteca da rádio. Seu pedido ficou anotado pro Alex. " +
+      mensagem: "Não achei essa música na biblioteca da rádio nem fora dela " +
+        "com licença para tocar. Seu pedido ficou anotado pro Alex. " +
         "Confere o nome do cantor e da música e tenta de novo." };
   }
   const rotulo = rotuloMusicaPedido(escolhida);
@@ -1042,8 +1455,12 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
       mensagem: "🎵 " + rotulo + " já está na fila da rádio. Fique ligado!" };
   }
   return { ok: true, encontrada: true, enfileirada: true, musica: rotulo,
+    externa: !!escolhida.externa,
     anuncio: anuncioEnfileirado ? anuncio : "", posicaoFila,
-    mensagem: "🎵 Pedido feito! " + rotulo +
+    mensagem: "🎵 Pedido feito! " +
+      (escolhida.externa
+        ? "Ela não estava na biblioteca, busquei fora e trouxe pra rádio: "
+        : "") + rotulo +
       " entrou na fila, na frente das próximas. Assim que terminar a música atual" +
       (posicaoFila && posicaoFila > 2 ? " e a que já estava enfileirada" : "") +
       ", o locutor anuncia seu nome e ela toca. Fique ligado na Radiooliveira2015!" };
@@ -6816,4 +7233,4 @@ function ouvir(){
 </script></body></html>`;
 }
 
-module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio };
+module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida };

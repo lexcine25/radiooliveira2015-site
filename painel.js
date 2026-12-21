@@ -592,7 +592,7 @@ function pedidosConferem(estacao) {
   return !!(estacao && estacao.enable_requests &&
     Number(estacao.request_delay) === 0 &&
     Number(estacao.request_threshold) === 0 &&
-    Number(bc.autodj_queue_length || 3) <= 2);
+    Number(bc.autodj_queue_length || 3) === 3);
 }
 async function garantirPedidosSemEspera() {
   /* Pedido no servidor espera de 5 a 10 minutos por padrão (request_delay)
@@ -605,10 +605,12 @@ async function garantirPedidosSemEspera() {
   if (pedidosConferem(estacao)) { pedidosSemEspera = true; return true; }
   const conferido = await atualizarPerfilEstacao(e => {
     e.enable_requests = true; e.request_delay = 0; e.request_threshold = 0;
-    /* Fila curta: o AutoDJ escolhe poucas músicas à frente, então um
-       pedido não fica esperando várias músicas já montadas. */
+    /* Fila de 3 músicas à frente (padrão do servidor): com 2, o
+       AutoDJ ficava sem a próxima pronta e a música trancava entre
+       uma e outra (21/12/2026). O pedido continua entrando na
+       frente porque limpamos só o que está antes dele na fila. */
     if (!e.backend_config || typeof e.backend_config !== "object") e.backend_config = {};
-    e.backend_config.autodj_queue_length = 2;
+    e.backend_config.autodj_queue_length = 3;
   });
   if (pedidosConferem(conferido && conferido.estacao)) {
     pedidosSemEspera = true; return true;
@@ -666,8 +668,10 @@ async function enfileirarMedia(media) {
        inclusive as agendadas da grade — e tenta uma vez de novo. */
     if (!RE_PEDIDO_RECUSADO.test(msg)) throw e;
     await garantirPedidosSemEspera().catch(() => {});
-    if (typeof garantirPlaylistsPedidos === "function")
-      await garantirPlaylistsPedidos().catch(() => {});
+    /* Nada de atualizar TODAS as playlists aqui: eram dezenas de
+       gravações no servidor de uma vez, pesando e fazendo a música
+       trancar. Quem libera a playlist certa é o
+       liberarMusicaParaPedido, só a da música pedida. */
     try { return await pedir(); }
     catch (e2) {
       if (RE_PEDIDO_JA_NA_FILA.test(e2.message || ""))
@@ -1247,6 +1251,12 @@ function ehPlaylistInsercao(pl) {
 }
 let promessaPlaylistsPedidos = null;
 async function garantirPlaylistsPedidos(ids) {
+  /* Música sem playlist nenhuma: não há o que ligar aqui (quem garante
+     o pedido é a playlist Pedidos dos Ouvintes). Antes, lista vazia
+     caía no "liga todas" e gravava dezenas de playlists de uma vez a
+     cada pedido, pesando no servidor e trancando a música no ar
+     (21/12/2026). */
+  if (Array.isArray(ids) && !ids.length) return [];
   const alvo = Array.isArray(ids) && ids.length
     ? new Set(ids.map(Number).filter(Boolean)) : null;
   /* Com a música já escolhida, liga só a(s) playlist(s) dela: rápido e
@@ -1263,13 +1273,11 @@ async function garantirPlaylistsPedidos(ids) {
       (!alvo || alvo.has(Number(pl.id))) &&
       !ehPlaylistInsercao(pl) &&
       !(pl.is_jingle && !/^pedidos dos ouvintes$/i.test(String(pl.name || "").trim())) &&
-      pl.include_in_requests !== true);
+      !pl.include_in_requests);
     const ajustadas = [];
-    for (let i = 0; i < pendentes.length; i += 4) {
-      const lote = pendentes.slice(i, i + 4);
-      await Promise.all(lote.map(pl =>
-        atualizarPlaylist(pl.id, { include_in_requests: true })));
-      ajustadas.push(...lote.map(pl => pl.name));
+    for (const pl of pendentes) {
+      await atualizarPlaylist(pl.id, { include_in_requests: true });
+      ajustadas.push(pl.name);
     }
     if (ajustadas.length)
       logPainel("Pedido automático ligado nas playlists: " + ajustadas.join(", ") + ".");
@@ -1280,20 +1288,38 @@ async function garantirPlaylistsPedidos(ids) {
   try { return await promessaPlaylistsPedidos; }
   catch (e) { promessaPlaylistsPedidos = null; throw e; }
 }
-/* Playlist própria dos pedidos: nunca toca sozinha (uma vez a cada
-   10.000 músicas, quem dispara é o pedido), mas garante que qualquer
-   música da biblioteca possa ser pedida — mesmo se ela só estiver
-   numa playlist agendada desligada fora do horário, ou em nenhuma
-   playlist. Sem isto o servidor recusa com "cannot be requested". */
+/* Playlist própria dos pedidos: garante que qualquer música da
+   biblioteca possa ser pedida — mesmo se ela só estiver numa playlist
+   agendada desligada fora do horário, ou em nenhuma playlist. Sem
+   isto o servidor recusa com "cannot be requested".
+   O tipo TEM que ser "custom" (avançada): playlist avançada nunca
+   toca sozinha, quem dispara é o pedido. Antes era
+   "once_per_x_songs" com play_per_songs=10000 achando que nunca
+   tocaria — mas o servidor entende o contrário: se a playlist não
+   tocou nas últimas 10.000 músicas, ela está "na hora" de tocar.
+   Foi assim que em 21/12/2026 a música pedida tocou e logo depois
+   repetiu sozinha, vinda desta playlist (is_request=false), mesmo
+   com o bloqueio de 1 hora barrando novos pedidos. */
 const CAMPOS_PLAYLIST_PEDIDOS_OUVINTE = {
   name: "Pedidos dos Ouvintes",
-  type: "once_per_x_songs",
+  type: "custom",
   play_per_songs: 10000,
   is_enabled: true,
   is_jingle: true,
   include_in_requests: true,
-  avoid_duplicates: false
+  avoid_duplicates: true
 };
+/* Compara campos sem tropeçar em tipo (servidor pode devolver
+   número/texto ou 1/true): gravar a playlist de novo sem precisar
+   faz o servidor remontar a configuração e a música trancar. */
+function playlistDiverge(playlist, campos) {
+  return Object.entries(campos).some(([campo, valor]) => {
+    const atual = playlist ? playlist[campo] : undefined;
+    if (typeof valor === "boolean") return !!atual !== valor;
+    if (typeof valor === "number") return Number(atual) !== valor;
+    return String(atual == null ? "" : atual) !== String(valor);
+  });
+}
 async function garantirPlaylistPedidosOuvinte() {
   const lista = await listarPlaylists();
   let playlist = lista.find(p =>
@@ -1302,8 +1328,7 @@ async function garantirPlaylistPedidosOuvinte() {
     playlist = await azura("POST", S + "/playlists",
       Object.assign({}, CAMPOS_PLAYLIST_PEDIDOS_OUVINTE));
   } else {
-    const divergente = Object.entries(CAMPOS_PLAYLIST_PEDIDOS_OUVINTE)
-      .some(([campo, valor]) => playlist[campo] !== valor);
+    const divergente = playlistDiverge(playlist, CAMPOS_PLAYLIST_PEDIDOS_OUVINTE);
     if (divergente)
       playlist = await atualizarPlaylist(playlist.id, CAMPOS_PLAYLIST_PEDIDOS_OUVINTE);
   }
@@ -1349,12 +1374,47 @@ function itemProtegidoDaFila(item) {
     item.song && item.song.title, item.song && item.song.artist].join(" "));
   return /(^| )(vinheta|vinhetas|hora certa|disparo|disparos|comercial|comerciais|spot|spots|jingle|jingles|propaganda|propagandas)( |$)/.test(texto);
 }
-async function limparFilaParaPedido() {
+/* A mesma música pedida já montada na fila como item comum (não
+   pedido): é a cópia que fazia ela repetir logo depois de tocar
+   (21/12/2026). Casa pelo arquivo ou por cantor + título limpos. */
+function ehCopiaDaMusicaPedida(item, escolhida) {
+  if (!item || !escolhida || item.is_request || item.is_played) return false;
+  const m = item.media || item.song || item;
+  if (escolhida.id &&
+      String(item.media_id || m.media_id || m.id || "") === String(escolhida.id))
+    return true;
+  if (escolhida.uniqueId &&
+      String(m.unique_id || item.unique_id || "") === String(escolhida.uniqueId))
+    return true;
+  const tituloAlvo = normalizarPedido(limparNomeFalado(escolhida.titulo || "",
+    escolhida.artista || ""));
+  const artistaAlvo = normalizarPedido(limparNomeFalado(escolhida.artista || ""));
+  if (!tituloAlvo) return false;
+  const tituloItem = normalizarPedido(limparNomeFalado(m.title || m.titulo || "",
+    m.artist || m.artista || ""));
+  const artistaItem = normalizarPedido(limparNomeFalado(m.artist || m.artista || ""));
+  return tituloItem === tituloAlvo &&
+    (!artistaAlvo || !artistaItem || artistaItem === artistaAlvo);
+}
+async function limparFilaParaPedido(escolhida, somenteDuplicadas) {
   let removidos = 0;
   try {
     const itens = itensDaFila(await azura("GET", S + "/queue"));
-    for (const item of itens) {
-      if (!item || !item.id || itemProtegidoDaFila(item)) continue;
+    /* Só tira música comum que está NA FRENTE do pedido. Apagar a
+       fila inteira fazia o AutoDJ remontar tudo de uma vez e a
+       música trancava no ar (21/12/2026); o que vem depois do
+       pedido fica como está. Cópia da pedida sai de qualquer lugar. */
+    const indicePedido = itens.findIndex(i => i && i.is_request && !i.is_played);
+    for (let posicao = 0; posicao < itens.length; posicao++) {
+      const item = itens[posicao];
+      if (!item || !item.id) continue;
+      const copia = ehCopiaDaMusicaPedida(item, escolhida);
+      if (somenteDuplicadas && !copia) continue;
+      if (!copia && (indicePedido < 0 || posicao > indicePedido)) continue;
+      /* Cópia da pedida sai mesmo se a playlist dela é protegida
+         (vinheta etc. nunca é a música pedida); item já enviado ao
+         AutoDJ não dá para tirar — esse é o limite honesto. */
+      if (copia ? item.sent_to_autodj : itemProtegidoDaFila(item)) continue;
       try {
         await azura("DELETE", S + "/queue/" + encodeURIComponent(item.id));
         removidos++;
@@ -1728,7 +1788,7 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte, chavePessoaBruta)
       resultadoFila = await enfileirarMedia(escolhida); /* uma nova tentativa */
     }
     if (resultadoFila && resultadoFila.jaNaFila) jaNaFilaServidor = true;
-    await limparFilaParaPedido();
+    await limparFilaParaPedido(escolhida);
     /* Entrou na fila: a partir daqui a música fica bloqueada por
        1 hora e a pessoa só pede outra daqui a 10 minutos. */
     registrarBloqueioMusica(escolhida, quandoPedido);
@@ -1753,6 +1813,10 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte, chavePessoaBruta)
   try {
     /* Dá um instante para o AutoDJ remontar a fila já com o pedido. */
     await new Promise(r => setTimeout(r, 1500));
+    /* Na remontagem pode ter entrado uma cópia comum da mesma música
+       (era a repetição de 21/12/2026): tira só as cópias, sem mexer
+       no resto da fila. */
+    await limparFilaParaPedido(escolhida, true);
     const itensFila = itensDaFila(await azura("GET", S + "/queue"))
       .filter(item => item && !item.is_played);
     const indice = indiceMusicaNaFila(itensFila, escolhida);
@@ -2360,8 +2424,11 @@ async function playlistHoraMinutos() {
 const PASTA_VINHETAS_HOMEM1 = "vinhetas-homem1";
 const CAMPOS_HORA_MINUTOS = {
   name: "Hora Certa Minutos",
-  type: "once_per_x_songs",
-  play_per_songs: 10000, /* nunca toca sozinha: quem dispara é o vigia */
+  /* "custom" (avançada) nunca toca sozinha: quem dispara é o vigia.
+     "once_per_x_songs" com 10000 faz o servidor tocar sozinho quando
+     a playlist não tocou nas últimas 10.000 (repetição de 21/12/2026). */
+  type: "custom",
+  play_per_songs: 10000,
   is_enabled: true,
   is_jingle: true,
   include_in_requests: true, /* o vigia pede o arquivo pela fila */
@@ -2518,7 +2585,7 @@ async function criarPastaBiblioteca(nomeBruto) {
 }
 /* Atribui os arquivos à playlist preservando as outras playlists de
    cada um (mesmo PUT /file/{id} do editor/upload). Sem atribuição em
-   lote conhecida nesta API: 8 em paralelo para os 1.440 não demorarem
+   lote conhecida nesta API: 4 em paralelo para os 1.440 não demorarem
    uma eternidade nem pesarem no servidor da rádio. Quem já está na
    playlist é contado e pulado, sem erro nem duplicação. */
 async function atribuirArquivosPlaylist(arquivos, playlistId) {
@@ -2545,7 +2612,7 @@ async function atribuirArquivosPlaylist(arquivos, playlistId) {
     }
   }
   await Promise.all(Array.from(
-    { length: Math.min(8, arquivos.length) }, trabalhador));
+    { length: Math.min(4, arquivos.length) }, trabalhador));
   return { atribuidos, jaEstavam, falhas };
 }
 
@@ -2657,8 +2724,9 @@ async function limpezaAutomaticaVozesAntigas() {
             candidatas.set(i.id, i);
       }
     }
-    await Promise.all(Array.from(
-      { length: Math.min(4, pastas.length) }, varrerPastaLimpeza));
+    /* Uma pasta de cada vez: varrer 4 em paralelo pesava no servidor
+       pequeno (2 GB) e a música trancava no ar (21/12/2026). */
+    await varrerPastaLimpeza();
     for (const arq of candidatas.values()) {
       /* Trava de segurança: só apaga vinheta-[1-4].mp3, nunca longa,
          hora com minutos ou qualquer outro arquivo. */
@@ -2726,6 +2794,16 @@ async function limpezaAutomaticaVozesAntigas() {
     return resumo;
   } finally { limpezaVozesRodando = false; }
 }
+/* Ao subir, já deixa as playlists que nunca tocam sozinhas no tipo
+   "custom" (pedidos e disparos): sem esperar o próximo pedido, a
+   playlist antiga não repete música/anúncio sozinha (21/12/2026).
+   Só grava se estiver diferente; falha aqui não derruba nada. */
+setTimeout(() => {
+  garantirPlaylistPedidosOuvinte().catch(e =>
+    logPainel("Playlist de pedidos não conferiu na subida: " + e.message));
+  garantirPlaylistDisparos().catch(e =>
+    logPainel("Playlist de disparos não conferiu na subida: " + e.message));
+}, 9000).unref();
 setTimeout(() => { limpezaAutomaticaVozesAntigas().catch(() => {}); }, 2000).unref();
 setInterval(() => { limpezaAutomaticaVozesAntigas().catch(() => {}); },
   30 * 60 * 1000).unref();
@@ -2746,8 +2824,11 @@ const PASTA_DISPAROS_TEXTO = "disparos-texto";
 const RE_PLAYLIST_DISPAROS = /^disparos de texto$/i;
 const CAMPOS_PLAYLIST_DISPAROS = {
   name: "Disparos de Texto",
-  type: "once_per_x_songs",
-  play_per_songs: 10000, /* nunca toca sozinha: quem dispara é o painel */
+  /* "custom" (avançada) nunca toca sozinha: quem dispara é o painel.
+     "once_per_x_songs" com 10000 faz o servidor repetir o anúncio
+     sozinho (mesma causa da música repetida em 21/12/2026). */
+  type: "custom",
+  play_per_songs: 10000,
   is_enabled: true,
   is_jingle: true,
   include_in_requests: true,
@@ -3074,8 +3155,7 @@ async function garantirPlaylistDisparos() {
     playlist = await azura("POST", S + "/playlists",
       Object.assign({}, CAMPOS_PLAYLIST_DISPAROS));
   } else {
-    const divergente = Object.entries(CAMPOS_PLAYLIST_DISPAROS)
-      .some(([campo, valor]) => playlist[campo] !== valor);
+    const divergente = playlistDiverge(playlist, CAMPOS_PLAYLIST_DISPAROS);
     if (divergente) playlist = await atualizarPlaylist(playlist.id, CAMPOS_PLAYLIST_DISPAROS);
   }
   if (!playlist || !playlist.id)
@@ -4216,7 +4296,9 @@ async function api(req, res, url) {
        descrição, tipo, ordem, peso, vinheta, frequência, opções,
        agendamento e as músicas. Salvar preserva campos que a tela não
        mostra (busca a playlist e devolve como está, mudando só o editado). */
-    const TIPOS_PLAYLIST = ["default", "once_per_x_songs", "once_per_x_minutes", "once_per_hour", "advanced"];
+    /* Na API do servidor o tipo avançado se chama "custom" (a tela
+       antiga mandava "advanced" e o servidor recusava). */
+    const TIPOS_PLAYLIST = ["default", "once_per_x_songs", "once_per_x_minutes", "once_per_hour", "custom"];
     const ORDENS_PLAYLIST = ["shuffle", "random", "sequential"];
     function validarPlaylist(b, parcial) {
       const corpo = {};
@@ -4226,8 +4308,9 @@ async function api(req, res, url) {
       }
       if (b.descricao !== undefined) corpo.description = textoLimpo(b.descricao, 500);
       if (b.tipo !== undefined) {
-        if (!TIPOS_PLAYLIST.includes(b.tipo)) return { erro: "Escolha um tipo de playlist válido." };
-        corpo.type = b.tipo;
+        const tipo = b.tipo === "advanced" ? "custom" : b.tipo;
+        if (!TIPOS_PLAYLIST.includes(tipo)) return { erro: "Escolha um tipo de playlist válido." };
+        corpo.type = tipo;
       }
       if (b.ordem !== undefined) {
         if (!ORDENS_PLAYLIST.includes(b.ordem)) return { erro: "Escolha a ordem das músicas (aleatória ou sequencial)." };
@@ -4571,8 +4654,7 @@ async function api(req, res, url) {
             CAMPOS_HORA_MINUTOS));
           playlistCriada = true;
         } else {
-          const divergente = Object.entries(CAMPOS_HORA_MINUTOS)
-            .some(([campo, valor]) => playlist[campo] !== valor);
+          const divergente = playlistDiverge(playlist, CAMPOS_HORA_MINUTOS);
           /* atualizarPlaylist preserva agendamento e campos que a tela
              não mostra; só garantimos os campos do vigia. */
           if (divergente) playlist = await atualizarPlaylist(playlist.id, CAMPOS_HORA_MINUTOS);
@@ -7764,4 +7846,4 @@ function ouvir(){
 </script></body></html>`;
 }
 
-module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, chavesMusicaPedido, registroBloqueioMusica, limitePessoaPedido, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, limparNomeFalado, montarSsmlFalado, gerarAudioTexto, acrescentarSilencioMp3, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida, normalizarCaminhoPastaNova, criarPastaBiblioteca, carregarBibliotecaPedidos, invalidarCacheBiblioteca };
+module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, chavesMusicaPedido, registroBloqueioMusica, limitePessoaPedido, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, limparNomeFalado, montarSsmlFalado, gerarAudioTexto, acrescentarSilencioMp3, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida, normalizarCaminhoPastaNova, criarPastaBiblioteca, carregarBibliotecaPedidos, invalidarCacheBiblioteca, ehCopiaDaMusicaPedida, limparFilaParaPedido };

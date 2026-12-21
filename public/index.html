@@ -264,8 +264,8 @@ footer a{color:var(--suave);font-size:.85rem}
     <h2>🎵 Peça sua música</h2>
     <form id="formPedido">
       <input type="text" id="pedidoNome" placeholder="Seu nome" maxlength="60" required>
-      <input type="text" id="pedidoTexto" placeholder="Qual música você quer ouvir?" maxlength="200" required>
-      <button class="btn" type="submit">Enviar pedido</button>
+      <input type="text" id="pedidoTexto" placeholder="Cantor e música (ex.: Ana Castela - Pipoco)" maxlength="200" required>
+      <button class="btn" type="submit" id="btnPedido">Pedir e tocar na rádio</button>
       <div class="msg" id="msgPedido"></div>
     </form>
     <a class="btn whats" href="https://api.whatsapp.com/send?phone=5527997086521&text=Ol%C3%A1!%20Quero%20pedir%20uma%20m%C3%BAsica%20na%20Radiooliveira2015" target="_blank" rel="noopener">Pedir pelo WhatsApp</a>
@@ -596,10 +596,15 @@ const CODIGOS_DOWNLOADER={radio:'8626416',bara:'2930577',luna:'6552605'};
 carregaSite();
 
 $('formPedido').onsubmit=async e=>{e.preventDefault();
-  const r=await fetch('/api/pedido',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome:$('pedidoNome').value,pedido:$('pedidoTexto').value})});
-  const j=await r.json();const m=$('msgPedido');
-  if(j.ok){m.className='msg';m.textContent='Pedido enviado! Fique ligado na rádio 🎶';e.target.reset();}
-  else{m.className='msg erro';m.textContent=j.erro||'Erro ao enviar.';}
+  const m=$('msgPedido'),b=$('btnPedido');b.disabled=true;b.textContent='Procurando a música…';
+  m.className='msg';m.textContent='Procurando na biblioteca da rádio…';
+  try{
+    const r=await fetch('/api/pedido',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome:$('pedidoNome').value,pedido:$('pedidoTexto').value,origem:'site'})});
+    const j=await r.json();
+    if(j.ok){m.className='msg';m.textContent=j.mensagem||'Pedido enviado! Fique ligado na rádio 🎶';if(j.enfileirada)e.target.reset();}
+    else{m.className='msg erro';m.textContent=j.erro||'Erro ao enviar.';}
+  }catch{m.className='msg erro';m.textContent='Sem conexão agora. Tenta de novo em instantes.';}
+  b.disabled=false;b.textContent='Pedir e tocar na rádio';
 };
 $('formRecado').onsubmit=async e=>{e.preventDefault();
   const r=await fetch('/api/recado',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome:$('recadoNome').value,texto:$('recadoTexto').value})});

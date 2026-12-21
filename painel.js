@@ -2358,6 +2358,84 @@ async function listarPastasBiblioteca() {
     return { pastas: conhecidas, completa: false, erro: e.message };
   }
 }
+/* Criar pasta de verdade na biblioteca do servidor.
+   O botão antigo só guardava o nome na tela ("preparar") e a pasta
+   não existia até a primeira música entrar — o Alex tentou criar uma
+   pasta para adicionar as músicas dele e não conseguiu. O servidor
+   tem operação própria para isso: POST /files/mkdir com
+   { currentDirectory, name }. Criamos nível por nível (vale
+   "Sertanejo/Novas"), conferimos relendo a lista de pastas e só
+   então dizemos que criou. Nome inválido é recusado aqui, sem
+   mandar nada para o servidor. */
+function normalizarCaminhoPastaNova(v) {
+  const bruto = String(v === undefined || v === null ? "" : v)
+    .replace(/[\u0000-\u001f\u007f]/g, "").replace(/\\/g, "/").trim();
+  const invalido = msg => { const e = new Error(msg); e.status = 400; return e; };
+  if (!bruto) throw invalido("Escreva o nome da pasta nova.");
+  if (bruto.length > 200) throw invalido("O nome da pasta ficou muito longo. Use um nome mais curto.");
+  const partes = bruto.split("/").map(x => x.replace(/\s+/g, " ").trim());
+  if (partes.length > 6)
+    throw invalido("Pasta dentro de pasta demais. Crie no máximo 6 níveis de uma vez.");
+  for (const parte of partes) {
+    if (!parte || parte === "." || parte === "..")
+      throw invalido("Nome de pasta inválido. Escreva só o nome, sem ponto nem barra sobrando.");
+    if (parte.length > 80)
+      throw invalido("O nome \"" + parte.slice(0, 30) + "…\" ficou muito longo para uma pasta.");
+    if (/[<>:"|?*]/.test(parte) || parte.startsWith(".") || parte.endsWith("."))
+      throw invalido("O nome da pasta não pode ter < > : \" | ? * nem começar/terminar com ponto.");
+  }
+  const caminho = partes.join("/");
+  return { caminho, pai: partes.slice(0, -1).join("/"), nome: partes[partes.length - 1], partes };
+}
+async function pastasDoServidor() {
+  const d = await azura("GET", S + "/files/directories");
+  const linhas = Array.isArray(d) ? d : (d.rows || d.directories || d.items || []);
+  return linhas.map(x => String(typeof x === "string" ? x : (x.path || x.name || ""))
+    .replace(/^\/+|\/+$/g, "")).filter(Boolean);
+}
+async function criarPastaBiblioteca(nomeBruto) {
+  const alvo = normalizarCaminhoPastaNova(nomeBruto);
+  const existentes = await pastasDoServidor();
+  const jaTem = existentes.find(p => p.toLowerCase() === alvo.caminho.toLowerCase());
+  if (jaTem)
+    return { caminho: jaTem, nome: jaTem.split("/").pop(), jaExistia: true };
+  const conhecidos = new Set(existentes.map(p => p.toLowerCase()));
+  let pai = "";
+  for (const parte of alvo.partes) {
+    const caminho = pai ? pai + "/" + parte : parte;
+    if (!conhecidos.has(caminho.toLowerCase())) {
+      try {
+        await azura("POST", S + "/files/mkdir", { currentDirectory: pai, name: parte });
+      } catch (e) {
+        /* Corrida/duplicada: se agora ela existe, segue; senão, erro claro. */
+        const agora = await pastasDoServidor().catch(() => []);
+        if (!agora.some(p => p.toLowerCase() === caminho.toLowerCase())) {
+          const erro = new Error("Não consegui criar a pasta \"" + caminho +
+            "\" no servidor: " + e.message);
+          erro.status = e.status || 502;
+          throw erro;
+        }
+      }
+      conhecidos.add(caminho.toLowerCase());
+    }
+    pai = caminho;
+  }
+  /* Confere no servidor antes de comemorar: a pasta tem que aparecer
+     na lista de pastas ou abrir (mesmo vazia) na listagem dela. */
+  const depois = await pastasDoServidor().catch(() => []);
+  const confirmada = depois.find(p => p.toLowerCase() === alvo.caminho.toLowerCase());
+  if (!confirmada) {
+    const lista = await azura("GET", S + "/files/list?currentDirectory=" +
+      encodeURIComponent(alvo.caminho)).catch(() => null);
+    if (!Array.isArray(lista) && !(lista && (lista.files || lista.items || lista.rows))) {
+      const erro = new Error("O servidor aceitou criar a pasta \"" + alvo.caminho +
+        "\", mas não confirmou que ela existe. Atualize a lista de pastas e confira antes de enviar músicas.");
+      erro.status = 502;
+      throw erro;
+    }
+  }
+  return { caminho: confirmada || alvo.caminho, nome: alvo.nome, jaExistia: false };
+}
 /* Atribui os arquivos à playlist preservando as outras playlists de
    cada um (mesmo PUT /file/{id} do editor/upload). Sem atribuição em
    lote conhecida nesta API: 8 em paralelo para os 1.440 não demorarem
@@ -4694,6 +4772,24 @@ async function api(req, res, url) {
     }
     if (rota === "/painel/api/pastas" && req.method === "GET")
       return json(res, 200, await azura("GET", S + "/files/directories"));
+    /* Criar pasta nova na biblioteca (para o Alex adicionar as músicas
+       que ele quer nela): cria de verdade no servidor, confere e
+       devolve a pasta pronta para abrir e receber o envio. */
+    if (rota === "/painel/api/pastas/criar" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const pasta = await criarPastaBiblioteca(b.nome);
+      logPainel(pasta.jaExistia
+        ? "Pasta \"" + pasta.caminho + "\" já existia no servidor."
+        : "Pasta criada no servidor: \"" + pasta.caminho + "\".");
+      return json(res, pasta.jaExistia ? 200 : 201, {
+        ok: true,
+        pasta: { caminho: pasta.caminho, nome: pasta.nome, itens: 0 },
+        jaExistia: pasta.jaExistia,
+        mensagem: pasta.jaExistia
+          ? "A pasta \"" + pasta.caminho + "\" já existia no servidor. Ela já está aberta para você adicionar as músicas."
+          : "Pasta \"" + pasta.caminho + "\" criada no servidor! Ela já está aberta: é só enviar as músicas que você quer colocar nela."
+      });
+    }
 
     if (rota === "/painel/api/ouvintes" && req.method === "GET")
       return json(res, 200, await azura("GET", S + "/listeners"));
@@ -7580,4 +7676,4 @@ function ouvir(){
 </script></body></html>`;
 }
 
-module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, chavesMusicaPedido, registroBloqueioMusica, limitePessoaPedido, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, limparNomeFalado, montarSsmlFalado, gerarAudioTexto, acrescentarSilencioMp3, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida };
+module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, chavesMusicaPedido, registroBloqueioMusica, limitePessoaPedido, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, limparNomeFalado, montarSsmlFalado, gerarAudioTexto, acrescentarSilencioMp3, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida, normalizarCaminhoPastaNova, criarPastaBiblioteca };

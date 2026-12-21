@@ -4612,7 +4612,7 @@ async function telaGerenciarMusicas(){
       '<small class="mut">MP3 · M4A · AAC · OGG · FLAC · WAV — até 60 MB por arquivo, várias de uma vez pode</small>'+
       '<input type="file" id="gmArquivos" accept="audio/*,.mp3,.m4a,.aac,.ogg,.flac,.wav" multiple style="display:none"></div>'+
       campo("gmPastaDestino","Pasta de destino","", 'placeholder="ex.: Sertanejo novo"')+
-      '<p class="mut" style="margin:-6px 0 10px">Abrindo uma pasta, o destino preenche sozinho. Para uma pasta nova, é só digitar o nome aí em cima.</p>'+
+      '<p class="mut" style="margin:-6px 0 10px">Abrindo uma pasta, o destino preenche sozinho. Para uma pasta nova, crie ela em Pastas → Nova pasta: ela já abre aqui como destino.</p>'+
       '<div class="campo"><label for="gmPlaylist">Colocar na playlist</label><select id="gmPlaylist"><option value="">Sem playlist por enquanto</option>'+
       d.playlists.map(p=>'<option value="'+p.id+'">'+esc(p.nome)+"</option>").join("")+"</select></div>"+
       '<button class="darkbtn" id="gmEnviar" onclick="enviarMusicasGerenciar()">⬆ Enviar músicas</button>'+
@@ -4632,7 +4632,7 @@ function atualizarEnvioGM(){
   const sub=$("gmEnvioSub"), dest=$("gmPastaDestino");
   if(!sub) return;
   if(GM.pastaAberta===null){
-    sub.textContent="Abra uma pasta para liberar o envio — ou digite abaixo o nome de uma pasta nova.";
+    sub.textContent="Abra uma pasta para liberar o envio — ou crie uma pasta nova em Pastas → Nova pasta.";
   }else{
     sub.textContent='Os arquivos vão para a pasta "'+(GM.pastaAberta||"/")+'"';
     if(dest) dest.value=GM.pastaAberta;
@@ -4650,9 +4650,9 @@ function pintarPastasGM(){
     '<div class="chiprow" style="margin-top:12px"><button class="pillbtn" onclick="telaBiblioteca()">🎵 Abrir biblioteca</button>'+
     '<button class="pillbtn" onclick="telaGestorFaixas()">🏷 Gestor de Faixas</button></div>'+
     '<h3 style="font-size:17px;margin:18px 0 8px">Nova pasta</h3>'+
-    '<div class="row" style="gap:8px;flex-wrap:wrap"><input class="search" id="gmNovaPasta" style="flex:1;min-width:160px" placeholder="Nome da pasta nova" aria-label="Nome da pasta nova">'+
-    '<button class="pillbtn" onclick="prepararNovaPastaGM()">📁 Criar pasta</button></div>'+
-    '<p class="mut" style="line-height:1.6;margin-top:8px">Sendo honesto: o servidor só cria a pasta quando a primeira música entra nela. Toque em Criar pasta, envie (ou mova) as músicas e ela aparece na lista. Renomear ou excluir uma pasta inteira o servidor não deixa fazer por aqui: mova as músicas para a pasta nova e apague as que não quiser mais.</p></div>';
+    '<div class="row" style="gap:8px;flex-wrap:wrap"><input class="search" id="gmNovaPasta" style="flex:1;min-width:160px" placeholder="Nome da pasta nova" aria-label="Nome da pasta nova" onkeydown="if(event.key===\'Enter\')criarNovaPastaGM()">'+
+    '<button class="pillbtn" id="gmCriarPasta" onclick="criarNovaPastaGM()">📁 Criar pasta</button></div>'+
+    '<p class="mut" id="gmNovaPastaStatus" aria-live="polite" style="line-height:1.6;margin-top:8px">Escreva o nome e toque em Criar pasta: ela é criada de verdade no servidor e já abre pronta para você adicionar as músicas que quiser nela.</p></div>';
   pintarListaPastasGM();
 }
 function pintarListaPastasGM(){
@@ -4783,12 +4783,25 @@ async function apagarGM(idx){
     sucesso(d.mensagem); pintarPastaAbertaGM();
   }catch(e){ aviso(e.message); }
 }
-function prepararNovaPastaGM(){
-  const nome=($("gmNovaPasta").value||"").trim();
-  if(!nome){ aviso("Escreva o nome da pasta nova."); return; }
-  GM.pastaAberta=nome; GM.itens=[]; GM.busca=""; GM.pagina=1;
-  atualizarEnvioGM(); pintarPastaAbertaGM();
-  aviso("Pasta \""+nome+"\" pronta: envie ou mova a primeira música e ela passa a existir no servidor.");
+async function criarNovaPastaGM(){
+  const campo=$("gmNovaPasta"), btn=$("gmCriarPasta"), st=$("gmNovaPastaStatus");
+  const nome=(campo.value||"").trim();
+  if(!nome){ aviso("Escreva o nome da pasta nova."); campo.focus(); return; }
+  btn.disabled=true; btn.textContent="Criando…";
+  if(st) st.textContent="Criando a pasta \""+nome+"\" no servidor…";
+  try{
+    const d=await chamar("/painel/api/pastas/criar",{method:"POST",
+      body:JSON.stringify({nome:nome})});
+    GM.pastaAberta=d.pasta.caminho; GM.itens=[]; GM.busca=""; GM.pagina=1;
+    sucesso(d.mensagem);
+    /* Recarrega a biblioteca: a pasta nova aparece na lista e já abre
+       como destino do envio, pronta para adicionar as músicas. */
+    await telaGerenciarMusicas();
+  }catch(e){
+    btn.disabled=false; btn.textContent="📁 Criar pasta";
+    if(st) st.textContent="⚠️ "+e.message;
+    aviso(e.message);
+  }
 }
 async function massaGM(acao){
   const marcados=[...document.querySelectorAll(".gm-musica:checked")]
@@ -5705,7 +5718,7 @@ const TUTORIAIS=[
  {t:"Como entrar ao vivo pelo Mixxx",tipo:"Guia",resumo:"Música no computador e voz por cima.",passos:["Abra Streaming → Dados Conexão e confira servidor, porta do locutor e usuário.","No Mixxx, configure a transmissão Icecast com esses dados; a senha é a do locutor, digitada só por você.","Carregue uma música, conecte e confira o ON AIR.","Use o TALK para falar e teste ouvindo pelo celular se a voz ficou limpa e a música abaixou."]},
  {t:"Como entrar ao vivo pelo WebDJ",tipo:"Guia",resumo:"Só a sua voz, pelo navegador.",passos:["Abra WebDJ → Entrar ao vivo (WebDJ).","Entre com o usuário de locutor e a sua senha.","Permita o microfone e escolha o aparelho certo.","Se a voz cortar, baixe a taxa para 64 kbps e feche outras abas tocando a rádio no mesmo computador."]},
  {t:"Como enviar músicas em lote pelo WinSCP",tipo:"Guia",resumo:"Para subir muitas pastas de uma vez.",passos:["Baixe o WinSCP em Painel de Controle → Downloads.","Crie uma conexão SFTP para o seu servidor, porta 2022, com o usuário de arquivos.","Arraste as pastas do computador para o servidor.","Para o dia a dia, prefira Gerenciar Músicas dentro do painel."]},
- {t:"Como enviar músicas pelo painel",tipo:"Guia",resumo:"Arraste os MP3 sem sair do RO2015.",passos:["Abra AutoDJ → Gerenciar Músicas.","Abra a pasta de destino ou digite o nome de uma pasta nova.","Arraste os arquivos ou clique para escolher; várias de uma vez pode.","Escolha a playlist, se quiser, e clique em Enviar músicas."]},
+ {t:"Como enviar músicas pelo painel",tipo:"Guia",resumo:"Arraste os MP3 sem sair do RO2015.",passos:["Abra AutoDJ → Gerenciar Músicas.","Abra a pasta de destino ou crie uma pasta nova em Pastas → Nova pasta: ela já abre pronta para receber as músicas.","Arraste os arquivos ou clique para escolher; várias de uma vez pode.","Escolha a playlist, se quiser, e clique em Enviar músicas."]},
  {t:"Como falar com os ouvintes no chat",tipo:"Guia",resumo:"Mensagens do widget respondidas no painel.",passos:["Abra Ouvintes → Chat.","Leia as mensagens que chegaram pelo widget.","Responda na conversa e copie o link do chat se quiser divulgar.","Use as abas para separar todas, outros e espera."]},
  {t:"Como fazer um spot na Fábrica de Spots",tipo:"Guia",resumo:"Texto falado, gravação e envio para a biblioteca.",passos:["Abra AutoDJ → Fábrica de Spots.","Escreva o texto e ouça a prévia, ou grave a sua própria voz.","Salve o spot na biblioteca.","Depois coloque o spot numa campanha ou dispare o conteúdo quando precisar."]},
  {t:"Como montar a grade de vinhetas",tipo:"Guia",resumo:"Entrada, comerciais e saída por horário.",passos:["Abra Campanhas → Grade e Vinhetas.","Confira os blocos por horário e as opções de entrada e saída.","Envie os MP3 de entrada e saída quando precisar trocar.","Lembre: quem faz tocar é a frequência salva nas vinhetas e campanhas."]},

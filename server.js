@@ -711,9 +711,13 @@ const servidor = http.createServer(async (req, res) => {
       const nome = texto(corpo.nome, 60), pedido = texto(corpo.pedido, 200);
       if (!nome || !pedido) return responde(res, 400, { erro: 'Preencha seu nome e o cantor e a música.' });
       const origem = corpo.origem === 'telegram' ? 'telegram' : 'site';
-      // Trava contra abuso: no site vale o IP; no Telegram vale a pessoa
-      // (o bot chama daqui de um endereço só para todo mundo). A chave é
-      // guardada só como resumo, nunca o número da conversa.
+      // Trava contra abuso e repetição: no site vale o IP; no Telegram
+      // vale a pessoa (o bot chama daqui de um endereço só para todo
+      // mundo). A chave é guardada só como resumo, nunca o número da
+      // conversa. Aqui fica só a trava de tentativas (45s); quem barra
+      // a mesma música por 1 hora e a mesma pessoa pedindo toda hora
+      // (1 pedido na fila a cada 10 minutos, no máximo 3 por hora) é o
+      // painel, com registro guardado em arquivo no volume.
       const chaveBruta = origem === 'telegram' && corpo.chaveLimite
         ? 'telegram:' + texto(corpo.chaveLimite, 80)
         : 'site:' + String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
@@ -723,12 +727,12 @@ const servidor = http.createServer(async (req, res) => {
       const historico = (recentes.get(chaveLimite) || []).filter(t => agoraPedido - t < 60 * 60 * 1000);
       if (historico.length && agoraPedido - historico[historico.length - 1] < 45 * 1000)
         return responde(res, 429, { erro: 'Calma aí! Espera um pouquinho para pedir outra música.' });
-      if (historico.length >= 6)
+      if (historico.length >= 12)
         return responde(res, 429, { erro: 'Você já pediu várias músicas nesta hora. Tenta de novo mais tarde.' });
       historico.push(agoraPedido); recentes.set(chaveLimite, historico);
       let resultado;
       try {
-        resultado = await painel.pedirMusicaAutomatico(pedido, nome);
+        resultado = await painel.pedirMusicaAutomatico(pedido, nome, chaveLimite);
       } catch (e) {
         resultado = { ok: false, encontrada: false, enfileirada: false,
           mensagem: 'Seu pedido ficou anotado pro Alex, mas a fila automática não respondeu agora. Tenta de novo em instantes.' };
@@ -736,10 +740,13 @@ const servidor = http.createServer(async (req, res) => {
       }
       db.pedidos.unshift({ id: idNovo(), nome, pedido, origem,
         musicaEncontrada: resultado.musica || '', anuncio: resultado.anuncio || '', enfileirada: !!resultado.enfileirada,
-        encontrada: !!resultado.encontrada, tocado: false, quando: Date.now() });
+        encontrada: !!resultado.encontrada, bloqueada: !!resultado.bloqueada,
+        tocado: false, quando: Date.now() });
       db.pedidos = db.pedidos.slice(0, 300); salvar();
       return responde(res, 200, { ok: true, encontrada: !!resultado.encontrada,
         enfileirada: !!resultado.enfileirada, jaNaFila: !!resultado.jaNaFila,
+        bloqueada: !!resultado.bloqueada, limitePessoa: !!resultado.limitePessoa,
+        aguardarMinutos: resultado.aguardarMinutos || null,
         musica: resultado.musica || '', anuncio: resultado.anuncio || '', posicaoFila: resultado.posicaoFila || null,
         mensagem: resultado.mensagem });
     }

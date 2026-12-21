@@ -1313,7 +1313,149 @@ async function limparFilaParaPedido() {
   }
   return removidos;
 }
-const pedidosRecentes = new Map();
+/* ---------- bloqueio contra repetição (pedido do Alex, 21/12/2026) ----------
+   O Júnior pediu a mesma música quatro vezes e ela tocou quatro
+   vezes. O bloqueio antigo era de só 10 minutos, ficava só na memória
+   (sumia quando o site reiniciava numa publicação) e a mesma pessoa
+   podia pedir de novo a cada 45 segundos. Agora:
+   - a MESMA música só entra uma vez; pedida de novo, só depois de
+     1 hora (vale para qualquer ouvinte, site ou Telegram);
+   - a MESMA pessoa só coloca um pedido a cada 10 minutos e no
+     máximo 3 pedidos que entraram na fila por hora;
+   - tudo fica guardado em arquivo no volume (DATA_DIR), então
+     sobrevive a reinício/publicação do site;
+   - pedido em andamento reserva a música e a pessoa, para dois
+     pedidos ao mesmo tempo não entrarem duplicados.
+   A chave da pessoa chega já resumida (hash) do server.js: no site é
+   o IP, no Telegram é a pessoa. Nunca guardamos IP nem conversa. */
+const BLOQUEIO_MUSICA_PEDIDO_MS = 60 * 60 * 1000; /* 1 hora */
+const INTERVALO_PESSOA_PEDIDO_MS = 10 * 60 * 1000; /* 10 minutos */
+const MAX_PEDIDOS_PESSOA_HORA = 3;
+const BLOQUEIO_PEDIDOS_FILE = path.join(DATA_DIR, "pedidos-bloqueio.json");
+let bloqueioPedidos = null; /* { musicas: {chave:{quando,rotulo}}, pessoas: {chave:[quando]} } */
+const musicasPedidoEmAndamento = new Set();
+const pessoasPedidoEmAndamento = new Set();
+function carregarBloqueioPedidos() {
+  if (bloqueioPedidos) return bloqueioPedidos;
+  bloqueioPedidos = { musicas: {}, pessoas: {} };
+  try {
+    const lido = JSON.parse(fs.readFileSync(BLOQUEIO_PEDIDOS_FILE, "utf8"));
+    if (lido && typeof lido === "object") {
+      if (lido.musicas && typeof lido.musicas === "object")
+        bloqueioPedidos.musicas = lido.musicas;
+      if (lido.pessoas && typeof lido.pessoas === "object")
+        bloqueioPedidos.pessoas = lido.pessoas;
+    }
+  } catch {}
+  podarBloqueioPedidos(Date.now());
+  return bloqueioPedidos;
+}
+function podarBloqueioPedidos(agora) {
+  const b = bloqueioPedidos;
+  if (!b) return;
+  for (const [chave, registro] of Object.entries(b.musicas))
+    if (!registro || !(Number(registro.quando) > 0) ||
+        agora - Number(registro.quando) >= BLOQUEIO_MUSICA_PEDIDO_MS)
+      delete b.musicas[chave];
+  for (const [chave, horarios] of Object.entries(b.pessoas)) {
+    const recentes = (Array.isArray(horarios) ? horarios : [])
+      .map(Number).filter(t => t > 0 && agora - t < BLOQUEIO_MUSICA_PEDIDO_MS)
+      .sort((a, c) => a - c);
+    if (recentes.length) b.pessoas[chave] = recentes;
+    else delete b.pessoas[chave];
+  }
+  /* Teto de segurança: nunca deixa o arquivo crescer sem fim. */
+  const musicas = Object.entries(b.musicas)
+    .sort((a, c) => Number(a[1].quando) - Number(c[1].quando));
+  for (const [chave] of musicas.slice(0, Math.max(0, musicas.length - 1000)))
+    delete b.musicas[chave];
+  const pessoas = Object.entries(b.pessoas)
+    .sort((a, c) => Math.max(...a[1]) - Math.max(...c[1]));
+  for (const [chave] of pessoas.slice(0, Math.max(0, pessoas.length - 1000)))
+    delete b.pessoas[chave];
+}
+function salvarBloqueioPedidos() {
+  try {
+    podarBloqueioPedidos(Date.now());
+    const tmp = BLOQUEIO_PEDIDOS_FILE + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(bloqueioPedidos));
+    fs.renameSync(tmp, BLOQUEIO_PEDIDOS_FILE);
+  } catch (e) {
+    logPainel("Pedido automático: não consegui guardar o bloqueio de " +
+      "repetição: " + e.message);
+  }
+}
+/* Identidade da música para o bloqueio: o arquivo (unique_id/id) E o
+   cantor + título limpos. Assim a mesma música em outro arquivo
+   (cópia, "ao vivo", número de faixa) também fica bloqueada, sem
+   bloquear música de outro cantor com o mesmo título. */
+function chavesMusicaPedido(item) {
+  const chaves = new Set();
+  const unique = String((item && (item.uniqueId || item.unique_id)) || "").trim();
+  const id = String((item && item.id) || "").trim();
+  if (unique) chaves.add("arquivo:" + unique);
+  if (id) chaves.add("id:" + id);
+  const artista = normalizarPedido(limparNomeFalado((item && item.artista) || ""));
+  const titulo = normalizarPedido(limparNomeFalado((item && item.titulo) || "",
+    (item && item.artista) || ""));
+  if (titulo) chaves.add("nome:" + artista + "|" + titulo);
+  if (!chaves.size)
+    chaves.add("nome:|" + normalizarPedido(rotuloMusicaPedido(item || {})));
+  return [...chaves];
+}
+function registroBloqueioMusica(item, agora) {
+  const b = carregarBloqueioPedidos();
+  let maisRecente = null;
+  for (const chave of chavesMusicaPedido(item)) {
+    const registro = b.musicas[chave];
+    if (registro && Number(registro.quando) > 0 &&
+        agora - Number(registro.quando) < BLOQUEIO_MUSICA_PEDIDO_MS &&
+        (!maisRecente || Number(registro.quando) > Number(maisRecente.quando)))
+      maisRecente = registro;
+  }
+  return maisRecente;
+}
+function registrarBloqueioMusica(item, quando) {
+  const b = carregarBloqueioPedidos();
+  const registro = { quando, rotulo: rotuloMusicaPedido(item) };
+  for (const chave of chavesMusicaPedido(item)) b.musicas[chave] = registro;
+  salvarBloqueioPedidos();
+}
+/* null = pode pedir. Senão devolve quanto falta esperar. Só contam
+   pedidos que ENTRARAM na fila: não achou, ambíguo ou bloqueado não
+   gastam a vez da pessoa. */
+function limitePessoaPedido(chavePessoa, agora) {
+  if (!chavePessoa) return null;
+  if (pessoasPedidoEmAndamento.has(chavePessoa))
+    return { aguardarMs: INTERVALO_PESSOA_PEDIDO_MS, emAndamento: true };
+  const b = carregarBloqueioPedidos();
+  const horarios = (Array.isArray(b.pessoas[chavePessoa])
+    ? b.pessoas[chavePessoa] : [])
+    .map(Number).filter(t => t > 0 && agora - t < BLOQUEIO_MUSICA_PEDIDO_MS)
+    .sort((a, c) => a - c);
+  if (horarios.length >= MAX_PEDIDOS_PESSOA_HORA)
+    return { aguardarMs: horarios[0] + BLOQUEIO_MUSICA_PEDIDO_MS - agora,
+      maximoHora: true };
+  const ultimo = horarios[horarios.length - 1];
+  if (ultimo && agora - ultimo < INTERVALO_PESSOA_PEDIDO_MS)
+    return { aguardarMs: ultimo + INTERVALO_PESSOA_PEDIDO_MS - agora };
+  return null;
+}
+function registrarPedidoPessoa(chavePessoa, quando) {
+  if (!chavePessoa) return;
+  const b = carregarBloqueioPedidos();
+  const horarios = Array.isArray(b.pessoas[chavePessoa])
+    ? b.pessoas[chavePessoa] : [];
+  horarios.push(quando);
+  b.pessoas[chavePessoa] = horarios;
+  salvarBloqueioPedidos();
+}
+function minutosEsperaPedido(ms) {
+  return Math.max(1, Math.ceil(Number(ms || 0) / 60000));
+}
+function textoMinutosPedido(minutos) {
+  return minutos + (minutos === 1 ? " minuto" : " minutos");
+}
 function nomeOuvinteAnuncio(nome) {
   const limpo = String(nome || "").replace(/https?:\/\/\S+/gi, " ")
     .replace(/[^\p{L}\p{M} .'-]/gu, " ").replace(/\s+/g, " ").trim();
@@ -1377,11 +1519,28 @@ function indiceMusicaNaFila(itensFila, escolhida) {
       (!artistaAlvo || normalizarPedido(m.artist || m.artista) === artistaAlvo));
   });
 }
-async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
+async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte, chavePessoaBruta) {
   const pedido = String(pedidoBruto || "").replace(/\s+/g, " ").trim().slice(0, 200);
+  /* Chave da pessoa já resumida (hash) pelo server.js. Sem chave
+     (chamada interna/teste), vale só o bloqueio da música. */
+  const chavePessoa = String(chavePessoaBruta || "").trim().slice(0, 128);
   if (tokensPedido(pedido).length < 1)
     return { ok: false, encontrada: false, enfileirada: false,
       mensagem: "Escreve o nome do cantor e da música. Ex.: Ana Castela - Pipoco." };
+  /* Mesma pessoa pedindo toda hora: barra antes de procurar/importar
+     qualquer coisa, para não repetir nem a música nem o anúncio com
+     o nome dela no ar. */
+  const limitePessoa = limitePessoaPedido(chavePessoa, Date.now());
+  if (limitePessoa) {
+    const minutos = minutosEsperaPedido(limitePessoa.aguardarMs);
+    return { ok: true, encontrada: false, enfileirada: false,
+      bloqueada: true, limitePessoa: true, aguardarMinutos: minutos,
+      mensagem: limitePessoa.emAndamento
+        ? "Calma aí! Já estou colocando seu pedido anterior na fila. " +
+          "Espera ele tocar e pede outra daqui a " + textoMinutosPedido(minutos) + "."
+        : "Calma aí! Você já pediu uma música há pouco. Pra não ficar " +
+          "repetindo, pede outra daqui a " + textoMinutosPedido(minutos) + "." };
+  }
   const itens = await carregarBibliotecaPedidos();
   const escolha = escolherMusicaPedido(pedido, itens);
   let escolhida = escolha.escolhida;
@@ -1412,33 +1571,69 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
         "Confere o nome do cantor e da música e tenta de novo." };
   }
   const rotulo = rotuloMusicaPedido(escolhida);
-  const chave = String(escolhida.uniqueId || escolhida.id);
-  const recente = pedidosRecentes.get(chave);
-  if (recente && Date.now() - recente < 10 * 60 * 1000) {
-    return { ok: true, encontrada: true, enfileirada: true, jaNaFila: true,
-      musica: rotulo,
-      mensagem: "🎵 " + rotulo + " já está na fila da rádio. Fique ligado!" };
+  const chavesMusica = chavesMusicaPedido(escolhida);
+  const respostaJaNaFila = () => ({ ok: true, encontrada: true,
+    enfileirada: true, jaNaFila: true, musica: rotulo,
+    mensagem: "🎵 " + rotulo + " já está na fila da rádio. Fique ligado!" });
+  const respostaMusicaBloqueada = registro => {
+    const minutos = registro
+      ? minutosEsperaPedido(Number(registro.quando) +
+          BLOQUEIO_MUSICA_PEDIDO_MS - Date.now())
+      : 1;
+    return { ok: true, encontrada: true, enfileirada: false,
+      bloqueada: true, aguardarMinutos: minutos, musica: rotulo,
+      mensagem: "🎵 " + rotulo + " já foi pedida há pouco. Pra não ficar " +
+        "repetindo a mesma música, ela só pode ser pedida de novo daqui a " +
+        textoMinutosPedido(minutos) + ". Pede outra música!" };
+  };
+  /* Mesma música pedida de novo dentro de 1 hora: não enfileira e não
+     anuncia de novo. Se ela ainda estiver na fila, avisa isso. */
+  let registroBloqueio = registroBloqueioMusica(escolhida, Date.now());
+  if (registroBloqueio ||
+      chavesMusica.some(chave => musicasPedidoEmAndamento.has(chave))) {
+    try {
+      const filaAtual = itensDaFila(await azura("GET", S + "/queue"));
+      if (indiceMusicaNaFila(filaAtual, escolhida) >= 0)
+        return respostaJaNaFila();
+    } catch {}
+    return respostaMusicaBloqueada(registroBloqueio);
   }
-  /* Se a música já está pedida na fila do servidor (ex.: pediu, o site
-     reiniciou numa publicação e pediu de novo), avisa que já está na
-     fila em vez de anunciar de novo e tomar recusa do servidor. */
+  /* Se a música já está pedida na fila do servidor (ex.: pediu antes
+     deste bloqueio existir), avisa que já está na fila em vez de
+     anunciar de novo, e já registra o bloqueio de 1 hora. */
   try {
     const filaAtual = itensDaFila(await azura("GET", S + "/queue"));
     if (indiceMusicaNaFila(filaAtual, escolhida) >= 0) {
-      pedidosRecentes.set(chave, Date.now());
-      return { ok: true, encontrada: true, enfileirada: true, jaNaFila: true,
-        musica: rotulo,
-        mensagem: "🎵 " + rotulo + " já está na fila da rádio. Fique ligado!" };
+      registrarBloqueioMusica(escolhida, Date.now());
+      return respostaJaNaFila();
     }
   } catch {}
-  /* Libera a música para pedido antes de enfileirar: playlist própria
-     de pedidos + playlists dela (inclusive agendada da grade). */
-  await liberarMusicaParaPedido(escolhida);
-  pedidosRecentes.set(chave, Date.now());
+  /* Reserva a música e a pessoa SEM espera entre conferir e reservar:
+     dois pedidos ao mesmo tempo (o Júnior clicando várias vezes) não
+     entram duplicados nem repetem o anúncio com o nome. */
+  registroBloqueio = registroBloqueioMusica(escolhida, Date.now());
+  if (registroBloqueio ||
+      chavesMusica.some(chave => musicasPedidoEmAndamento.has(chave)))
+    return respostaMusicaBloqueada(registroBloqueio);
+  const limitePessoaAgora = limitePessoaPedido(chavePessoa, Date.now());
+  if (limitePessoaAgora) {
+    const minutos = minutosEsperaPedido(limitePessoaAgora.aguardarMs);
+    return { ok: true, encontrada: true, enfileirada: false,
+      bloqueada: true, limitePessoa: true, aguardarMinutos: minutos,
+      musica: rotulo,
+      mensagem: "Calma aí! Você já pediu uma música há pouco. Pra não ficar " +
+        "repetindo, pede outra daqui a " + textoMinutosPedido(minutos) + "." };
+  }
+  const quandoPedido = Date.now();
+  for (const chave of chavesMusica) musicasPedidoEmAndamento.add(chave);
+  if (chavePessoa) pessoasPedidoEmAndamento.add(chavePessoa);
   const anuncio = textoAnuncioPedido(nomeOuvinte, escolhida);
   let anuncioEnfileirado = false;
   let jaNaFilaServidor = false;
   try {
+    /* Libera a música para pedido antes de enfileirar: playlist própria
+       de pedidos + playlists dela (inclusive agendada da grade). */
+    await liberarMusicaParaPedido(escolhida);
     /* Anúncio primeiro, música logo depois: os dois entram na mesma
        fila, então o locutor anuncia e a pedida toca em seguida. Se a
        voz falhar, a música entra mesmo assim — pedido não se perde. */
@@ -1463,8 +1658,12 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
     }
     if (resultadoFila && resultadoFila.jaNaFila) jaNaFilaServidor = true;
     await limparFilaParaPedido();
+    /* Entrou na fila: a partir daqui a música fica bloqueada por
+       1 hora e a pessoa só pede outra daqui a 10 minutos. */
+    registrarBloqueioMusica(escolhida, quandoPedido);
+    registrarPedidoPessoa(chavePessoa, quandoPedido);
   } catch (e) {
-    pedidosRecentes.delete(chave);
+    /* Não entrou: não bloqueia a música nem gasta a vez da pessoa. */
     /* Tocou há pouco (a música ou o cantor): resposta clara para o
        ouvinte, nunca o erro genérico de "fila não respondeu". */
     if (/played too recently|recently played/i.test(e.message || "")) {
@@ -1475,6 +1674,9 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
     }
     logPainel("Pedido automático falhou para " + rotulo + ": " + e.message);
     throw e;
+  } finally {
+    for (const chave of chavesMusica) musicasPedidoEmAndamento.delete(chave);
+    if (chavePessoa) pessoasPedidoEmAndamento.delete(chavePessoa);
   }
   let posicaoFila = null;
   try {
@@ -7378,4 +7580,4 @@ function ouvir(){
 </script></body></html>`;
 }
 
-module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, limparNomeFalado, montarSsmlFalado, gerarAudioTexto, acrescentarSilencioMp3, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida };
+module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, chavesMusicaPedido, registroBloqueioMusica, limitePessoaPedido, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, limparNomeFalado, montarSsmlFalado, gerarAudioTexto, acrescentarSilencioMp3, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida };

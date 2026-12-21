@@ -1827,7 +1827,7 @@ function editarPlaylistNoAr(){
 let PL_EDIT=null, PL_MUS_PAGINA=1, PL_MUS_BUSCA="";
 const PL_TIPOS=[["default","Rotação geral (toca na grade)"],["once_per_x_songs","Uma a cada X músicas"],
   ["once_per_x_minutes","Uma a cada X minutos"],["once_per_hour","Uma por hora (no minuto escolhido)"],
-  ["advanced","Avançada (script do servidor)"]];
+  ["custom","Avançada (nunca toca sozinha)"]];
 function plEspecial(nome){
   const n=String(nome||"").trim();
   if(/^hora certa (\d{2}h|minutos)$/i.test(n)) return "hora certa";
@@ -2549,7 +2549,7 @@ function montarPlaylists(filtro){
   const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;");
   $("plList").innerHTML=PLAYLISTS_REAIS.filter(p=>p.name.toLowerCase().includes(q)).map(p=>{
     const dur=p.total_length?Math.floor(p.total_length/3600)+" h "+Math.floor(p.total_length%3600/60)+" min":"";
-    const tipo={default:"Rotação geral",once_per_x_songs:"Uma a cada X músicas",once_per_x_minutes:"Uma a cada X minutos",once_per_hour:"Uma por hora",advanced:"Avançada"}[p.type]||p.type||"";
+    const tipo={default:"Rotação geral",once_per_x_songs:"Uma a cada X músicas",once_per_x_minutes:"Uma a cada X minutos",once_per_hour:"Uma por hora",custom:"Avançada",advanced:"Avançada"}[p.type]||p.type||"";
     return '<div class="pl"><button class="playpl" onclick="alternarPlaylist('+p.id+')" title="Ligar/desligar" aria-label="Ligar ou desligar">'+(p.is_enabled?"⏸":"▶")+'</button><h4>'+esc(p.name)+'</h4><p>'+(p.num_songs||0)+' faixas'+(dur?" · "+dur:"")+(tipo?" · "+tipo:"")+(p.is_enabled?"":" · desligada")+'</p><div class="chiprow" style="margin-top:10px"><button class="pillbtn" onclick="abrirEditorPlaylist('+p.id+')">✏️ Editar</button><button class="pillbtn" onclick="abrirTrocarPlaylist()">⇄ Colocar no ar</button></div></div>';
   }).join("")||'<p class="mut">Nenhuma playlist com esse nome.</p>';
 }
@@ -5411,7 +5411,7 @@ function montarPlaylists(filtro){
   $("plList").innerHTML=PLAYLISTS_REAIS.filter(p=>p.name.toLowerCase().includes(q)).map(p=>{
     const dur=p.total_length?fmtDur(p.total_length):"";
     const tipo={default:"Rotação geral",once_per_x_songs:"Uma a cada "+(p.play_per_songs||"X")+" músicas",
-      once_per_x_minutes:"Uma a cada X minutos",once_per_hour:"Uma por hora",advanced:"Avançada"}[p.type]||p.type||"";
+      once_per_x_minutes:"Uma a cada X minutos",once_per_hour:"Uma por hora",custom:"Avançada",advanced:"Avançada"}[p.type]||p.type||"";
     const agenda=(p.schedule_items||[]).map(i=>fmtHoraAg(i.start_time)+"–"+fmtHoraAg(i.end_time)).join(", ");
     return '<div class="pl"><button class="playpl" onclick="alternarPlaylist('+p.id+')" title="Ligar/desligar" aria-label="Ligar ou desligar">'+(p.is_enabled?"⏸":"▶")+"</button>"+
       "<h4>"+esc(p.name)+"</h4><p>"+(p.num_songs||0)+" faixas"+(dur?" · "+dur:"")+(tipo?" · "+tipo:"")+

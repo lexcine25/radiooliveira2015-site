@@ -911,7 +911,19 @@ function pontuarPedido(pedido, item, analise) {
     artistas.some(nome => coberturaTokensPedido(tokensArtistaPedido,
       new Set(tokensSequenciaPedido(nome))).cobertura === 1);
   const confereTitulo = tokensTituloPedido => !!tokensTituloPedido.length &&
-    coberturaTokensPedido(tokensTituloPedido, tokensTitulo).cobertura === 1;
+    titulos.some(titulo => {
+      const tokensCandidato = tokensSequenciaPedido(titulo);
+      const cobertura = coberturaTokensPedido(tokensTituloPedido,
+        new Set(tokensCandidato));
+      if (cobertura.cobertura !== 1) return false;
+      /* Semelhança sem nenhuma palavra exata não decide sozinha se o
+         título tem palavra a mais: "Amar Amar" não pode virar
+         "Tanto Amor" só porque amar~amor. Com âncora exata
+         ("Tanto Amar" -> "Tanto Amor") continua valendo. */
+      if (cobertura.exatos === 0 &&
+          tokensCandidato.length > tokensTituloPedido.length) return false;
+      return true;
+    });
   let artistaOk = false, tituloOk = false, artistaExato = false, tituloExato = false;
   if (a.hipotesesDash) {
     for (const h of a.hipotesesDash) {
@@ -950,9 +962,12 @@ function pontuarPedido(pedido, item, analise) {
     };
     if (a.artistaPedido.tokens.every(tiraUma)) {
       artistaOk = true;
-      if (a.tituloTokens.length && !tituloOk &&
-          coberturaTokensPedido(a.tituloTokens, new Set(resto)).cobertura === 1)
-        tituloOk = true;
+      if (a.tituloTokens.length && !tituloOk) {
+        const coberturaCaminho = coberturaTokensPedido(a.tituloTokens, new Set(resto));
+        if (coberturaCaminho.cobertura === 1 &&
+            (coberturaCaminho.exatos > 0 || resto.length <= a.tituloTokens.length))
+          tituloOk = true;
+      }
     }
   }
   let pontos = geral.cobertura * 40;
@@ -1096,7 +1111,7 @@ async function encontrarMusicaExterna(pedido, analise) {
           tamanho: Number(f && f.size) || 0,
           duracao: duracaoExternaSegundos(f && f.length) }))
         .filter(f => /\.(mp3|ogg|flac|m4a)$/i.test(f.nome) &&
-          f.tamanho >= 200 * 1024 && f.tamanho <= 30 * 1024 * 1024 &&
+          f.tamanho >= 200 * 1024 && f.tamanho <= 15 * 1024 * 1024 &&
           (!f.duracao || (f.duracao >= 60 && f.duracao <= 720)))
         .sort((x, y) =>
           (/\.mp3$/i.test(y.nome) ? 1 : 0) - (/\.mp3$/i.test(x.nome) ? 1 : 0) ||
@@ -1135,7 +1150,7 @@ async function importarMusicaExterna(candidata, itens) {
   const destino = "pedidos-externos/" + nome;
   const existente = (itens || []).find(i => i.caminho === destino);
   if (existente) return { ...existente, externa: true, fonte: candidata.fonte };
-  const baixado = await baixarUrlPublica(candidata.urlDownload, 30 * 1024 * 1024);
+  const baixado = await baixarUrlPublica(candidata.urlDownload, 15 * 1024 * 1024);
   if (!audioExternoValido(baixado.buf, nome))
     throw new Error("O arquivo externo não veio como áudio válido. Nada foi importado.");
   const enviado = await azura("POST", S + "/files",
@@ -1218,7 +1233,7 @@ async function carregarBibliotecaPedidos(forcar) {
     const filaPastas = [...new Set(pastas)];
     const pastasVistas = new Set(filaPastas);
     for (let i = 0; i < filaPastas.length;) {
-      const lotePastas = filaPastas.slice(i, i + 6);
+      const lotePastas = filaPastas.slice(i, i + 3);
       i += lotePastas.length;
       const lote = await Promise.all(lotePastas.map(pasta =>
         listarArquivosPasta(pasta).catch(e => {
@@ -1250,6 +1265,7 @@ function ehPlaylistInsercao(pl) {
   return /^(vinhetas|hora certa.*|disparos de texto|comerciais?|spots?|jingles?|propagandas?)$/i.test(nome);
 }
 let promessaPlaylistsPedidos = null;
+let playlistsPedidosLiberadas = { quando: 0, ids: new Set() };
 async function garantirPlaylistsPedidos(ids) {
   /* Música sem playlist nenhuma: não há o que ligar aqui (quem garante
      o pedido é a playlist Pedidos dos Ouvintes). Antes, lista vazia
@@ -1257,6 +1273,12 @@ async function garantirPlaylistsPedidos(ids) {
      cada pedido, pesando no servidor e trancando a música no ar
      (21/12/2026). */
   if (Array.isArray(ids) && !ids.length) return [];
+  /* Já conferidas há pouco: não lista as playlists de novo a cada
+     pedido (peso no servidor pequeno = música trancando). */
+  if (Array.isArray(ids) && ids.length &&
+      Date.now() - playlistsPedidosLiberadas.quando < 10 * 60 * 1000 &&
+      ids.every(id => playlistsPedidosLiberadas.ids.has(Number(id))))
+    return [];
   const alvo = Array.isArray(ids) && ids.length
     ? new Set(ids.map(Number).filter(Boolean)) : null;
   /* Com a música já escolhida, liga só a(s) playlist(s) dela: rápido e
@@ -1281,6 +1303,10 @@ async function garantirPlaylistsPedidos(ids) {
     }
     if (ajustadas.length)
       logPainel("Pedido automático ligado nas playlists: " + ajustadas.join(", ") + ".");
+    for (const pl of lista)
+      if (pl.include_in_requests || ajustadas.includes(pl.name))
+        playlistsPedidosLiberadas.ids.add(Number(pl.id));
+    playlistsPedidosLiberadas.quando = Date.now();
     return ajustadas;
   })();
   if (alvo) return trabalho;
@@ -1303,10 +1329,11 @@ async function garantirPlaylistsPedidos(ids) {
 const CAMPOS_PLAYLIST_PEDIDOS_OUVINTE = {
   name: "Pedidos dos Ouvintes",
   type: "custom",
-  play_per_songs: 10000,
   is_enabled: true,
   is_jingle: true,
   include_in_requests: true,
+  include_in_on_demand: false,
+  include_in_automation: false,
   avoid_duplicates: true
 };
 /* Compara campos sem tropeçar em tipo (servidor pode devolver
@@ -1320,20 +1347,39 @@ function playlistDiverge(playlist, campos) {
     return String(atual == null ? "" : atual) !== String(valor);
   });
 }
-async function garantirPlaylistPedidosOuvinte() {
+/* Cache curto das playlists do sistema: conferir no servidor a cada
+   pedido era uma lista de playlists a mais pesando no servidor
+   pequeno enquanto a música tocava (tranco). 5 minutos bastam; a
+   garantia de 30 em 30 minutos abaixo confere de verdade. */
+let cachePlaylistPedidos = { quando: 0, playlist: null };
+let cachePlaylistDisparos = { quando: 0, playlist: null };
+async function garantirPlaylistPedidosOuvinte(forcar) {
+  if (!forcar && cachePlaylistPedidos.playlist &&
+      Date.now() - cachePlaylistPedidos.quando < 5 * 60 * 1000)
+    return cachePlaylistPedidos.playlist;
   const lista = await listarPlaylists();
   let playlist = lista.find(p =>
     /^pedidos dos ouvintes$/i.test(String(p.name || "").trim())) || null;
   if (!playlist) {
     playlist = await azura("POST", S + "/playlists",
-      Object.assign({}, CAMPOS_PLAYLIST_PEDIDOS_OUVINTE));
-  } else {
-    const divergente = playlistDiverge(playlist, CAMPOS_PLAYLIST_PEDIDOS_OUVINTE);
-    if (divergente)
-      playlist = await atualizarPlaylist(playlist.id, CAMPOS_PLAYLIST_PEDIDOS_OUVINTE);
+      Object.assign({ play_per_songs: 10000 }, CAMPOS_PLAYLIST_PEDIDOS_OUVINTE));
+  } else if (playlistDiverge(playlist, CAMPOS_PLAYLIST_PEDIDOS_OUVINTE)) {
+    playlist = await atualizarPlaylist(playlist.id, CAMPOS_PLAYLIST_PEDIDOS_OUVINTE);
   }
   if (!playlist || !playlist.id)
     throw new Error("Não consegui preparar a playlist Pedidos dos Ouvintes no servidor.");
+  /* Sem "interrupt": cortaria a música que está tocando. */
+  const opcoesBackend = Array.isArray(playlist.backend_options)
+    ? playlist.backend_options : [];
+  if (opcoesBackend.includes("interrupt")) {
+    try {
+      playlist = await atualizarPlaylist(playlist.id,
+        { backend_options: opcoesBackend.filter(o => o !== "interrupt") });
+    } catch (e) {
+      logPainel("Não consegui tirar o interrupt da playlist de pedidos: " + e.message);
+    }
+  }
+  cachePlaylistPedidos = { quando: Date.now(), playlist };
   return playlist;
 }
 async function liberarMusicaParaPedido(item) {
@@ -1384,7 +1430,7 @@ function ehCopiaDaMusicaPedida(item, escolhida) {
       String(item.media_id || m.media_id || m.id || "") === String(escolhida.id))
     return true;
   if (escolhida.uniqueId &&
-      String(m.unique_id || item.unique_id || "") === String(escolhida.uniqueId))
+      String(m.unique_id || item.unique_id || m.id || "") === String(escolhida.uniqueId))
     return true;
   const tituloAlvo = normalizarPedido(limparNomeFalado(escolhida.titulo || "",
     escolhida.artista || ""));
@@ -1396,7 +1442,46 @@ function ehCopiaDaMusicaPedida(item, escolhida) {
   return tituloItem === tituloAlvo &&
     (!artistaAlvo || !artistaItem || artistaItem === artistaAlvo);
 }
-async function limparFilaParaPedido(escolhida, somenteDuplicadas) {
+function itemFilaEhMedia(item, media) {
+  if (!item || !media) return false;
+  const m = item.media || item.song || item;
+  if (media.id && String(item.media_id || m.media_id || "") === String(media.id))
+    return true;
+  const unique = media.uniqueId || media.unique_id;
+  return !!(unique &&
+    String(m.unique_id || item.unique_id || m.id || "") === String(unique));
+}
+/* Tira o anúncio da fila quando a música não entrou (ou já estava
+   pedida): anúncio órfão falaria o nome do ouvinte sem a música, e
+   anúncio duplicado repetiria o nome no ar (21/12/2026). Só tira se
+   ainda não foi enviado ao AutoDJ; devolve se conseguiu. */
+async function removerAnuncioDaFila(anuncioMedia) {
+  if (!anuncioMedia) return false;
+  try {
+    const itens = itensDaFila(await azura("GET", S + "/queue"));
+    const alvo = itens.find(i => i && i.id && i.is_request && !i.is_played &&
+      itemFilaEhMedia(i, anuncioMedia));
+    if (!alvo || alvo.sent_to_autodj) return false;
+    await azura("DELETE", S + "/queue/" + encodeURIComponent(alvo.id));
+    return true;
+  } catch { return false; }
+}
+/* A mesma música já tocando ou já sendo a próxima: enfileirar o
+   pedido faria ela tocar de novo logo em seguida (repetição que o
+   bloqueio de pedidos sozinho não via, porque quem colocou foi a
+   programação normal). */
+async function musicaTocandoOuSeguinte(escolhida) {
+  const r = await fetch(AZURA_URL + "/api/nowplaying/" +
+    encodeURIComponent(SHORT_NAME), { signal: AbortSignal.timeout(8000) });
+  if (!r.ok) return null;
+  const d = await r.json();
+  const confere = parte => !!(parte && parte.song &&
+    ehCopiaDaMusicaPedida({ song: parte.song }, escolhida));
+  if (confere(d && d.now_playing)) return "tocando";
+  if (confere(d && d.playing_next)) return "seguinte";
+  return null;
+}
+async function limparFilaParaPedido(escolhida, somenteDuplicadas, anuncioMedia) {
   let removidos = 0;
   try {
     const itens = itensDaFila(await azura("GET", S + "/queue"));
@@ -1405,16 +1490,30 @@ async function limparFilaParaPedido(escolhida, somenteDuplicadas) {
        música trancava no ar (21/12/2026); o que vem depois do
        pedido fica como está. Cópia da pedida sai de qualquer lugar. */
     const indicePedido = itens.findIndex(i => i && i.is_request && !i.is_played);
+    /* Anúncio e música têm que ficar colados: item comum que a
+       remontagem da fila enfiar entre os dois (vinheta, hora certa,
+       outra música) sai daí — a fala anuncia e a pedida toca em
+       seguida; vinheta/hora voltam no ciclo normal depois. Pedido
+       de outro ouvinte entre os dois não é mexido. */
+    const indiceAnuncio = anuncioMedia ? itens.findIndex(i =>
+      i && i.is_request && !i.is_played && itemFilaEhMedia(i, anuncioMedia)) : -1;
+    const indiceMusica = itens.findIndex(i =>
+      i && i.is_request && !i.is_played && itemFilaEhMedia(i, escolhida));
     for (let posicao = 0; posicao < itens.length; posicao++) {
       const item = itens[posicao];
       if (!item || !item.id) continue;
       const copia = ehCopiaDaMusicaPedida(item, escolhida);
-      if (somenteDuplicadas && !copia) continue;
-      if (!copia && (indicePedido < 0 || posicao > indicePedido)) continue;
+      const entreAnuncioEMusica = indiceAnuncio >= 0 &&
+        indiceMusica > indiceAnuncio && posicao > indiceAnuncio &&
+        posicao < indiceMusica && !item.is_request && !item.is_played;
+      if (somenteDuplicadas && !copia && !entreAnuncioEMusica) continue;
+      if (!copia && !entreAnuncioEMusica &&
+          (indicePedido < 0 || posicao > indicePedido)) continue;
       /* Cópia da pedida sai mesmo se a playlist dela é protegida
          (vinheta etc. nunca é a música pedida); item já enviado ao
          AutoDJ não dá para tirar — esse é o limite honesto. */
-      if (copia ? item.sent_to_autodj : itemProtegidoDaFila(item)) continue;
+      if ((copia || entreAnuncioEMusica)
+          ? item.sent_to_autodj : itemProtegidoDaFila(item)) continue;
       try {
         await azura("DELETE", S + "/queue/" + encodeURIComponent(item.id));
         removidos++;
@@ -1437,8 +1536,9 @@ async function limparFilaParaPedido(escolhida, somenteDuplicadas) {
    podia pedir de novo a cada 45 segundos. Agora:
    - a MESMA música só entra uma vez; pedida de novo, só depois de
      1 hora (vale para qualquer ouvinte, site ou Telegram);
-   - a MESMA pessoa só coloca um pedido a cada 10 minutos e no
-     máximo 3 pedidos que entraram na fila por hora;
+   - a MESMA pessoa (e o mesmo nome anunciado) só coloca um pedido
+     que entra na fila por hora: pediu, só de novo depois de 1 hora,
+     para não repetir nem a música nem o nome no ar;
    - tudo fica guardado em arquivo no volume (DATA_DIR), então
      sobrevive a reinício/publicação do site;
    - pedido em andamento reserva a música e a pessoa, para dois
@@ -1446,8 +1546,8 @@ async function limparFilaParaPedido(escolhida, somenteDuplicadas) {
    A chave da pessoa chega já resumida (hash) do server.js: no site é
    o IP, no Telegram é a pessoa. Nunca guardamos IP nem conversa. */
 const BLOQUEIO_MUSICA_PEDIDO_MS = 60 * 60 * 1000; /* 1 hora */
-const INTERVALO_PESSOA_PEDIDO_MS = 10 * 60 * 1000; /* 10 minutos */
-const MAX_PEDIDOS_PESSOA_HORA = 3;
+const INTERVALO_PESSOA_PEDIDO_MS = 60 * 60 * 1000; /* 1 hora */
+const MAX_PEDIDOS_PESSOA_HORA = 1;
 const BLOQUEIO_PEDIDOS_FILE = path.join(DATA_DIR, "pedidos-bloqueio.json");
 let bloqueioPedidos = null; /* { musicas: {chave:{quando,rotulo}}, pessoas: {chave:[quando]} } */
 const musicasPedidoEmAndamento = new Set();
@@ -1544,18 +1644,18 @@ function registrarBloqueioMusica(item, quando) {
 function limitePessoaPedido(chavePessoa, agora) {
   if (!chavePessoa) return null;
   if (pessoasPedidoEmAndamento.has(chavePessoa))
-    return { aguardarMs: INTERVALO_PESSOA_PEDIDO_MS, emAndamento: true };
+    return { aguardarMs: 60 * 1000, emAndamento: true };
   const b = carregarBloqueioPedidos();
   const horarios = (Array.isArray(b.pessoas[chavePessoa])
     ? b.pessoas[chavePessoa] : [])
     .map(Number).filter(t => t > 0 && agora - t < BLOQUEIO_MUSICA_PEDIDO_MS)
     .sort((a, c) => a - c);
-  if (horarios.length >= MAX_PEDIDOS_PESSOA_HORA)
-    return { aguardarMs: horarios[0] + BLOQUEIO_MUSICA_PEDIDO_MS - agora,
-      maximoHora: true };
   const ultimo = horarios[horarios.length - 1];
   if (ultimo && agora - ultimo < INTERVALO_PESSOA_PEDIDO_MS)
     return { aguardarMs: ultimo + INTERVALO_PESSOA_PEDIDO_MS - agora };
+  if (horarios.length >= MAX_PEDIDOS_PESSOA_HORA)
+    return { aguardarMs: horarios[0] + BLOQUEIO_MUSICA_PEDIDO_MS - agora,
+      maximoHora: true };
   return null;
 }
 function registrarPedidoPessoa(chavePessoa, quando) {
@@ -1566,6 +1666,65 @@ function registrarPedidoPessoa(chavePessoa, quando) {
   horarios.push(quando);
   b.pessoas[chavePessoa] = horarios;
   salvarBloqueioPedidos();
+}
+function itemCasaChavesBloqueio(item, chaves) {
+  const m = (item && (item.media || item.song)) || item || {};
+  const ids = [item && item.media_id, m.media_id].map(v => String(v || ""));
+  const uniques = [m.unique_id, item && item.unique_id, m.id]
+    .map(v => String(v || ""));
+  const artistaItem = normalizarPedido(limparNomeFalado(m.artist || m.artista || ""));
+  const tituloItem = normalizarPedido(limparNomeFalado(
+    m.title || m.titulo || "", m.artist || m.artista || ""));
+  return (chaves || []).some(chave => {
+    if (chave.startsWith("arquivo:")) return uniques.includes(chave.slice(8));
+    if (chave.startsWith("id:")) return ids.includes(chave.slice(3));
+    if (chave.startsWith("nome:")) {
+      const [artistaChave, tituloChave] = chave.slice(5).split("|");
+      return !!tituloChave && tituloItem === tituloChave &&
+        (!artistaChave || !artistaItem || artistaItem === artistaChave);
+    }
+    return false;
+  });
+}
+/* Vigia da fila (21/12/2026, "deixa tudo corrigido pra não ter esse
+   erro novamente"): mesmo com as playlists certas, a programação
+   normal pode montar na fila uma cópia comum da música recém-pedida
+   (ela também mora na playlist da grade) e ela repetiria logo depois
+   de tocar. A cada 25s, se houver música bloqueada na última hora,
+   tira da fila qualquer cópia comum dela ainda não enviada ao
+   AutoDJ. O pedido em si (is_request) nunca é mexido, e depois que
+   ele toca a programação normal segue como estava. Sem música
+   bloqueada, nem consulta o servidor. */
+let vigiaFilaPedidosRodando = false;
+async function vigiaFilaPedidos() {
+  if (!AZURA_KEY || vigiaFilaPedidosRodando) return 0;
+  const agora = Date.now();
+  const chaves = Object.entries(carregarBloqueioPedidos().musicas)
+    .filter(([, r]) => r && agora - Number(r.quando) < BLOQUEIO_MUSICA_PEDIDO_MS)
+    .map(([chave]) => chave);
+  if (!chaves.length) return 0;
+  vigiaFilaPedidosRodando = true;
+  let removidos = 0;
+  try {
+    const itens = itensDaFila(await azura("GET", S + "/queue"));
+    for (const item of itens) {
+      if (!item || !item.id || item.is_request || item.is_played ||
+          item.sent_to_autodj) continue;
+      if (!itemCasaChavesBloqueio(item, chaves)) continue;
+      try {
+        await azura("DELETE", S + "/queue/" + encodeURIComponent(item.id));
+        removidos++;
+      } catch (e) {
+        logPainel("Vigia da fila: não consegui tirar cópia repetida: " + e.message);
+      }
+    }
+    if (removidos)
+      logPainel("Vigia da fila: tirei " + removidos +
+        " cópia(s) de música recém-pedida da fila, pra não repetir.");
+  } catch (e) {
+    logPainel("Vigia da fila falhou: " + e.message);
+  } finally { vigiaFilaPedidosRodando = false; }
+  return removidos;
 }
 function minutosEsperaPedido(ms) {
   return Math.max(1, Math.ceil(Number(ms || 0) / 60000));
@@ -1641,13 +1800,29 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte, chavePessoaBruta)
   /* Chave da pessoa já resumida (hash) pelo server.js. Sem chave
      (chamada interna/teste), vale só o bloqueio da música. */
   const chavePessoa = String(chavePessoaBruta || "").trim().slice(0, 128);
+  /* O nome anunciado também entra no bloqueio de 1 hora: nem a
+     música nem o nome da pessoa repetem no ar, mesmo pedindo de
+     outro aparelho/rede. Nome genérico ("ouvinte") não bloqueia. */
+  const nomeAnunciado = nomeOuvinteAnuncio(nomeOuvinte);
+  const chavesPessoa = [chavePessoa,
+    nomeAnunciado !== "ouvinte"
+      ? "nome:" + crypto.createHash("sha256")
+          .update(normalizarPedido(nomeAnunciado)).digest("hex") : ""]
+    .filter(Boolean);
+  const limiteDePessoa = () => {
+    for (const chave of chavesPessoa) {
+      const limite = limitePessoaPedido(chave, Date.now());
+      if (limite) return limite;
+    }
+    return null;
+  };
   if (tokensPedido(pedido).length < 1)
     return { ok: false, encontrada: false, enfileirada: false,
       mensagem: "Escreve o nome do cantor e da música. Ex.: Ana Castela - Pipoco." };
   /* Mesma pessoa pedindo toda hora: barra antes de procurar/importar
      qualquer coisa, para não repetir nem a música nem o anúncio com
      o nome dela no ar. */
-  const limitePessoa = limitePessoaPedido(chavePessoa, Date.now());
+  const limitePessoa = limiteDePessoa();
   if (limitePessoa) {
     const minutos = minutosEsperaPedido(limitePessoa.aguardarMs);
     return { ok: true, encontrada: false, enfileirada: false,
@@ -1661,7 +1836,9 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte, chavePessoaBruta)
   let itens = await carregarBibliotecaPedidos();
   let escolha = escolherMusicaPedido(pedido, itens);
   if (!escolha.escolhida &&
-      Date.now() - ultimaRecargaForcadaPedidos > 10000) {
+      Date.now() - ultimaRecargaForcadaPedidos > 60000 &&
+      !(cacheBibliotecaPedidos.quando &&
+        Date.now() - cacheBibliotecaPedidos.quando < 90000)) {
     ultimaRecargaForcadaPedidos = Date.now();
     /* Nao achou na lista guardada: pode ser musica recem-enviada
        (pasta nova do Alex) que entrou depois do cache. Recarrega a
@@ -1739,6 +1916,19 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte, chavePessoaBruta)
       return respostaJaNaFila();
     }
   } catch {}
+  /* Já tocando agora ou já sendo a próxima pela programação normal:
+     não enfileira de novo (repetiria logo em seguida) e já registra
+     o bloqueio de 1 hora da música. */
+  const tocandoOuSeguinte = await musicaTocandoOuSeguinte(escolhida)
+    .catch(() => null);
+  if (tocandoOuSeguinte) {
+    registrarBloqueioMusica(escolhida, Date.now());
+    return { ok: true, encontrada: true, enfileirada: true, jaNaFila: true,
+      musica: rotulo,
+      mensagem: "🎵 " + rotulo + (tocandoOuSeguinte === "tocando"
+        ? " já está tocando agora na rádio. Fique ligado!"
+        : " já é a próxima da fila da rádio. Fique ligado!") };
+  }
   /* Reserva a música e a pessoa SEM espera entre conferir e reservar:
      dois pedidos ao mesmo tempo (o Júnior clicando várias vezes) não
      entram duplicados nem repetem o anúncio com o nome. */
@@ -1746,7 +1936,7 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte, chavePessoaBruta)
   if (registroBloqueio ||
       chavesMusica.some(chave => musicasPedidoEmAndamento.has(chave)))
     return respostaMusicaBloqueada(registroBloqueio);
-  const limitePessoaAgora = limitePessoaPedido(chavePessoa, Date.now());
+  const limitePessoaAgora = limiteDePessoa();
   if (limitePessoaAgora) {
     const minutos = minutosEsperaPedido(limitePessoaAgora.aguardarMs);
     return { ok: true, encontrada: true, enfileirada: false,
@@ -1757,9 +1947,11 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte, chavePessoaBruta)
   }
   const quandoPedido = Date.now();
   for (const chave of chavesMusica) musicasPedidoEmAndamento.add(chave);
-  if (chavePessoa) pessoasPedidoEmAndamento.add(chavePessoa);
+  for (const chave of chavesPessoa) pessoasPedidoEmAndamento.add(chave);
   const anuncio = textoAnuncioPedido(nomeOuvinte, escolhida);
   let anuncioEnfileirado = false;
+  let anuncioMedia = null;
+  let musicaEnfileirada = false;
   let jaNaFilaServidor = false;
   try {
     /* Libera a música para pedido antes de enfileirar: playlist própria
@@ -1775,7 +1967,8 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte, chavePessoaBruta)
          entra depois da pausa (21/12/2026). */
       const preparado = await dispararTextoFalado(anuncio, { enfileirar: false,
         voz: { rate: "-12%", volume: "+10%", pausaFinalMs: 900 } });
-      await enfileirarMedia({ id: preparado.arquivoId, uniqueId: preparado.uniqueId });
+      anuncioMedia = { id: preparado.arquivoId, uniqueId: preparado.uniqueId };
+      await enfileirarMedia(anuncioMedia);
       anuncioEnfileirado = true;
     } catch (e) {
       logPainel("Anúncio do pedido não entrou (" + e.message +
@@ -1787,13 +1980,28 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte, chavePessoaBruta)
     } catch (e) {
       resultadoFila = await enfileirarMedia(escolhida); /* uma nova tentativa */
     }
+    musicaEnfileirada = true;
     if (resultadoFila && resultadoFila.jaNaFila) jaNaFilaServidor = true;
-    await limparFilaParaPedido(escolhida);
+    /* A música já estava pedida: o anúncio que acabamos de colocar
+       repetiria o nome — tira ele da fila. Se não der para tirar
+       (já enviado ao AutoDJ), ele anuncia uma vez só, colado nela. */
+    if (jaNaFilaServidor && anuncioEnfileirado &&
+        await removerAnuncioDaFila(anuncioMedia))
+      anuncioEnfileirado = false;
+    await limparFilaParaPedido(escolhida, false,
+      anuncioEnfileirado ? anuncioMedia : null);
     /* Entrou na fila: a partir daqui a música fica bloqueada por
-       1 hora e a pessoa só pede outra daqui a 10 minutos. */
+       1 hora e a pessoa (e o nome anunciado) só pede outra depois
+       de 1 hora. Se a música já estava na fila e o anúncio saiu, o
+       nome não foi ao ar e a pessoa não gasta a vez dela. */
     registrarBloqueioMusica(escolhida, quandoPedido);
-    registrarPedidoPessoa(chavePessoa, quandoPedido);
+    if (!jaNaFilaServidor || anuncioEnfileirado)
+      for (const chave of chavesPessoa) registrarPedidoPessoa(chave, quandoPedido);
   } catch (e) {
+    /* A música não entrou: tira o anúncio da fila para o nome do
+       ouvinte não falar sozinho sem a música tocar depois. */
+    if (anuncioEnfileirado && !musicaEnfileirada)
+      await removerAnuncioDaFila(anuncioMedia);
     /* Não entrou: não bloqueia a música nem gasta a vez da pessoa. */
     /* Tocou há pouco (a música ou o cantor): resposta clara para o
        ouvinte, nunca o erro genérico de "fila não respondeu". */
@@ -1807,7 +2015,7 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte, chavePessoaBruta)
     throw e;
   } finally {
     for (const chave of chavesMusica) musicasPedidoEmAndamento.delete(chave);
-    if (chavePessoa) pessoasPedidoEmAndamento.delete(chavePessoa);
+    for (const chave of chavesPessoa) pessoasPedidoEmAndamento.delete(chave);
   }
   let posicaoFila = null;
   try {
@@ -1816,7 +2024,8 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte, chavePessoaBruta)
     /* Na remontagem pode ter entrado uma cópia comum da mesma música
        (era a repetição de 21/12/2026): tira só as cópias, sem mexer
        no resto da fila. */
-    await limparFilaParaPedido(escolhida, true);
+    await limparFilaParaPedido(escolhida, true,
+      anuncioEnfileirado ? anuncioMedia : null);
     const itensFila = itensDaFila(await azura("GET", S + "/queue"))
       .filter(item => item && !item.is_played);
     const indice = indiceMusicaNaFila(itensFila, escolhida);
@@ -2428,13 +2637,35 @@ const CAMPOS_HORA_MINUTOS = {
      "once_per_x_songs" com 10000 faz o servidor tocar sozinho quando
      a playlist não tocou nas últimas 10.000 (repetição de 21/12/2026). */
   type: "custom",
-  play_per_songs: 10000,
   is_enabled: true,
   is_jingle: true,
   include_in_requests: true, /* o vigia pede o arquivo pela fila */
+  include_in_on_demand: false,
+  include_in_automation: false,
   avoid_duplicates: false
 };
 let instalandoHomem1 = false;
+/* Se a playlist já existe, deixa ela no tipo que nunca toca sozinha
+   sem esperar o botão de instalação (era o limite conhecido: hora
+   certa repetindo sozinha). Não cria playlist nem atribui arquivo. */
+async function garantirPlaylistHoraMinutos() {
+  const playlist = await playlistHoraMinutos();
+  if (!playlist) return null;
+  let atual = playlist;
+  if (playlistDiverge(atual, CAMPOS_HORA_MINUTOS))
+    atual = await atualizarPlaylist(atual.id, CAMPOS_HORA_MINUTOS);
+  const opcoesBackend = Array.isArray(atual.backend_options)
+    ? atual.backend_options : [];
+  if (opcoesBackend.includes("interrupt")) {
+    try {
+      atual = await atualizarPlaylist(atual.id,
+        { backend_options: opcoesBackend.filter(o => o !== "interrupt") });
+    } catch (e) {
+      logPainel("Não consegui tirar o interrupt da Hora Certa Minutos: " + e.message);
+    }
+  }
+  return atual;
+}
 /* Lista todos os arquivos de uma pasta do servidor. O formato atual da
    API devolve a lista inteira de uma vez; se um dia paginar (objeto com
    rows/files), seguimos as páginas até não vir arquivo novo — sem
@@ -2798,12 +3029,22 @@ async function limpezaAutomaticaVozesAntigas() {
    "custom" (pedidos e disparos): sem esperar o próximo pedido, a
    playlist antiga não repete música/anúncio sozinha (21/12/2026).
    Só grava se estiver diferente; falha aqui não derruba nada. */
-setTimeout(() => {
-  garantirPlaylistPedidosOuvinte().catch(e =>
-    logPainel("Playlist de pedidos não conferiu na subida: " + e.message));
-  garantirPlaylistDisparos().catch(e =>
-    logPainel("Playlist de disparos não conferiu na subida: " + e.message));
-}, 9000).unref();
+function garantirPlaylistsSistema(origem) {
+  garantirPlaylistPedidosOuvinte(true).catch(e =>
+    logPainel("Playlist de pedidos não conferiu (" + origem + "): " + e.message));
+  garantirPlaylistDisparos(true).catch(e =>
+    logPainel("Playlist de disparos não conferiu (" + origem + "): " + e.message));
+  garantirPlaylistHoraMinutos().catch(e =>
+    logPainel("Playlist Hora Certa Minutos não conferiu (" + origem + "): " + e.message));
+}
+setTimeout(() => garantirPlaylistsSistema("subida do painel"), 9000).unref();
+/* Garantia: se alguma playlist do sistema sair do tipo que nunca
+   toca sozinha, volta sozinha em até 30 minutos — sem gravar nada
+   quando já está certa. */
+setInterval(() => garantirPlaylistsSistema("garantia"), 30 * 60 * 1000).unref();
+/* Vigia da fila contra cópia repetida da música recém-pedida. */
+setTimeout(() => { vigiaFilaPedidos().catch(() => {}); }, 12000).unref();
+setInterval(() => { vigiaFilaPedidos().catch(() => {}); }, 25000).unref();
 setTimeout(() => { limpezaAutomaticaVozesAntigas().catch(() => {}); }, 2000).unref();
 setInterval(() => { limpezaAutomaticaVozesAntigas().catch(() => {}); },
   30 * 60 * 1000).unref();
@@ -2828,10 +3069,11 @@ const CAMPOS_PLAYLIST_DISPAROS = {
      "once_per_x_songs" com 10000 faz o servidor repetir o anúncio
      sozinho (mesma causa da música repetida em 21/12/2026). */
   type: "custom",
-  play_per_songs: 10000,
   is_enabled: true,
   is_jingle: true,
   include_in_requests: true,
+  include_in_on_demand: false,
+  include_in_automation: false,
   avoid_duplicates: false
 };
 /* Token Sec-MS-GEC v2 que o serviço do Edge exige (CS64 + SHA-256
@@ -3148,15 +3390,17 @@ async function gerarAudioTextoUmaVez(texto, opcoesVoz) {
     });
   });
 }
-async function garantirPlaylistDisparos() {
+async function garantirPlaylistDisparos(forcar) {
+  if (!forcar && cachePlaylistDisparos.playlist &&
+      Date.now() - cachePlaylistDisparos.quando < 5 * 60 * 1000)
+    return cachePlaylistDisparos.playlist;
   const lista = await listarPlaylists();
   let playlist = lista.find(p => RE_PLAYLIST_DISPAROS.test(String(p.name || "").trim())) || null;
   if (!playlist) {
     playlist = await azura("POST", S + "/playlists",
-      Object.assign({}, CAMPOS_PLAYLIST_DISPAROS));
-  } else {
-    const divergente = playlistDiverge(playlist, CAMPOS_PLAYLIST_DISPAROS);
-    if (divergente) playlist = await atualizarPlaylist(playlist.id, CAMPOS_PLAYLIST_DISPAROS);
+      Object.assign({ play_per_songs: 10000 }, CAMPOS_PLAYLIST_DISPAROS));
+  } else if (playlistDiverge(playlist, CAMPOS_PLAYLIST_DISPAROS)) {
+    playlist = await atualizarPlaylist(playlist.id, CAMPOS_PLAYLIST_DISPAROS);
   }
   if (!playlist || !playlist.id)
     throw new Error("Não consegui preparar a playlist Disparos de Texto no servidor.");
@@ -3172,6 +3416,7 @@ async function garantirPlaylistDisparos() {
       logPainel("Não consegui tirar o interrupt da playlist de disparos: " + e.message);
     }
   }
+  cachePlaylistDisparos = { quando: Date.now(), playlist };
   return playlist;
 }
 /* Zera cue/fade gravados no arquivo da fala. Na subida, o servidor
@@ -7846,4 +8091,7 @@ function ouvir(){
 </script></body></html>`;
 }
 
-module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, chavesMusicaPedido, registroBloqueioMusica, limitePessoaPedido, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, limparNomeFalado, montarSsmlFalado, gerarAudioTexto, acrescentarSilencioMp3, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida, normalizarCaminhoPastaNova, criarPastaBiblioteca, carregarBibliotecaPedidos, invalidarCacheBiblioteca, ehCopiaDaMusicaPedida, limparFilaParaPedido };
+module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, chavesMusicaPedido, registroBloqueioMusica, limitePessoaPedido, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, limparNomeFalado, montarSsmlFalado, gerarAudioTexto, acrescentarSilencioMp3, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida, normalizarCaminhoPastaNova, criarPastaBiblioteca, carregarBibliotecaPedidos, invalidarCacheBiblioteca, ehCopiaDaMusicaPedida, limparFilaParaPedido, vigiaFilaPedidos,
+  itemCasaChavesBloqueio, removerAnuncioDaFila, musicaTocandoOuSeguinte,
+  garantirPlaylistPedidosOuvinte, garantirPlaylistDisparos,
+  garantirPlaylistHoraMinutos };

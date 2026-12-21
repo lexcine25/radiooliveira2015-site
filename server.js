@@ -716,7 +716,7 @@ const servidor = http.createServer(async (req, res) => {
       // mundo). A chave é guardada só como resumo, nunca o número da
       // conversa. Aqui fica só a trava de tentativas (45s); quem barra
       // a mesma música por 1 hora e a mesma pessoa pedindo toda hora
-      // (1 pedido na fila a cada 10 minutos, no máximo 3 por hora) é o
+      // (mesma música e mesma pessoa/nome só de novo depois de 1 hora) é o
       // painel, com registro guardado em arquivo no volume.
       const chaveBruta = origem === 'telegram' && corpo.chaveLimite
         ? 'telegram:' + texto(corpo.chaveLimite, 80)

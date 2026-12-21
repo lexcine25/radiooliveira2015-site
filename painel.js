@@ -1322,14 +1322,46 @@ function nomeOuvinteAnuncio(nome) {
       .test(normalizarPedido(nomeLimpo))) return "ouvinte";
   return nomeLimpo;
 }
+/* Nome limpo para a voz falar sem embolar (21/12/2026, Alex: "a fala
+   está meio embolada"). A etiqueta crua vem tipo "Zeze Di Camargo e
+   Luciano - Ao Vivo - CD 1 - 12 - Preciso Ser Amado": número de
+   faixa, CD, "ao vivo", nome do cantor repetido e parênteses viram
+   uma fala corrida e confusa. Aqui sai só o que interessa ouvir:
+   título e cantor, com "&" virando "e" e sem sujeira de arquivo. */
+function limparNomeFalado(valor, artista) {
+  let texto = String(valor || "")
+    .replace(/\.[a-z0-9]{2,4}$/i, "")
+    .replace(/[_]+/g, " ")
+    .replace(/\s*&\s*/g, " e ")
+    .replace(/\s+/g, " ").trim();
+  /* Parênteses/colchetes costumam ser "(Ao Vivo)", "[Remaster]" etc. */
+  texto = texto.replace(/\s*[\(\[][^\)\]]*[\)\]]/g, " ").replace(/\s+/g, " ").trim();
+  const artistaNorm = normalizarPedido(artista || "");
+  const lixo = /^(ao vivo|acustico|acústico|remaster(izado)?|versao.*|versão.*|cd\s*\d+|disco\s*\d+|faixa\s*\d+|track\s*\d+|\d+|official.*|oficial.*|audio.*|áudio.*|video.*|vídeo.*|lyrics?|letra)$/i;
+  const partes = texto.split(/\s+-\s+/).map(p => p.trim()).filter(Boolean)
+    .filter(p => !lixo.test(p))
+    .filter(p => !artistaNorm || normalizarPedido(p) !== artistaNorm);
+  texto = (partes.length ? partes.join(", ") : texto)
+    .replace(/^\d{1,3}\s*[.\-–—]\s*/, "") /* número da faixa no começo */
+    .replace(/\s*[,;:]+\s*$/, "")
+    .replace(/\s+/g, " ").trim();
+  return texto.slice(0, 90);
+}
 function textoAnuncioPedido(nome, item) {
   const ouvinte = nomeOuvinteAnuncio(nome);
-  const artista = String(item.artista || "").trim();
-  const titulo = String(item.titulo || "").trim() ||
-    rotuloMusicaPedido(item).replace(artista ? artista + " - " : "", "");
-  return "A pedido do ouvinte " + ouvinte + ", a música " + titulo +
-    (artista ? ", de " + artista : "") +
-    ", vai tocar agora pra você, meu amigo ouvinte!";
+  const artista = limparNomeFalado(item.artista || "");
+  let tituloBruto = String(item.titulo || "").trim();
+  if (!tituloBruto)
+    tituloBruto = rotuloMusicaPedido(item)
+      .replace(item.artista ? String(item.artista).trim() + " - " : "", "");
+  const titulo = limparNomeFalado(tituloBruto, item.artista || "") || "pedida";
+  /* Partes separadas por ponto e vírgula: medido na voz real em
+     21/12/2026, vírgula embola (sem respiração), ponto abre ~1s de
+     silêncio entre as frases (morto no ar) e ponto e vírgula dá a
+     respiração certa de locutor (~0,3s). */
+  return "A pedido do ouvinte " + ouvinte + "; " +
+    "a música " + titulo + (artista ? ", de " + artista : "") + "; " +
+    "vai tocar agora pra você, meu amigo ouvinte!";
 }
 function indiceMusicaNaFila(itensFila, escolhida) {
   const tituloAlvo = normalizarPedido(escolhida.titulo);
@@ -1411,7 +1443,12 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
        fila, então o locutor anuncia e a pedida toca em seguida. Se a
        voz falhar, a música entra mesmo assim — pedido não se perde. */
     try {
-      const preparado = await dispararTextoFalado(anuncio, { enfileirar: false });
+      /* Voz do anúncio mais devagar e um pouco mais alta, com
+         silêncio acrescentado no fim do arquivo (além do silêncio
+         natural da voz, ~1s): fala clara, inteira, e a música só
+         entra depois da pausa (21/12/2026). */
+      const preparado = await dispararTextoFalado(anuncio, { enfileirar: false,
+        voz: { rate: "-12%", volume: "+10%", pausaFinalMs: 900 } });
       await enfileirarMedia({ id: preparado.arquivoId, uniqueId: preparado.uniqueId });
       anuncioEnfileirado = true;
     } catch (e) {
@@ -2517,7 +2554,74 @@ function edgeConectar() {
     });
   });
 }
-async function gerarAudioTexto(texto) {
+/* SSML da fala: velocidade e volume ajustáveis. Pausa com <break>
+   NÃO entra: conferido em 21/12/2026, o serviço de voz do Edge
+   fecha a conexão sem mandar áudio quando o SSML tem <break> — a
+   respiração entre as frases vem dos pontos no texto (frases
+   curtas) e a pausa antes da música é silêncio de verdade
+   acrescentado no fim do MP3 (acrescentarSilencioMp3). */
+function montarSsmlFalado(texto, opcoesVoz) {
+  const op = opcoesVoz || {};
+  const escXml = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const rate = /^[+-]\d{1,3}%$/.test(op.rate || "") ? op.rate : "+0%";
+  const volume = /^[+-]\d{1,3}%$/.test(op.volume || "") ? op.volume : "+0%";
+  return "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='pt-BR'>" +
+    "<voice name='" + EDGE_VOZ + "'><prosody pitch='+0Hz' rate='" + rate +
+    "' volume='" + volume + "'>" + escXml(String(texto || "").trim()) +
+    "</prosody></voice></speak>";
+}
+/* Acrescenta silêncio no fim do MP3 repetindo o último quadro (que
+   já é silêncio da própria voz). É a pausa antes da música pedida:
+   mesmo se o AutoDJ adiantar a próxima faixa alguns instantes, ele
+   come o silêncio, não o fim da fala (Alex, 21/12/2026: "cortando
+   o final... a música em cima da fala"). Se o MP3 não for do
+   formato esperado, devolve o áudio como veio. */
+function acrescentarSilencioMp3(mp3, ms) {
+  const extra = Math.min(Math.max(Math.round(Number(ms) || 0), 0), 5000);
+  if (!extra || !Buffer.isBuffer(mp3) || mp3.length < 4) return mp3;
+  const cab = mp3.readUInt32BE(0);
+  if ((cab >>> 21) !== 0x7ff) return mp3; /* sem sincronismo MP3 */
+  const versao = (cab >>> 19) & 3;        /* 3=MPEG1, 2=MPEG2, 0=MPEG2.5 */
+  const camada = (cab >>> 17) & 3;        /* 1=Layer III */
+  if (versao === 1 || camada !== 1) return mp3;
+  const idxBitrate = (cab >>> 12) & 15;
+  const idxAmostragem = (cab >>> 10) & 3;
+  const preenchimento = (cab >>> 9) & 1;
+  const bitrates = versao === 3
+    ? [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
+    : [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+  const amostragens = versao === 3 ? [44100, 48000, 32000]
+    : versao === 2 ? [22050, 24000, 16000] : [11025, 12000, 8000];
+  const bitrate = (bitrates[idxBitrate] || 0) * 1000;
+  const amostragem = amostragens[idxAmostragem] || 0;
+  if (!bitrate || !amostragem) return mp3;
+  const coef = versao === 3 ? 144 : 72;
+  const tamanhoQuadro = Math.floor(coef * bitrate / amostragem) + preenchimento;
+  if (tamanhoQuadro < 32 || mp3.length < tamanhoQuadro) return mp3;
+  const quadrosInteiros = Math.floor(mp3.length / tamanhoQuadro);
+  const amostrasPorQuadro = versao === 3 ? 1152 : 576;
+  const msPorQuadro = amostrasPorQuadro * 1000 / amostragem;
+  const repetir = Math.max(1, Math.round(extra / msPorQuadro));
+  const ultimoQuadro = mp3.subarray(
+    (quadrosInteiros - 1) * tamanhoQuadro, quadrosInteiros * tamanhoQuadro);
+  const partes = [mp3.subarray(0, quadrosInteiros * tamanhoQuadro)];
+  for (let i = 0; i < repetir; i++) partes.push(ultimoQuadro);
+  return Buffer.concat(partes);
+}
+async function gerarAudioTexto(texto, opcoesVoz) {
+  try {
+    const mp3 = await gerarAudioTextoUmaVez(texto, opcoesVoz);
+    return acrescentarSilencioMp3(mp3, opcoesVoz && opcoesVoz.pausaFinalMs);
+  } catch (e) {
+    /* Uma nova tentativa sozinho: falha passageira do serviço de
+       voz não pode deixar o pedido sem anúncio. */
+    await new Promise(r => setTimeout(r, 800));
+    const mp3 = await gerarAudioTextoUmaVez(texto, opcoesVoz);
+    return acrescentarSilencioMp3(mp3, opcoesVoz && opcoesVoz.pausaFinalMs);
+  }
+}
+async function gerarAudioTextoUmaVez(texto, opcoesVoz) {
   const limpo = String(texto || "").trim();
   if (!limpo) throw new Error("Escreva a mensagem primeiro.");
   if (limpo.length > 300) throw new Error("A mensagem pode ter no máximo 300 caracteres.");
@@ -2558,8 +2662,6 @@ async function gerarAudioTexto(texto) {
       "Pragma: no-cache\r\nCache-Control: no-cache\r\n" +
       "Accept-Encoding: gzip, deflate, br, zstd\r\nAccept-Language: en-US,en;q=0.9\r\n" +
       "Cookie: muid=" + crypto.randomBytes(16).toString("hex").toUpperCase() + ";\r\n\r\n");
-    const escXml = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     socket.on("data", chunk => {
       buf = Buffer.concat([buf, chunk]);
       if (!upgradeOk) {
@@ -2580,9 +2682,7 @@ async function gerarAudioTexto(texto) {
         socket.write(edgeFrameTexto(
           "X-RequestId:" + id + "\r\nContent-Type:application/ssml+xml\r\n" +
           "X-Timestamp:" + new Date().toISOString() + "Z\r\nPath:ssml\r\n\r\n" +
-          "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='pt-BR'>" +
-          "<voice name='" + EDGE_VOZ + "'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>" +
-          escXml(limpo) + "</prosody></voice></speak>"));
+          montarSsmlFalado(limpo, opcoesVoz)));
       }
       while (buf.length >= 2) {
         const op = buf[0] & 0x0f;
@@ -2620,12 +2720,54 @@ async function garantirPlaylistDisparos() {
   }
   if (!playlist || !playlist.id)
     throw new Error("Não consegui preparar a playlist Disparos de Texto no servidor.");
+  /* Sem "interrupt": essa opção corta o que está tocando e monta a
+     fala por cima — o anúncio tem que entrar entre faixas inteiras. */
+  const opcoesBackend = Array.isArray(playlist.backend_options)
+    ? playlist.backend_options : [];
+  if (opcoesBackend.includes("interrupt")) {
+    try {
+      playlist = await atualizarPlaylist(playlist.id,
+        { backend_options: opcoesBackend.filter(o => o !== "interrupt") });
+    } catch (e) {
+      logPainel("Não consegui tirar o interrupt da playlist de disparos: " + e.message);
+    }
+  }
   return playlist;
+}
+/* Zera cue/fade gravados no arquivo da fala. Na subida, o servidor
+   analisa o MP3 e pode gravar cue_out/fade_overlap — é isso que faz
+   a música seguinte entrar antes de a fala terminar, cortando o
+   final (mesmo cuidado que já existia para as vinhetas longas;
+   faltava no anúncio do pedido — Alex ouviu em 21/12/2026).
+   Só mexe em campo que já existe; falha aqui não perde o pedido,
+   porque a pausa de silêncio no fim do áudio segura a fala. */
+async function zerarCueFadeArquivo(arquivoId) {
+  try {
+    const atual = await azura("GET", S + "/file/" + arquivoId);
+    const extra = atual && atual.extra_metadata &&
+      typeof atual.extra_metadata === "object" ? atual.extra_metadata : null;
+    if (!extra) return false;
+    const novo = Object.assign({}, extra);
+    let mudou = false;
+    for (const campo of ["cue_in", "fade_in", "fade_out", "fade_overlap"])
+      if (campo in novo && Number(novo[campo])) { novo[campo] = 0; mudou = true; }
+    for (const campo of ["cue_out", "cross_start_next"])
+      if (campo in novo && novo[campo] !== null && novo[campo] !== undefined) {
+        novo[campo] = null; mudou = true;
+      }
+    if (!mudou) return false;
+    await azura("PUT", S + "/file/" + arquivoId, { extra_metadata: novo });
+    return true;
+  } catch (e) {
+    logPainel("Não consegui zerar cue/fade da fala (" + e.message +
+      "); a pausa no fim do áudio segura o anúncio.");
+    return false;
+  }
 }
 /* Gera a voz, sobe o MP3, atribui à playlist e enfileira. Qualquer
    falha no caminho vira erro honesto — nunca finge que tocou. */
 async function dispararTextoFalado(texto, opcoes) {
-  const mp3 = await gerarAudioTexto(texto);
+  const mp3 = await gerarAudioTexto(texto, opcoes && opcoes.voz);
   const nome = "disparo-" + Date.now() + "-" +
     crypto.randomBytes(3).toString("hex") + ".mp3";
   const destino = PASTA_DISPAROS_TEXTO + "/" + nome;
@@ -2648,6 +2790,9 @@ async function dispararTextoFalado(texto, opcoes) {
   if (atribuicao.falhas.length)
     throw new Error("Não consegui colocar a mensagem na playlist de disparos: " +
       atribuicao.falhas[0].erro);
+  /* Antes de enfileirar: sem cue/fade, a fala toca inteira e a
+     música seguinte não monta no fim dela. */
+  await zerarCueFadeArquivo(arquivoId);
   if (!opcoes || opcoes.enfileirar !== false)
     await enfileirarMedia({ id: arquivoId, uniqueId });
   return { arquivoId, uniqueId, nome, bytes: mp3.length };
@@ -7233,4 +7378,4 @@ function ouvir(){
 </script></body></html>`;
 }
 
-module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida };
+module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, limparNomeFalado, montarSsmlFalado, gerarAudioTexto, acrescentarSilencioMp3, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida };

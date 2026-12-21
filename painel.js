@@ -737,7 +737,10 @@ function tokenCasaPedido(a, b) {
   if (!a || !b) return false;
   if (a === b) return true;
   if (a.length >= 4 && b.length >= 4 && (a + "s" === b || b + "s" === a)) return true;
-  if (Math.min(a.length, b.length) >= 5 && distanciaPedido(a, b) <= 1) return true;
+  /* Palavra de 4 letras com 1 letra trocada tambem casa ("amar" x
+     "amor", como o Alex escreveu "Tanto Amar"); "amar" x "amado"
+     continua nao casando (distancia 2), entao o Zeze nao volta. */
+  if (Math.min(a.length, b.length) >= 4 && distanciaPedido(a, b) <= 1) return true;
   return false;
 }
 function coberturaTokensPedido(tokens, conjunto) {
@@ -761,8 +764,10 @@ function parteGenericaPedido(texto) {
   return n.split(" ").every(t => PARTES_GENERICAS_PEDIDO.has(t) || /^\d+$/.test(t));
 }
 function partesComTracoPedido(texto) {
-  return String(texto || "").replace(/\.[a-z0-9]+$/i, "")
-    .split(/\s+[-–—]\s+/).map(p => p.trim()).filter(Boolean);
+  /* Arquivo recem-enviado costuma vir "Amado_Batista_-_Tanto_Amar.mp3"
+     ou sem espaco no traco: underline vira espaco antes de separar. */
+  return String(texto || "").replace(/\.[a-z0-9]+$/i, "").replace(/_+/g, " ")
+    .split(/\s*[-–—]\s*/).map(p => p.trim()).filter(Boolean);
 }
 /* Quem é o cantor neste arquivo: a tag artista, o pedaço antes do
    primeiro traço no nome do arquivo/título ("Amado Batista - Amar
@@ -921,6 +926,29 @@ function pontuarPedido(pedido, item, analise) {
       tituloOk = confereTitulo(a.tituloTokens);
       const fraseTitulo = a.tituloSequencia.join(" ");
       tituloExato = titulos.some(t => normalizarPedido(t) === fraseTitulo);
+    }
+  }
+  /* Musica recem-enviada pode ainda nao ter tag de cantor/titulo no
+     servidor: se o cantor pedido e o titulo estao escritos palavra
+     por palavra no caminho/nome do arquivo (pasta nova do Alex,
+     "Amado Batista Tanto Amar.mp3"), vale como casamento. Titulo e
+     conferido sem as palavras do cantor, para palavra do cantor nao
+     contar como titulo; titulo parecido de outro cantor segue fora. */
+  if (a.artistaPedido && !artistaOk) {
+    const tokensCaminho = tokensSequenciaPedido(
+      String(item.caminho || item.nome || "").replace(/\.[a-z0-9]+$/i, ""));
+    const resto = [...tokensCaminho];
+    const tiraUma = token => {
+      const i = resto.findIndex(t => tokenCasaPedido(token, t));
+      if (i < 0) return false;
+      resto.splice(i, 1);
+      return true;
+    };
+    if (a.artistaPedido.tokens.every(tiraUma)) {
+      artistaOk = true;
+      if (a.tituloTokens.length && !tituloOk &&
+          coberturaTokensPedido(a.tituloTokens, new Set(resto)).cobertura === 1)
+        tituloOk = true;
     }
   }
   let pontos = geral.cobertura * 40;
@@ -1159,26 +1187,55 @@ async function buscarEImportarMusicaExterna(pedido, analise, itens) {
   }
 }
 let cacheBibliotecaPedidos = { quando: 0, itens: [], promessa: null };
-async function carregarBibliotecaPedidos() {
-  if (Date.now() - cacheBibliotecaPedidos.quando < 15 * 60 * 1000 &&
+let geracaoCacheBiblioteca = 0;
+let ultimaRecargaForcadaPedidos = 0;
+/* Musica recem-enviada tem que ser achada na hora: enviar/importar/
+   mover/apagar/renomear pelo painel limpa os caches da biblioteca
+   (e o "nao achei fora"), senao o pedido procurava numa lista de
+   ate 15 minutos atras, de antes do envio (21/12/2026). */
+function invalidarCacheBiblioteca() {
+  geracaoCacheBiblioteca++;
+  cacheBibliotecaPedidos.quando = 0;
+  cacheBibliotecaPedidos.itens = [];
+  cacheBuscaBiblioteca = { quando: 0, itens: [] };
+  cacheBuscaExternaPedido.clear();
+}
+async function carregarBibliotecaPedidos(forcar) {
+  if (!forcar && Date.now() - cacheBibliotecaPedidos.quando < 15 * 60 * 1000 &&
       cacheBibliotecaPedidos.itens.length) return cacheBibliotecaPedidos.itens;
   if (cacheBibliotecaPedidos.promessa) return cacheBibliotecaPedidos.promessa;
+  const geracao = geracaoCacheBiblioteca;
   cacheBibliotecaPedidos.promessa = (async () => {
     const { pastas } = await listarPastasBiblioteca();
     const vistos = new Map();
-    for (let i = 0; i < pastas.length; i += 6) {
-      const lote = await Promise.all(pastas.slice(i, i + 6).map(pasta =>
+    /* Varre tambem subpasta descoberta na listagem: pasta nova criada
+       dentro de outra nao pode ficar fora da busca mesmo se a lista
+       de pastas do servidor ainda nao mostrar ela. */
+    const filaPastas = [...new Set(pastas)];
+    const pastasVistas = new Set(filaPastas);
+    for (let i = 0; i < filaPastas.length;) {
+      const lotePastas = filaPastas.slice(i, i + 6);
+      i += lotePastas.length;
+      const lote = await Promise.all(lotePastas.map(pasta =>
         listarArquivosPasta(pasta).catch(e => {
           logPainel("Pedido automático: não consegui ler a pasta " +
             (pasta || "raiz") + ": " + e.message);
           return [];
         })));
-      for (const parte of lote) for (const item of parte)
-        if (item.id && !vistos.has(item.id)) vistos.set(item.id, item);
+      for (const parte of lote) {
+        for (const sub of (parte.subpastas || []))
+          if (!pastasVistas.has(sub)) { pastasVistas.add(sub); filaPastas.push(sub); }
+        for (const item of parte)
+          if (item.id && !vistos.has(item.id)) vistos.set(item.id, item);
+      }
     }
     const itens = [...vistos.values()].filter(item => !ehInsercaoPedido(item));
     if (!itens.length) throw new Error("A biblioteca do servidor não respondeu agora.");
-    cacheBibliotecaPedidos = { quando: Date.now(), itens, promessa: null };
+    /* Se algo foi enviado durante esta leitura, a lista pode ter
+       nascido antes do envio: devolve ela, mas nao guarda como
+       cache fresco. */
+    cacheBibliotecaPedidos = { quando: geracao === geracaoCacheBiblioteca ? Date.now() : 0,
+      itens: geracao === geracaoCacheBiblioteca ? itens : [], promessa: null };
     return itens;
   })();
   try { return await cacheBibliotecaPedidos.promessa; }
@@ -1541,8 +1598,22 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte, chavePessoaBruta)
         : "Calma aí! Você já pediu uma música há pouco. Pra não ficar " +
           "repetindo, pede outra daqui a " + textoMinutosPedido(minutos) + "." };
   }
-  const itens = await carregarBibliotecaPedidos();
-  const escolha = escolherMusicaPedido(pedido, itens);
+  let itens = await carregarBibliotecaPedidos();
+  let escolha = escolherMusicaPedido(pedido, itens);
+  if (!escolha.escolhida &&
+      Date.now() - ultimaRecargaForcadaPedidos > 10000) {
+    ultimaRecargaForcadaPedidos = Date.now();
+    /* Nao achou na lista guardada: pode ser musica recem-enviada
+       (pasta nova do Alex) que entrou depois do cache. Recarrega a
+       biblioteca fresca do servidor e procura de novo antes de
+       dizer que nao tem ou buscar fora. */
+    try {
+      itens = await carregarBibliotecaPedidos(true);
+      escolha = escolherMusicaPedido(pedido, itens);
+    } catch (e) {
+      logPainel("Pedido automático: recarga fresca da biblioteca falhou: " + e.message);
+    }
+  }
   let escolhida = escolha.escolhida;
   const sugestoes = escolha.sugestoes;
   if (!escolhida && escolha.motivo === "ambiguo") {
@@ -2303,6 +2374,7 @@ let instalandoHomem1 = false;
    duplicar, porque guardamos por id. */
 async function listarArquivosPasta(pasta) {
   const vistos = new Map();
+  const subpastas = new Set();
   for (let pagina = 1; pagina <= 100; pagina++) {
     const d = await azura("GET", S + "/files/list?" +
       (pasta ? "currentDirectory=" + encodeURIComponent(pasta) + "&" : "") +
@@ -2310,7 +2382,13 @@ async function listarArquivosPasta(pasta) {
     const itens = Array.isArray(d) ? d : (d.files || d.items || d.rows || []);
     let novos = 0;
     for (const i of itens) {
-      if (!i || i.is_dir || i.type === "directory") continue;
+      if (!i) continue;
+      if (i.is_dir || i.type === "directory") {
+        const sub = String(i.path || (i.media && i.media.path) || i.name || "")
+          .replace(/^\/+|\/+$/g, "");
+        if (sub) subpastas.add(sub);
+        continue;
+      }
       const m = i.media || i;
       const id = Number(m.id || i.id);
       if (!id || vistos.has(id)) continue;
@@ -2333,7 +2411,9 @@ async function listarArquivosPasta(pasta) {
       (d.pagination && d.pagination.total_pages));
     if (totalPaginas && pagina >= totalPaginas) break;
   }
-  return [...vistos.values()];
+  const arquivos = [...vistos.values()];
+  arquivos.subpastas = [...subpastas];
+  return arquivos;
 }
 /* Todas as pastas da biblioteca (raiz incluída), para varreduras que
    não podem deixar cópia esquecida fora das pastas conhecidas — foi
@@ -4778,6 +4858,7 @@ async function api(req, res, url) {
     if (rota === "/painel/api/pastas/criar" && req.method === "POST") {
       const b = await lerJSON(req);
       const pasta = await criarPastaBiblioteca(b.nome);
+      invalidarCacheBiblioteca();
       logPainel(pasta.jaExistia
         ? "Pasta \"" + pasta.caminho + "\" já existia no servidor."
         : "Pasta criada no servidor: \"" + pasta.caminho + "\".");
@@ -5265,6 +5346,7 @@ async function api(req, res, url) {
       if (!buf.length) return json(res, 400, { erro: "O arquivo chegou vazio." });
       const destino = pasta ? pasta + "/" + nome : nome;
       const resultado = await azura("POST", S + "/files", { path: destino, file: buf.toString("base64") });
+      invalidarCacheBiblioteca(); /* pedido ja acha a musica recem-enviada */
       return json(res, 201, { ok: true, arquivo: resultado });
     }
 
@@ -5854,6 +5936,7 @@ async function api(req, res, url) {
           await aplicarMetadados(resultado.id, campos);
         } catch { avisoMeta = " O arquivo entrou, mas título/artista não salvaram agora: corrija no Gestor de Faixas."; }
       }
+      invalidarCacheBiblioteca();
       logPainel("Música importada por link direto: " + nome + ".");
       return json(res, 201, { ok: true, arquivo: resultado,
         mensagem: "Tudo certo! \"" + nome + "\" entrou na sua biblioteca" +
@@ -5888,6 +5971,7 @@ async function api(req, res, url) {
           } catch (e) { resultados.push({ nome, ok: false, erro: e.message }); }
         }
         const okQtd = resultados.filter(r => r.ok).length;
+        if (okQtd) invalidarCacheBiblioteca();
         logPainel("Importação de FTP: " + okQtd + " de " + nomes.length + " arquivo(s).");
         return json(res, 200, { ok: okQtd > 0, resultados,
           mensagem: okQtd + " de " + nomes.length + " arquivo(s) importado(s) para a sua biblioteca" +
@@ -6096,6 +6180,7 @@ async function api(req, res, url) {
         } catch (e) { resultados.push({ id, ok: false, erro: e.message }); }
       }
       const okQtd = resultados.filter(r => r.ok).length;
+      if (okQtd) invalidarCacheBiblioteca();
       const rotulo = acao === "excluir" ? "apagada(s)" : acao === "playlist"
         ? "colocada(s) na playlist" : "movida(s) de pasta";
       logPainel("Operação em massa (" + acao + "): " + okQtd + " de " + ids.length + ".");
@@ -6109,6 +6194,7 @@ async function api(req, res, url) {
       const novoNome = textoLimpo(b.novoNome, 160);
       if (!id || !novoNome) return json(res, 400, { erro: "Escolha o arquivo e o novo nome." });
       const resultado = await aplicarMetadados(id, { title: novoNome });
+      invalidarCacheBiblioteca();
       logPainel("Arquivo renomeado para \"" + novoNome + "\".");
       return json(res, 200, { ok: true, arquivo: resultado,
         mensagem: "Tudo certo! Título atualizado para \"" + novoNome + "\" na biblioteca." });
@@ -6229,6 +6315,7 @@ async function api(req, res, url) {
       if (b.isrc !== undefined) corpo.isrc = textoLimpo(b.isrc, 30);
       const resultado = await azura("PUT", S + "/file/" + id, corpo);
       const conferido = await azura("GET", S + "/file/" + id).catch(() => resultado);
+      invalidarCacheBiblioteca();
       logPainel("Metadados editados: \"" + (corpo.title || id) + "\".");
       return json(res, 200, { ok: true, arquivo: conferido,
         mensagem: "Tudo certo! Metadados salvos no servidor." +
@@ -6239,6 +6326,7 @@ async function api(req, res, url) {
       const id = Number(b.id || b.arquivoId);
       if (!id || b.confirmar !== true) return json(res, 400, { erro: "Confirme para apagar o arquivo do servidor." });
       await azura("DELETE", S + "/file/" + id);
+      invalidarCacheBiblioteca();
       logPainel("Arquivo apagado da biblioteca (id " + id + ").");
       return json(res, 200, { ok: true, mensagem: "Arquivo apagado do servidor." });
     }
@@ -7676,4 +7764,4 @@ function ouvir(){
 </script></body></html>`;
 }
 
-module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, chavesMusicaPedido, registroBloqueioMusica, limitePessoaPedido, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, limparNomeFalado, montarSsmlFalado, gerarAudioTexto, acrescentarSilencioMp3, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida, normalizarCaminhoPastaNova, criarPastaBiblioteca };
+module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, chavesMusicaPedido, registroBloqueioMusica, limitePessoaPedido, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, limparNomeFalado, montarSsmlFalado, gerarAudioTexto, acrescentarSilencioMp3, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida, normalizarCaminhoPastaNova, criarPastaBiblioteca, carregarBibliotecaPedidos, invalidarCacheBiblioteca };

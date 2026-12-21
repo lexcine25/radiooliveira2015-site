@@ -636,6 +636,222 @@ async function enfileirarMedia(media) {
   }
 }
 
+
+/* ---------- pedido automático do ouvinte (site e Telegram) ----------
+   O ouvinte escreve cantor e música; procuramos na biblioteca do
+   servidor próprio do Alex e colocamos na fila do AutoDJ pelo pedido
+   do AzuraCast. A música atual termina inteira e a pedida toca em
+   seguida, sem o Alex programar nada. Vinheta, hora certa, comercial,
+   disparo e propaganda nunca entram como "música pedida". Não baixa
+   áudio do YouTube: se não estiver na biblioteca, o pedido fica
+   anotado para o Alex e o ouvinte recebe esse aviso com clareza. */
+const PALAVRAS_PEDIDO_IGNORAR = new Set(("a o as os um uma uns umas de da do das dos e em no na nos nas " +
+  "por pelo pela para pra com sem que musica cantor cantora artista toca tocar coloca colocar " +
+  "quero ouvir pedir pedido pede por favor radio ao vivo oficial clipe video audio").split(" "));
+function normalizarPedido(v) {
+  return String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/&/g, " e ").replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ").trim();
+}
+function tokensPedido(v) {
+  return [...new Set(normalizarPedido(v).split(" ")
+    .filter(t => t.length >= 2 && !PALAVRAS_PEDIDO_IGNORAR.has(t)))];
+}
+function distanciaPedido(a, b) {
+  const m = a.length, n = b.length;
+  if (Math.abs(m - n) > 2) return 99;
+  const d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
+  for (let j = 0; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1,
+      d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[m][n];
+}
+function ehInsercaoPedido(item) {
+  const texto = normalizarPedido([item.caminho, item.nome, item.titulo, item.artista].join(" "));
+  return /(^| )(hora certa|vinheta|vinhetas|comercial|comerciais|disparo|disparos|spot|spots|jingle|jingles|propaganda|propagandas)( |$)/.test(texto) ||
+    /(hora-certa|disparos-texto|vinhetas-homem1|vinhetas-longas)/i.test(String(item.caminho || ""));
+}
+function rotuloMusicaPedido(item) {
+  const titulo = String(item.titulo || "").trim();
+  const artista = String(item.artista || "").trim();
+  if (artista && titulo) return artista + " - " + titulo;
+  if (titulo) return titulo;
+  return String(item.nome || item.caminho || "Música").split("/").pop()
+    .replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ").trim();
+}
+function pontuarPedido(pedido, item) {
+  if (!item || ehInsercaoPedido(item)) return { pontos: -1, cobertura: 0 };
+  const consulta = normalizarPedido(pedido);
+  const tokens = tokensPedido(pedido);
+  if (!tokens.length) return { pontos: -1, cobertura: 0 };
+  const artista = normalizarPedido(item.artista);
+  const titulo = normalizarPedido(item.titulo);
+  const arquivo = normalizarPedido(String(item.nome || "").replace(/\.[a-z0-9]+$/i, ""));
+  const caminho = normalizarPedido(item.caminho);
+  const tudo = [artista, titulo, arquivo, caminho].join(" ");
+  const tokensTudo = new Set(tokensPedido(tudo));
+  let pontos = 0, achados = 0;
+  if (consulta && tudo.includes(consulta)) pontos += 80;
+  const partes = String(pedido).split(/\s+-\s+|\s+–\s+/).map(normalizarPedido).filter(Boolean);
+  if (partes.length >= 2) {
+    const [p1, p2] = partes;
+    if ((artista.includes(p1) && titulo.includes(p2)) ||
+        (artista.includes(p2) && titulo.includes(p1)) ||
+        (arquivo.includes(p1) && arquivo.includes(p2))) pontos += 90;
+  }
+  for (const token of tokens) {
+    if (tokensTudo.has(token)) { achados++; pontos += 18; continue; }
+    if (tudo.includes(token)) { achados++; pontos += 12; continue; }
+    if (token.length >= 5) {
+      let melhor = 99;
+      for (const outro of tokensTudo) melhor = Math.min(melhor, distanciaPedido(token, outro));
+      if (melhor <= (token.length >= 8 ? 2 : 1)) { achados++; pontos += 8; }
+    }
+  }
+  const cobertura = achados / tokens.length;
+  pontos += cobertura * 50;
+  if (artista && tokens.some(t => artista.includes(t))) pontos += 8;
+  if (titulo && tokens.some(t => titulo.includes(t))) pontos += 8;
+  if (item.duracao && item.duracao < 45) pontos -= 40;
+  return { pontos, cobertura, achados, totalTokens: tokens.length };
+}
+function escolherMusicaPedido(pedido, itens) {
+  const avaliados = (itens || []).map(item => ({ item, ...pontuarPedido(pedido, item) }))
+    .filter(x => x.pontos > 0)
+    .sort((a, b) => b.pontos - a.pontos || b.cobertura - a.cobertura);
+  const melhor = avaliados[0] || null;
+  const aceita = !!(melhor && melhor.cobertura >= 0.6 &&
+    (melhor.totalTokens === 1 ? melhor.pontos >= 55 : melhor.pontos >= 70));
+  return { escolhida: aceita ? melhor.item : null, melhor,
+    sugestoes: avaliados.slice(0, 3).map(x => rotuloMusicaPedido(x.item)) };
+}
+let cacheBibliotecaPedidos = { quando: 0, itens: [], promessa: null };
+async function carregarBibliotecaPedidos() {
+  if (Date.now() - cacheBibliotecaPedidos.quando < 5 * 60 * 1000 &&
+      cacheBibliotecaPedidos.itens.length) return cacheBibliotecaPedidos.itens;
+  if (cacheBibliotecaPedidos.promessa) return cacheBibliotecaPedidos.promessa;
+  cacheBibliotecaPedidos.promessa = (async () => {
+    const { pastas } = await listarPastasBiblioteca();
+    const vistos = new Map();
+    for (let i = 0; i < pastas.length; i += 3) {
+      const lote = await Promise.all(pastas.slice(i, i + 3).map(pasta =>
+        listarArquivosPasta(pasta).catch(e => {
+          logPainel("Pedido automático: não consegui ler a pasta " +
+            (pasta || "raiz") + ": " + e.message);
+          return [];
+        })));
+      for (const parte of lote) for (const item of parte)
+        if (item.id && !vistos.has(item.id)) vistos.set(item.id, item);
+    }
+    const itens = [...vistos.values()].filter(item => !ehInsercaoPedido(item));
+    if (!itens.length) throw new Error("A biblioteca do servidor não respondeu agora.");
+    cacheBibliotecaPedidos = { quando: Date.now(), itens, promessa: null };
+    return itens;
+  })();
+  try { return await cacheBibliotecaPedidos.promessa; }
+  catch (e) { cacheBibliotecaPedidos.promessa = null; throw e; }
+}
+let promessaPlaylistsPedidos = null;
+async function garantirPlaylistsPedidos() {
+  if (promessaPlaylistsPedidos) return promessaPlaylistsPedidos;
+  promessaPlaylistsPedidos = (async () => {
+    const lista = await listarPlaylists();
+    const ajustadas = [];
+    for (const pl of lista) {
+      if (!ehPlaylistMusica(pl) || pl.include_in_requests === true) continue;
+      await atualizarPlaylist(pl.id, { include_in_requests: true });
+      ajustadas.push(pl.name);
+    }
+    if (ajustadas.length)
+      logPainel("Pedido automático ligado nas playlists: " + ajustadas.join(", ") + ".");
+    return ajustadas;
+  })();
+  try { return await promessaPlaylistsPedidos; }
+  catch (e) { promessaPlaylistsPedidos = null; throw e; }
+}
+const pedidosRecentes = new Map();
+function nomeOuvinteAnuncio(nome) {
+  const limpo = String(nome || "").replace(/https?:\/\/\S+/gi, " ")
+    .replace(/[^\p{L}\p{M} .'-]/gu, " ").replace(/\s+/g, " ").trim();
+  const nomeLimpo = limpo.split(" ").filter(Boolean).slice(0, 2).join(" ").slice(0, 40);
+  if (!nomeLimpo || /\b(porra|caralho|merda|puta|puto|foda|fodase|buceta|cuzao|viado|bicha)\b/i
+      .test(normalizarPedido(nomeLimpo))) return "ouvinte";
+  return nomeLimpo;
+}
+function textoAnuncioPedido(nome, item) {
+  const ouvinte = nomeOuvinteAnuncio(nome);
+  const artista = String(item.artista || "").trim();
+  const titulo = String(item.titulo || "").trim() ||
+    rotuloMusicaPedido(item).replace(artista ? artista + " - " : "", "");
+  return "A pedido do ouvinte " + ouvinte + ", a música " + titulo +
+    (artista ? ", de " + artista : "") +
+    ", vai tocar agora pra você, meu amigo ouvinte!";
+}
+async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
+  const pedido = String(pedidoBruto || "").replace(/\s+/g, " ").trim().slice(0, 200);
+  if (tokensPedido(pedido).length < 1)
+    return { ok: false, encontrada: false, enfileirada: false,
+      mensagem: "Escreve o nome do cantor e da música. Ex.: Ana Castela - Pipoco." };
+  await garantirPlaylistsPedidos().catch(e =>
+    logPainel("Pedido automático: playlists não conferiram: " + e.message));
+  const itens = await carregarBibliotecaPedidos();
+  const { escolhida, sugestoes } = escolherMusicaPedido(pedido, itens);
+  if (!escolhida) {
+    return { ok: true, encontrada: false, enfileirada: false, sugestoes,
+      mensagem: "Não achei essa música na biblioteca da rádio. Seu pedido ficou anotado pro Alex. " +
+        "Confere o nome do cantor e da música e tenta de novo." };
+  }
+  const rotulo = rotuloMusicaPedido(escolhida);
+  const chave = String(escolhida.uniqueId || escolhida.id);
+  const recente = pedidosRecentes.get(chave);
+  if (recente && Date.now() - recente < 10 * 60 * 1000) {
+    return { ok: true, encontrada: true, enfileirada: true, jaNaFila: true,
+      musica: rotulo,
+      mensagem: "🎵 " + rotulo + " já está na fila da rádio. Fique ligado!" };
+  }
+  pedidosRecentes.set(chave, Date.now());
+  const anuncio = textoAnuncioPedido(nomeOuvinte, escolhida);
+  let anuncioEnfileirado = false;
+  try {
+    /* Anúncio primeiro, música logo depois: os dois entram na mesma
+       fila, então o locutor anuncia e a pedida toca em seguida. Se a
+       voz falhar, a música entra mesmo assim — pedido não se perde. */
+    try {
+      const preparado = await dispararTextoFalado(anuncio, { enfileirar: false });
+      await enfileirarMedia({ id: preparado.arquivoId, uniqueId: preparado.uniqueId });
+      anuncioEnfileirado = true;
+    } catch (e) {
+      logPainel("Anúncio do pedido não entrou (" + e.message +
+        "); a música vai tocar sem anúncio desta vez.");
+    }
+    try {
+      await enfileirarMedia(escolhida);
+    } catch (e) {
+      await enfileirarMedia(escolhida); /* uma nova tentativa */
+    }
+  } catch (e) {
+    pedidosRecentes.delete(chave);
+    throw e;
+  }
+  let posicaoFila = null;
+  try {
+    const fila = await azura("GET", S + "/queue");
+    const itensFila = Array.isArray(fila) ? fila : (fila.rows || fila.items || fila.queue || []);
+    const indice = itensFila.findIndex(item => {
+      const m = item.media || item.song || item;
+      return String(m.id || item.media_id || "") === String(escolhida.id) ||
+        String(m.unique_id || item.unique_id || "") === String(escolhida.uniqueId || "");
+    });
+    if (indice >= 0) posicaoFila = indice + 1;
+  } catch {}
+  logPainel("Pedido automático enfileirado: " + rotulo + ".");
+  return { ok: true, encontrada: true, enfileirada: true, musica: rotulo,
+    anuncio: anuncioEnfileirado ? anuncio : "", posicaoFila,
+    mensagem: "🎵 Pedido feito! " + rotulo +
+      " entrou na fila. Quando a música atual terminar, o locutor anuncia seu nome e ela toca. Fique ligado na Radiooliveira2015!" };
+}
+
 /* ---------- hora certa e vinhetas ----------
    A hora certa são 24 playlists "Hora Certa 00h".."Hora Certa 23h".
    As novas são once_per_x_songs (fala a cada X músicas, cada uma só na
@@ -1250,6 +1466,8 @@ async function listarArquivosPasta(pasta) {
         uniqueId: m.unique_id || i.unique_id || null,
         nome: String(i.name || m.path || i.path || "").split("/").pop(),
         caminho: String(i.path || m.path || i.name || ""),
+        titulo: m.title || "", artista: m.artist || "", album: m.album || "",
+        duracao: Number(m.duration || m.length) || null,
         pasta: pasta || "",
         playlists: Array.isArray(m.playlists)
           ? m.playlists.map(x => Number(typeof x === "object" ? x.id : x)).filter(Boolean)
@@ -1792,7 +2010,7 @@ async function garantirPlaylistDisparos() {
 }
 /* Gera a voz, sobe o MP3, atribui à playlist e enfileira. Qualquer
    falha no caminho vira erro honesto — nunca finge que tocou. */
-async function dispararTextoFalado(texto) {
+async function dispararTextoFalado(texto, opcoes) {
   const mp3 = await gerarAudioTexto(texto);
   const nome = "disparo-" + Date.now() + "-" +
     crypto.randomBytes(3).toString("hex") + ".mp3";
@@ -1816,8 +2034,9 @@ async function dispararTextoFalado(texto) {
   if (atribuicao.falhas.length)
     throw new Error("Não consegui colocar a mensagem na playlist de disparos: " +
       atribuicao.falhas[0].erro);
-  await enfileirarMedia({ id: arquivoId, uniqueId });
-  return { arquivoId, nome, bytes: mp3.length };
+  if (!opcoes || opcoes.enfileirar !== false)
+    await enfileirarMedia({ id: arquivoId, uniqueId });
+  return { arquivoId, uniqueId, nome, bytes: mp3.length };
 }
 
 async function passoVigia() {
@@ -6400,4 +6619,4 @@ function ouvir(){
 </script></body></html>`;
 }
 
-module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes };
+module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio };

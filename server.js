@@ -212,6 +212,7 @@ async function converterVideosAntigos() {
 // presença (online) e sessões da área: só em memória
 const presenca = new Map(); // sid -> última vez visto (ms)
 const contados = new Map(); // sid -> quando contou visita
+const pedidosLimite = new Map(); // resumo da chave -> horários dos pedidos
 const sessoes = new Map(); // token -> expira (ms)
 
 function onlineAgora() {
@@ -708,10 +709,39 @@ const servidor = http.createServer(async (req, res) => {
 
     if (p === '/api/pedido') {
       const nome = texto(corpo.nome, 60), pedido = texto(corpo.pedido, 200);
-      if (!nome || !pedido) return responde(res, 400, { erro: 'Preencha seu nome e o pedido.' });
-      db.pedidos.unshift({ id: idNovo(), nome, pedido, tocado: false, quando: Date.now() });
+      if (!nome || !pedido) return responde(res, 400, { erro: 'Preencha seu nome e o cantor e a música.' });
+      const origem = corpo.origem === 'telegram' ? 'telegram' : 'site';
+      // Trava contra abuso: no site vale o IP; no Telegram vale a pessoa
+      // (o bot chama daqui de um endereço só para todo mundo). A chave é
+      // guardada só como resumo, nunca o número da conversa.
+      const chaveBruta = origem === 'telegram' && corpo.chaveLimite
+        ? 'telegram:' + texto(corpo.chaveLimite, 80)
+        : 'site:' + String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      const chaveLimite = crypto.createHash('sha256').update(chaveBruta).digest('hex');
+      const agoraPedido = Date.now();
+      const recentes = pedidosLimite;
+      const historico = (recentes.get(chaveLimite) || []).filter(t => agoraPedido - t < 60 * 60 * 1000);
+      if (historico.length && agoraPedido - historico[historico.length - 1] < 45 * 1000)
+        return responde(res, 429, { erro: 'Calma aí! Espera um pouquinho para pedir outra música.' });
+      if (historico.length >= 6)
+        return responde(res, 429, { erro: 'Você já pediu várias músicas nesta hora. Tenta de novo mais tarde.' });
+      historico.push(agoraPedido); recentes.set(chaveLimite, historico);
+      let resultado;
+      try {
+        resultado = await painel.pedirMusicaAutomatico(pedido, nome);
+      } catch (e) {
+        resultado = { ok: false, encontrada: false, enfileirada: false,
+          mensagem: 'Seu pedido ficou anotado pro Alex, mas a fila automática não respondeu agora. Tenta de novo em instantes.' };
+        console.error('Pedido automático falhou:', e.message);
+      }
+      db.pedidos.unshift({ id: idNovo(), nome, pedido, origem,
+        musicaEncontrada: resultado.musica || '', anuncio: resultado.anuncio || '', enfileirada: !!resultado.enfileirada,
+        encontrada: !!resultado.encontrada, tocado: false, quando: Date.now() });
       db.pedidos = db.pedidos.slice(0, 300); salvar();
-      return responde(res, 200, { ok: true });
+      return responde(res, 200, { ok: true, encontrada: !!resultado.encontrada,
+        enfileirada: !!resultado.enfileirada, jaNaFila: !!resultado.jaNaFila,
+        musica: resultado.musica || '', anuncio: resultado.anuncio || '', posicaoFila: resultado.posicaoFila || null,
+        mensagem: resultado.mensagem });
     }
     if (p === '/api/recado') {
       const nome = texto(corpo.nome, 60), txt = texto(corpo.texto, 300);

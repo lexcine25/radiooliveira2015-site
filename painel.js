@@ -619,6 +619,16 @@ async function garantirPedidosSemEspera() {
     ", request_threshold=" + atual.request_threshold + ".");
   return false;
 }
+/* O servidor recusa pedido por motivos diferentes, cada um com sua
+   mensagem em inglês. Tratar todos como "erro" foi o que fez o Alex
+   ver "a fila automática não respondeu" em 21/12/2026 ao pedir
+   "Amado Batista - Amar Amar": a música mora numa playlist agendada
+   da grade, que não estava liberada para pedidos, e a recusa
+   ("cannot be requested") nem era reconhecida para tentar de novo. */
+const RE_PEDIDO_JA_NA_FILA = /already requested|already.*pending|already enqueued/i;
+const RE_PEDIDO_RECENTE = /too recently|submitted a request too recently/i;
+const RE_PEDIDO_RECUSADO = /cannot be requested|not requestable|does not accept|accept requests|could not be found/i;
+const ESPERA_PEDIDO_RECENTE_MS = Number(process.env.PEDIDO_ESPERA_MS) || 16000;
 async function enfileirarMedia(media) {
   let unique = media && (media.uniqueId || media.unique_id);
   const id = media && (media.id || media.media_id);
@@ -631,17 +641,39 @@ async function enfileirarMedia(media) {
     pedidosSemEspera = false;
     logPainel("Não consegui zerar a espera dos pedidos: " + e.message);
   });
+  const pedir = () => azura("POST", S + "/request/" + encodeURIComponent(unique), {});
   try {
-    return await azura("POST", S + "/request/" + encodeURIComponent(unique), {});
+    return await pedir();
   } catch (e) {
-    /* Estação com pedidos desligados recusa o pedido ("does not currently
-       accept requests" — erro que o Alex viu). Liga os pedidos no perfil
-       da estação e tenta uma vez de novo. */
-    if (!/accept requests|not requestable/i.test(e.message || "")) throw e;
-    await garantirPedidosSemEspera();
+    const msg = e.message || "";
+    /* Já pedida e ainda na fila: não é erro, ela vai tocar. */
+    if (RE_PEDIDO_JA_NA_FILA.test(msg)) return { jaNaFila: true, mensagem: msg };
+    /* Pedido logo depois de outro (o anúncio entra segundos antes da
+       música): o servidor pede uma espera curta. Espera e tenta de
+       novo sozinho, sem o ouvinte precisar pedir outra vez. */
+    if (RE_PEDIDO_RECENTE.test(msg)) {
+      await new Promise(r => setTimeout(r, ESPERA_PEDIDO_RECENTE_MS));
+      try { return await pedir(); }
+      catch (e2) {
+        if (RE_PEDIDO_JA_NA_FILA.test(e2.message || ""))
+          return { jaNaFila: true, mensagem: e2.message };
+        throw e2;
+      }
+    }
+    /* Estação com pedidos desligados ou música fora de playlist
+       liberada ("does not currently accept requests" / "cannot be
+       requested"). Liga os pedidos no perfil e nas playlists —
+       inclusive as agendadas da grade — e tenta uma vez de novo. */
+    if (!RE_PEDIDO_RECUSADO.test(msg)) throw e;
+    await garantirPedidosSemEspera().catch(() => {});
     if (typeof garantirPlaylistsPedidos === "function")
       await garantirPlaylistsPedidos().catch(() => {});
-    return azura("POST", S + "/request/" + encodeURIComponent(unique), {});
+    try { return await pedir(); }
+    catch (e2) {
+      if (RE_PEDIDO_JA_NA_FILA.test(e2.message || ""))
+        return { jaNaFila: true, mensagem: e2.message };
+      throw e2;
+    }
   }
 }
 
@@ -761,18 +793,29 @@ async function carregarBibliotecaPedidos() {
   try { return await cacheBibliotecaPedidos.promessa; }
   catch (e) { cacheBibliotecaPedidos.promessa = null; throw e; }
 }
+function ehPlaylistInsercao(pl) {
+  const nome = String((pl && pl.name) || "").trim();
+  return /^(vinhetas|hora certa.*|disparos de texto|comerciais?|spots?|jingles?|propagandas?)$/i.test(nome);
+}
 let promessaPlaylistsPedidos = null;
 async function garantirPlaylistsPedidos(ids) {
   const alvo = Array.isArray(ids) && ids.length
     ? new Set(ids.map(Number).filter(Boolean)) : null;
   /* Com a música já escolhida, liga só a(s) playlist(s) dela: rápido e
-     sem mexer nas outras. Sem alvo, liga todas as de música. */
+     sem mexer nas outras. Sem alvo, liga todas as de música.
+     IMPORTANTE: as playlists da grade são agendadas (type diferente de
+     "default") e é nelas que as músicas moram — liberar só playlist
+     comum deixava a música pedida fora dos pedidos e o servidor
+     recusava (21/12/2026). Só inserção (vinheta, hora certa, disparo,
+     comercial) fica de fora. */
   if (!alvo && promessaPlaylistsPedidos) return promessaPlaylistsPedidos;
   const trabalho = (async () => {
     const lista = await listarPlaylists();
     const pendentes = lista.filter(pl =>
       (!alvo || alvo.has(Number(pl.id))) &&
-      ehPlaylistMusica(pl) && pl.include_in_requests !== true);
+      !ehPlaylistInsercao(pl) &&
+      !(pl.is_jingle && !/^pedidos dos ouvintes$/i.test(String(pl.name || "").trim())) &&
+      pl.include_in_requests !== true);
     const ajustadas = [];
     for (let i = 0; i < pendentes.length; i += 4) {
       const lote = pendentes.slice(i, i + 4);
@@ -788,6 +831,55 @@ async function garantirPlaylistsPedidos(ids) {
   promessaPlaylistsPedidos = trabalho;
   try { return await promessaPlaylistsPedidos; }
   catch (e) { promessaPlaylistsPedidos = null; throw e; }
+}
+/* Playlist própria dos pedidos: nunca toca sozinha (uma vez a cada
+   10.000 músicas, quem dispara é o pedido), mas garante que qualquer
+   música da biblioteca possa ser pedida — mesmo se ela só estiver
+   numa playlist agendada desligada fora do horário, ou em nenhuma
+   playlist. Sem isto o servidor recusa com "cannot be requested". */
+const CAMPOS_PLAYLIST_PEDIDOS_OUVINTE = {
+  name: "Pedidos dos Ouvintes",
+  type: "once_per_x_songs",
+  play_per_songs: 10000,
+  is_enabled: true,
+  is_jingle: true,
+  include_in_requests: true,
+  avoid_duplicates: false
+};
+async function garantirPlaylistPedidosOuvinte() {
+  const lista = await listarPlaylists();
+  let playlist = lista.find(p =>
+    /^pedidos dos ouvintes$/i.test(String(p.name || "").trim())) || null;
+  if (!playlist) {
+    playlist = await azura("POST", S + "/playlists",
+      Object.assign({}, CAMPOS_PLAYLIST_PEDIDOS_OUVINTE));
+  } else {
+    const divergente = Object.entries(CAMPOS_PLAYLIST_PEDIDOS_OUVINTE)
+      .some(([campo, valor]) => playlist[campo] !== valor);
+    if (divergente)
+      playlist = await atualizarPlaylist(playlist.id, CAMPOS_PLAYLIST_PEDIDOS_OUVINTE);
+  }
+  if (!playlist || !playlist.id)
+    throw new Error("Não consegui preparar a playlist Pedidos dos Ouvintes no servidor.");
+  return playlist;
+}
+async function liberarMusicaParaPedido(item) {
+  /* Coloca a música escolhida na playlist de pedidos (preservando as
+     playlists que ela já tem) e libera as playlists dela. Qualquer
+     falha aqui é registrada, mas não cancela o pedido: a outra via
+     pode funcionar sozinha. */
+  try {
+    const playlist = await garantirPlaylistPedidosOuvinte();
+    const atribuicao = await atribuirArquivosPlaylist(
+      [{ id: item.id, nome: item.nome, playlists: null }], playlist.id);
+    if (atribuicao.falhas.length)
+      logPainel("Pedido automático: não consegui colocar a música na " +
+        "playlist de pedidos: " + atribuicao.falhas[0].erro);
+  } catch (e) {
+    logPainel("Pedido automático: playlist de pedidos não conferiu: " + e.message);
+  }
+  await garantirPlaylistsPedidos(item.playlists).catch(e =>
+    logPainel("Pedido automático: playlists não conferiram: " + e.message));
 }
 /* O AutoDJ monta a fila algumas músicas à frente: sem limpar essa
    fila já montada, o pedido só tocava depois de todas elas (foi o que
@@ -848,6 +940,20 @@ function textoAnuncioPedido(nome, item) {
     (artista ? ", de " + artista : "") +
     ", vai tocar agora pra você, meu amigo ouvinte!";
 }
+function indiceMusicaNaFila(itensFila, escolhida) {
+  const tituloAlvo = normalizarPedido(escolhida.titulo);
+  const artistaAlvo = normalizarPedido(escolhida.artista);
+  return (itensFila || []).findIndex(item => {
+    if (!item || item.is_played) return false;
+    const m = item.media || item.song || item;
+    if (String(item.media_id || m.media_id || "") === String(escolhida.id)) return true;
+    if (escolhida.uniqueId &&
+        String(m.unique_id || item.unique_id || "") === String(escolhida.uniqueId)) return true;
+    return !!(item.is_request && tituloAlvo &&
+      normalizarPedido(m.title || m.titulo) === tituloAlvo &&
+      (!artistaAlvo || normalizarPedido(m.artist || m.artista) === artistaAlvo));
+  });
+}
 async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
   const pedido = String(pedidoBruto || "").replace(/\s+/g, " ").trim().slice(0, 200);
   if (tokensPedido(pedido).length < 1)
@@ -860,8 +966,6 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
       mensagem: "Não achei essa música na biblioteca da rádio. Seu pedido ficou anotado pro Alex. " +
         "Confere o nome do cantor e da música e tenta de novo." };
   }
-  await garantirPlaylistsPedidos(escolhida.playlists).catch(e =>
-    logPainel("Pedido automático: playlists não conferiram: " + e.message));
   const rotulo = rotuloMusicaPedido(escolhida);
   const chave = String(escolhida.uniqueId || escolhida.id);
   const recente = pedidosRecentes.get(chave);
@@ -870,9 +974,25 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
       musica: rotulo,
       mensagem: "🎵 " + rotulo + " já está na fila da rádio. Fique ligado!" };
   }
+  /* Se a música já está pedida na fila do servidor (ex.: pediu, o site
+     reiniciou numa publicação e pediu de novo), avisa que já está na
+     fila em vez de anunciar de novo e tomar recusa do servidor. */
+  try {
+    const filaAtual = itensDaFila(await azura("GET", S + "/queue"));
+    if (indiceMusicaNaFila(filaAtual, escolhida) >= 0) {
+      pedidosRecentes.set(chave, Date.now());
+      return { ok: true, encontrada: true, enfileirada: true, jaNaFila: true,
+        musica: rotulo,
+        mensagem: "🎵 " + rotulo + " já está na fila da rádio. Fique ligado!" };
+    }
+  } catch {}
+  /* Libera a música para pedido antes de enfileirar: playlist própria
+     de pedidos + playlists dela (inclusive agendada da grade). */
+  await liberarMusicaParaPedido(escolhida);
   pedidosRecentes.set(chave, Date.now());
   const anuncio = textoAnuncioPedido(nomeOuvinte, escolhida);
   let anuncioEnfileirado = false;
+  let jaNaFilaServidor = false;
   try {
     /* Anúncio primeiro, música logo depois: os dois entram na mesma
        fila, então o locutor anuncia e a pedida toca em seguida. Se a
@@ -885,14 +1005,25 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
       logPainel("Anúncio do pedido não entrou (" + e.message +
         "); a música vai tocar sem anúncio desta vez.");
     }
+    let resultadoFila;
     try {
-      await enfileirarMedia(escolhida);
+      resultadoFila = await enfileirarMedia(escolhida);
     } catch (e) {
-      await enfileirarMedia(escolhida); /* uma nova tentativa */
+      resultadoFila = await enfileirarMedia(escolhida); /* uma nova tentativa */
     }
+    if (resultadoFila && resultadoFila.jaNaFila) jaNaFilaServidor = true;
     await limparFilaParaPedido();
   } catch (e) {
     pedidosRecentes.delete(chave);
+    /* Tocou há pouco (a música ou o cantor): resposta clara para o
+       ouvinte, nunca o erro genérico de "fila não respondeu". */
+    if (/played too recently|recently played/i.test(e.message || "")) {
+      logPainel("Pedido automático recusado por tocar há pouco: " + rotulo + ".");
+      return { ok: true, encontrada: true, enfileirada: false, musica: rotulo,
+        mensagem: "🎵 " + rotulo + " tocou há pouco na rádio. " +
+          "Espera um pouquinho e pede de novo, ou pede outra música!" };
+    }
+    logPainel("Pedido automático falhou para " + rotulo + ": " + e.message);
     throw e;
   }
   let posicaoFila = null;
@@ -901,20 +1032,15 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
     await new Promise(r => setTimeout(r, 1500));
     const itensFila = itensDaFila(await azura("GET", S + "/queue"))
       .filter(item => item && !item.is_played);
-    const tituloAlvo = normalizarPedido(escolhida.titulo);
-    const artistaAlvo = normalizarPedido(escolhida.artista);
-    const indice = itensFila.findIndex(item => {
-      const m = item.media || item.song || item;
-      if (String(item.media_id || m.media_id || "") === String(escolhida.id)) return true;
-      if (escolhida.uniqueId &&
-          String(m.unique_id || item.unique_id || "") === String(escolhida.uniqueId)) return true;
-      return !!(item.is_request && tituloAlvo &&
-        normalizarPedido(m.title || m.titulo) === tituloAlvo &&
-        (!artistaAlvo || normalizarPedido(m.artist || m.artista) === artistaAlvo));
-    });
+    const indice = indiceMusicaNaFila(itensFila, escolhida);
     if (indice >= 0) posicaoFila = indice + 1;
   } catch {}
   logPainel("Pedido automático enfileirado: " + rotulo + ".");
+  if (jaNaFilaServidor) {
+    return { ok: true, encontrada: true, enfileirada: true, jaNaFila: true,
+      musica: rotulo, anuncio: anuncioEnfileirado ? anuncio : "", posicaoFila,
+      mensagem: "🎵 " + rotulo + " já está na fila da rádio. Fique ligado!" };
+  }
   return { ok: true, encontrada: true, enfileirada: true, musica: rotulo,
     anuncio: anuncioEnfileirado ? anuncio : "", posicaoFila,
     mensagem: "🎵 Pedido feito! " + rotulo +

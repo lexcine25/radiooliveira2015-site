@@ -587,9 +587,12 @@ const S = "/api/station/" + STATION_ID;
    é o pedido: POST /request/{unique_id do arquivo}. */
 let pedidosSemEspera = false;
 function pedidosConferem(estacao) {
+  const bc = estacao && estacao.backend_config && typeof estacao.backend_config === "object"
+    ? estacao.backend_config : {};
   return !!(estacao && estacao.enable_requests &&
     Number(estacao.request_delay) === 0 &&
-    Number(estacao.request_threshold) === 0);
+    Number(estacao.request_threshold) === 0 &&
+    Number(bc.autodj_queue_length || 3) <= 2);
 }
 async function garantirPedidosSemEspera() {
   /* Pedido no servidor espera de 5 a 10 minutos por padrão (request_delay)
@@ -602,6 +605,10 @@ async function garantirPedidosSemEspera() {
   if (pedidosConferem(estacao)) { pedidosSemEspera = true; return true; }
   const conferido = await atualizarPerfilEstacao(e => {
     e.enable_requests = true; e.request_delay = 0; e.request_threshold = 0;
+    /* Fila curta: o AutoDJ escolhe poucas músicas à frente, então um
+       pedido não fica esperando várias músicas já montadas. */
+    if (!e.backend_config || typeof e.backend_config !== "object") e.backend_config = {};
+    e.backend_config.autodj_queue_length = 2;
   });
   if (pedidosConferem(conferido && conferido.estacao)) {
     pedidosSemEspera = true; return true;
@@ -630,8 +637,10 @@ async function enfileirarMedia(media) {
     /* Estação com pedidos desligados recusa o pedido ("does not currently
        accept requests" — erro que o Alex viu). Liga os pedidos no perfil
        da estação e tenta uma vez de novo. */
-    if (!/accept requests/i.test(e.message || "")) throw e;
+    if (!/accept requests|not requestable/i.test(e.message || "")) throw e;
     await garantirPedidosSemEspera();
+    if (typeof garantirPlaylistsPedidos === "function")
+      await garantirPlaylistsPedidos().catch(() => {});
     return azura("POST", S + "/request/" + encodeURIComponent(unique), {});
   }
 }
@@ -728,14 +737,14 @@ function escolherMusicaPedido(pedido, itens) {
 }
 let cacheBibliotecaPedidos = { quando: 0, itens: [], promessa: null };
 async function carregarBibliotecaPedidos() {
-  if (Date.now() - cacheBibliotecaPedidos.quando < 5 * 60 * 1000 &&
+  if (Date.now() - cacheBibliotecaPedidos.quando < 15 * 60 * 1000 &&
       cacheBibliotecaPedidos.itens.length) return cacheBibliotecaPedidos.itens;
   if (cacheBibliotecaPedidos.promessa) return cacheBibliotecaPedidos.promessa;
   cacheBibliotecaPedidos.promessa = (async () => {
     const { pastas } = await listarPastasBiblioteca();
     const vistos = new Map();
-    for (let i = 0; i < pastas.length; i += 3) {
-      const lote = await Promise.all(pastas.slice(i, i + 3).map(pasta =>
+    for (let i = 0; i < pastas.length; i += 6) {
+      const lote = await Promise.all(pastas.slice(i, i + 6).map(pasta =>
         listarArquivosPasta(pasta).catch(e => {
           logPainel("Pedido automático: não consegui ler a pasta " +
             (pasta || "raiz") + ": " + e.message);
@@ -753,22 +762,73 @@ async function carregarBibliotecaPedidos() {
   catch (e) { cacheBibliotecaPedidos.promessa = null; throw e; }
 }
 let promessaPlaylistsPedidos = null;
-async function garantirPlaylistsPedidos() {
-  if (promessaPlaylistsPedidos) return promessaPlaylistsPedidos;
-  promessaPlaylistsPedidos = (async () => {
+async function garantirPlaylistsPedidos(ids) {
+  const alvo = Array.isArray(ids) && ids.length
+    ? new Set(ids.map(Number).filter(Boolean)) : null;
+  /* Com a música já escolhida, liga só a(s) playlist(s) dela: rápido e
+     sem mexer nas outras. Sem alvo, liga todas as de música. */
+  if (!alvo && promessaPlaylistsPedidos) return promessaPlaylistsPedidos;
+  const trabalho = (async () => {
     const lista = await listarPlaylists();
+    const pendentes = lista.filter(pl =>
+      (!alvo || alvo.has(Number(pl.id))) &&
+      ehPlaylistMusica(pl) && pl.include_in_requests !== true);
     const ajustadas = [];
-    for (const pl of lista) {
-      if (!ehPlaylistMusica(pl) || pl.include_in_requests === true) continue;
-      await atualizarPlaylist(pl.id, { include_in_requests: true });
-      ajustadas.push(pl.name);
+    for (let i = 0; i < pendentes.length; i += 4) {
+      const lote = pendentes.slice(i, i + 4);
+      await Promise.all(lote.map(pl =>
+        atualizarPlaylist(pl.id, { include_in_requests: true })));
+      ajustadas.push(...lote.map(pl => pl.name));
     }
     if (ajustadas.length)
       logPainel("Pedido automático ligado nas playlists: " + ajustadas.join(", ") + ".");
     return ajustadas;
   })();
+  if (alvo) return trabalho;
+  promessaPlaylistsPedidos = trabalho;
   try { return await promessaPlaylistsPedidos; }
   catch (e) { promessaPlaylistsPedidos = null; throw e; }
+}
+/* O AutoDJ monta a fila algumas músicas à frente: sem limpar essa
+   fila já montada, o pedido só tocava depois de todas elas (foi o que
+   o Alex viu em 21/12/2026: pediu no site e não tocou). Depois de
+   enfileirar anúncio + música, tiramos da fila as músicas comuns ainda
+   não enviadas ao AutoDJ, para ele remontar a fila começando pelo
+   pedido. Nunca apaga pedido de ouvinte, vinheta, hora certa, disparo
+   nem comercial, e não mexe no item já enviado ao AutoDJ (a próxima
+   música já carregada pode tocar antes do anúncio — no máximo uma). */
+function itensDaFila(dados) {
+  return Array.isArray(dados) ? dados
+    : (dados && (dados.rows || dados.items || dados.queue)) || [];
+}
+function itemProtegidoDaFila(item) {
+  if (!item || item.is_request || item.sent_to_autodj || item.is_played) return true;
+  const nomePlaylist = typeof item.playlist === "string" ? item.playlist
+    : (item.playlist && item.playlist.name) || "";
+  const texto = normalizarPedido([nomePlaylist,
+    item.song && item.song.title, item.song && item.song.artist].join(" "));
+  return /(^| )(vinheta|vinhetas|hora certa|disparo|disparos|comercial|comerciais|spot|spots|jingle|jingles|propaganda|propagandas)( |$)/.test(texto);
+}
+async function limparFilaParaPedido() {
+  let removidos = 0;
+  try {
+    const itens = itensDaFila(await azura("GET", S + "/queue"));
+    for (const item of itens) {
+      if (!item || !item.id || itemProtegidoDaFila(item)) continue;
+      try {
+        await azura("DELETE", S + "/queue/" + encodeURIComponent(item.id));
+        removidos++;
+      } catch (e) {
+        logPainel("Pedido automático: não consegui tirar um item da fila: " + e.message);
+      }
+    }
+    if (removidos)
+      logPainel("Pedido automático: tirei " + removidos +
+        " música(s) já montada(s) da frente do pedido.");
+  } catch (e) {
+    logPainel("Pedido automático: não consegui limpar a fila montada: " + e.message);
+  }
+  return removidos;
 }
 const pedidosRecentes = new Map();
 function nomeOuvinteAnuncio(nome) {
@@ -793,8 +853,6 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
   if (tokensPedido(pedido).length < 1)
     return { ok: false, encontrada: false, enfileirada: false,
       mensagem: "Escreve o nome do cantor e da música. Ex.: Ana Castela - Pipoco." };
-  await garantirPlaylistsPedidos().catch(e =>
-    logPainel("Pedido automático: playlists não conferiram: " + e.message));
   const itens = await carregarBibliotecaPedidos();
   const { escolhida, sugestoes } = escolherMusicaPedido(pedido, itens);
   if (!escolhida) {
@@ -802,6 +860,8 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
       mensagem: "Não achei essa música na biblioteca da rádio. Seu pedido ficou anotado pro Alex. " +
         "Confere o nome do cantor e da música e tenta de novo." };
   }
+  await garantirPlaylistsPedidos(escolhida.playlists).catch(e =>
+    logPainel("Pedido automático: playlists não conferiram: " + e.message));
   const rotulo = rotuloMusicaPedido(escolhida);
   const chave = String(escolhida.uniqueId || escolhida.id);
   const recente = pedidosRecentes.get(chave);
@@ -830,18 +890,27 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
     } catch (e) {
       await enfileirarMedia(escolhida); /* uma nova tentativa */
     }
+    await limparFilaParaPedido();
   } catch (e) {
     pedidosRecentes.delete(chave);
     throw e;
   }
   let posicaoFila = null;
   try {
-    const fila = await azura("GET", S + "/queue");
-    const itensFila = Array.isArray(fila) ? fila : (fila.rows || fila.items || fila.queue || []);
+    /* Dá um instante para o AutoDJ remontar a fila já com o pedido. */
+    await new Promise(r => setTimeout(r, 1500));
+    const itensFila = itensDaFila(await azura("GET", S + "/queue"))
+      .filter(item => item && !item.is_played);
+    const tituloAlvo = normalizarPedido(escolhida.titulo);
+    const artistaAlvo = normalizarPedido(escolhida.artista);
     const indice = itensFila.findIndex(item => {
       const m = item.media || item.song || item;
-      return String(m.id || item.media_id || "") === String(escolhida.id) ||
-        String(m.unique_id || item.unique_id || "") === String(escolhida.uniqueId || "");
+      if (String(item.media_id || m.media_id || "") === String(escolhida.id)) return true;
+      if (escolhida.uniqueId &&
+          String(m.unique_id || item.unique_id || "") === String(escolhida.uniqueId)) return true;
+      return !!(item.is_request && tituloAlvo &&
+        normalizarPedido(m.title || m.titulo) === tituloAlvo &&
+        (!artistaAlvo || normalizarPedido(m.artist || m.artista) === artistaAlvo));
     });
     if (indice >= 0) posicaoFila = indice + 1;
   } catch {}
@@ -849,7 +918,9 @@ async function pedirMusicaAutomatico(pedidoBruto, nomeOuvinte) {
   return { ok: true, encontrada: true, enfileirada: true, musica: rotulo,
     anuncio: anuncioEnfileirado ? anuncio : "", posicaoFila,
     mensagem: "🎵 Pedido feito! " + rotulo +
-      " entrou na fila. Quando a música atual terminar, o locutor anuncia seu nome e ela toca. Fique ligado na Radiooliveira2015!" };
+      " entrou na fila, na frente das próximas. Assim que terminar a música atual" +
+      (posicaoFila && posicaoFila > 2 ? " e a que já estava enfileirada" : "") +
+      ", o locutor anuncia seu nome e ela toca. Fique ligado na Radiooliveira2015!" };
 }
 
 /* ---------- hora certa e vinhetas ----------

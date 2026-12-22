@@ -6447,7 +6447,13 @@ async function api(req, res, url) {
       const b = await lerJSON(req);
       const acao = textoLimpo(b.acao, 20);
       const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(Number).filter(n => n > 0))].slice(0, 100);
-      if (!ids.length) return json(res, 400, { erro: "Marque pelo menos uma música." });
+      /* Arquivos não processados (duração —) vêm sem id da biblioteca;
+         eles são identificados pelo caminho e apagados/movidos pela
+         operação em lote do servidor, que aceita caminhos. */
+      const caminhos = [...new Set((Array.isArray(b.caminhos) ? b.caminhos : [])
+        .map(c => String(c || "").replace(/^\/+/, "").trim())
+        .filter(c => c && !c.includes("..")))].slice(0, 100);
+      if (!ids.length && !caminhos.length) return json(res, 400, { erro: "Marque pelo menos uma música." });
       if (acao === "excluir" && b.confirmar !== true)
         return json(res, 400, { erro: "Confirme para apagar as músicas marcadas." });
       const playlistId = Number(b.playlistId) || 0;
@@ -6506,14 +6512,23 @@ async function api(req, res, url) {
           }
         } catch (e) { resultados.push({ id, ok: false, erro: e.message }); }
       }
+      for (const caminho of caminhos) {
+        try {
+          const lote = acao === "excluir" ? { do: "delete", files: [caminho] }
+            : acao === "mover" ? { do: "move", files: [caminho], directory: pastaDestino }
+            : { do: "playlist", files: [caminho], playlists: [playlistId] };
+          await azura("POST", S + "/batch/media", lote);
+          resultados.push({ id: null, caminho, ok: true });
+        } catch (e) { resultados.push({ id: null, caminho, ok: false, erro: e.message }); }
+      }
       const okQtd = resultados.filter(r => r.ok).length;
       if (okQtd) invalidarCacheBiblioteca();
       const rotulo = acao === "excluir" ? "apagada(s)" : acao === "playlist"
         ? "colocada(s) na playlist" : "movida(s) de pasta";
-      logPainel("Operação em massa (" + acao + "): " + okQtd + " de " + ids.length + ".");
+      logPainel("Operação em massa (" + acao + "): " + okQtd + " de " + (ids.length + caminhos.length) + ".");
       return json(res, 200, { ok: okQtd > 0, resultados,
-        mensagem: okQtd + " de " + ids.length + " música(s) " + rotulo + "." +
-          (okQtd < ids.length ? " As que falharam estão marcadas na lista." : "") });
+        mensagem: okQtd + " de " + (ids.length + caminhos.length) + " música(s) " + rotulo + "." +
+          (okQtd < ids.length + caminhos.length ? " As que falharam estão marcadas na lista." : "") });
     }
     if (rota === "/painel/api/renomear-arquivo" && req.method === "POST") {
       const b = await lerJSON(req);
@@ -6651,8 +6666,10 @@ async function api(req, res, url) {
     if (rota === "/painel/api/arquivo-apagar" && req.method === "POST") {
       const b = await lerJSON(req);
       const id = Number(b.id || b.arquivoId);
-      if (!id || b.confirmar !== true) return json(res, 400, { erro: "Confirme para apagar o arquivo do servidor." });
-      await azura("DELETE", S + "/file/" + id);
+      const caminho = String(b.caminho || "").replace(/^\/+/, "").trim();
+      if ((!id && !caminho) || caminho.includes("..") || b.confirmar !== true) return json(res, 400, { erro: "Confirme para apagar o arquivo do servidor." });
+      if (id) await azura("DELETE", S + "/file/" + id);
+      else await azura("POST", S + "/batch/media", { do: "delete", files: [caminho] });
       invalidarCacheBiblioteca();
       logPainel("Arquivo apagado da biblioteca (id " + id + ").");
       return json(res, 200, { ok: true, mensagem: "Arquivo apagado do servidor." });

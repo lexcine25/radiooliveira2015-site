@@ -2823,6 +2823,47 @@ async function criarPastaBiblioteca(nomeBruto) {
   }
   return { caminho: confirmada || alvo.caminho, nome: alvo.nome, jaExistia: false };
 }
+/* Apagar uma pasta da biblioteca — SÓ se ela estiver vazia de verdade.
+   O Alex pediu em 22/12/2026 para excluir a pasta "Sertanejo batidao"
+   depois de juntar as músicas dela na "SERTANEJOS 2024-2025": as 4
+   restantes foram apagadas, a pasta zerou, mas o nome continuou na
+   lista porque o painel não tinha como apagar pasta. Aqui conferimos
+   no servidor, na hora: a pasta tem que existir, não pode ter música
+   nem subpasta dentro, e só então mandamos o delete em lote pelo
+   caminho. Se ainda sobrar qualquer coisa dentro, nada é apagado.
+   Depois relê a lista de pastas e só confirma se ela sumiu mesmo. */
+async function apagarPastaVaziaBiblioteca(nomeBruto) {
+  const alvo = normalizarCaminhoPastaNova(nomeBruto);
+  const existentes = await pastasDoServidor();
+  const caminho = existentes.find(p => p.toLowerCase() === alvo.caminho.toLowerCase());
+  if (!caminho) {
+    const e = new Error("Não achei a pasta \"" + alvo.caminho + "\" no servidor. Ela já pode ter sido apagada — atualize a lista de pastas.");
+    e.status = 404; throw e;
+  }
+  const subpastas = existentes.filter(p =>
+    p.toLowerCase().startsWith(caminho.toLowerCase() + "/"));
+  if (subpastas.length) {
+    const e = new Error("A pasta \"" + caminho + "\" ainda tem " + subpastas.length +
+      " pasta(s) dentro dela, então não apaguei nada. Esvazie as pastas de dentro primeiro.");
+    e.status = 409; throw e;
+  }
+  const lista = await azura("GET", S + "/files/list?currentDirectory=" +
+    encodeURIComponent(caminho));
+  const itens = Array.isArray(lista) ? lista : (lista.files || lista.items || lista.rows || []);
+  if (itens.length) {
+    const e = new Error("A pasta \"" + caminho + "\" ainda tem " + itens.length +
+      " item(ns) dentro dela, então não apaguei nada. Mova ou apague as músicas primeiro e tente de novo.");
+    e.status = 409; throw e;
+  }
+  await azuraLoteArquivos({ do: "delete", files: [caminho] });
+  const depois = await pastasDoServidor().catch(() => null);
+  if (depois && depois.some(p => p.toLowerCase() === caminho.toLowerCase())) {
+    const e = new Error("O servidor aceitou apagar a pasta \"" + caminho +
+      "\", mas ela ainda aparece na lista. Atualize a lista de pastas e confira antes de tentar de novo.");
+    e.status = 502; throw e;
+  }
+  return { caminho, nome: caminho.split("/").pop() };
+}
 /* Atribui os arquivos à playlist preservando as outras playlists de
    cada um (mesmo PUT /file/{id} do editor/upload). Sem atribuição em
    lote conhecida nesta API: 4 em paralelo para os 1.440 não demorarem
@@ -5205,6 +5246,22 @@ async function api(req, res, url) {
         mensagem: pasta.jaExistia
           ? "A pasta \"" + pasta.caminho + "\" já existia no servidor. Ela já está aberta para você adicionar as músicas."
           : "Pasta \"" + pasta.caminho + "\" criada no servidor! Ela já está aberta: é só enviar as músicas que você quer colocar nela."
+      });
+    }
+    /* Apagar pasta vazia (ex.: a "Sertanejo batidao" zerada em
+       22/12/2026): só apaga se estiver vazia de verdade no servidor,
+       com confirmação — pasta com música dentro nunca é apagada aqui. */
+    if (rota === "/painel/api/pastas/apagar" && req.method === "POST") {
+      const b = await lerJSON(req);
+      if (b.confirmar !== true)
+        return json(res, 400, { erro: "Confirme para apagar a pasta vazia do servidor." });
+      const pasta = await apagarPastaVaziaBiblioteca(b.nome);
+      invalidarCacheBiblioteca();
+      logPainel("Pasta vazia apagada do servidor: \"" + pasta.caminho + "\".");
+      return json(res, 200, {
+        ok: true,
+        pasta: { caminho: pasta.caminho, nome: pasta.nome },
+        mensagem: "Pasta \"" + pasta.caminho + "\" apagada do servidor. Ela não aparece mais na lista de pastas."
       });
     }
 
@@ -8117,7 +8174,7 @@ function ouvir(){
 </script></body></html>`;
 }
 
-module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, chavesMusicaPedido, registroBloqueioMusica, limitePessoaPedido, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, limparNomeFalado, montarSsmlFalado, gerarAudioTexto, acrescentarSilencioMp3, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida, normalizarCaminhoPastaNova, criarPastaBiblioteca, carregarBibliotecaPedidos, invalidarCacheBiblioteca, ehCopiaDaMusicaPedida, limparFilaParaPedido, vigiaFilaPedidos,
+module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, chavesMusicaPedido, registroBloqueioMusica, limitePessoaPedido, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, limparNomeFalado, montarSsmlFalado, gerarAudioTexto, acrescentarSilencioMp3, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida, normalizarCaminhoPastaNova, criarPastaBiblioteca, apagarPastaVaziaBiblioteca, carregarBibliotecaPedidos, invalidarCacheBiblioteca, ehCopiaDaMusicaPedida, limparFilaParaPedido, vigiaFilaPedidos,
   itemCasaChavesBloqueio, removerAnuncioDaFila, musicaTocandoOuSeguinte,
   garantirPlaylistPedidosOuvinte, garantirPlaylistDisparos,
   garantirPlaylistHoraMinutos };

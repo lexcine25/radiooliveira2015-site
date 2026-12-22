@@ -170,7 +170,8 @@ canvas.chart{width:100%;height:190px;display:block}
  .topbar .quem{display:flex;align-items:center;gap:10px;font-weight:700}
  .topbar .pers{display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:15px}
  .sidebar{display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:118px;z-index:50;background:linear-gradient(180deg,#141b3d,#0a1030);color:#fff;padding:16px 8px 0;overflow:hidden}
- .sidebar #sideList{flex:1;overflow-y:auto;min-height:0;padding-bottom:8px}
+ .sidebar #sideList{flex:1;overflow-y:auto;min-height:0;padding-bottom:8px;scrollbar-width:none;-ms-overflow-style:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+ .sidebar #sideList::-webkit-scrollbar{width:0;height:0;display:none}
  body.menu-aberto .sidebar{width:248px}
  .sidebar .slogo{width:96px;margin:2px auto 14px;display:block}
  body.menu-aberto .sidebar .slogo{width:190px}
@@ -1106,16 +1107,26 @@ body.escuro .chave-nova{background:#1d2752}
 </header>
 
 <aside class="sidebar" id="sidebar" aria-label="Menu do painel">
-  <button class="logo-dashboard" onclick="destino('Dashboard')" title="Voltar ao Dashboard" aria-label="Voltar ao Dashboard"><img class="slogo" src="logo-ro2015.webp" alt="RO2015 Streaming"></button>
+  <button class="logo-dashboard" id="btnLogoMenu" onclick="alternarMenuLateral()" title="Expandir ou recolher o menu" aria-label="Expandir ou recolher o menu" aria-controls="sideList" aria-expanded="false"><img class="slogo" src="logo-ro2015.webp" alt="RO2015 Streaming"></button>
   <button class="sitem sbuscar-icone" onclick="focarBuscaPainel()" aria-label="Buscar no painel"><span class="sic">⌕</span><span class="snome">Buscar</span></button>
   <div class="ssearch-wrap">
     <input class="ssearch" id="sideSearch" placeholder="⌕ Buscar no painel" oninput="filtrarSidebar(this.value)">
     <span class="ctrlk">Ctrl K</span>
   </div>
   <div id="sideList"></div>
-  <button class="sitem expandir" id="btnExpandir" onclick="alternarMenuLateral()"><span class="sic">▦</span><span id="expandirTxt">Expandir o menu</span></button>
+  <button class="sitem expandir" id="btnExpandir" onclick="alternarMenuLateral()" aria-controls="sideList" aria-expanded="false"><span class="sic">▦</span><span id="expandirTxt">Expandir o menu</span></button>
   <div class="srodape"><span class="rodape-longo">© 2018–2026 Streaming RO2015 · </span><span class="rodape-curto">© RO2015<br></span><button onclick="destino('Ajuda/Tutoriais')">Ajuda</button></div>
 </aside>
+<script>
+try{
+  if(localStorage.getItem("ro2015-menu-lateral")==="aberto"){
+    document.body.classList.add("menu-aberto");
+    document.getElementById("expandirTxt").textContent="Recolher o menu";
+    document.getElementById("btnExpandir").setAttribute("aria-expanded","true");
+    document.getElementById("btnLogoMenu").setAttribute("aria-expanded","true");
+  }
+}catch(e){}
+</script>
 <div class="drawer" id="drawer">
   <div class="shade" onclick="fecharMenu()"></div>
   <nav class="panel">
@@ -2247,10 +2258,7 @@ $("sideList").innerHTML = MENU.map((m,i)=> m.sub ?
 ).join("")+
   '<div class="swrap"><button class="sitem" onclick="sair()"><span class="sic">↩</span><span class="snome">Sair</span></button></div>';
 function toggleSideSub(i){
-  if(!document.body.classList.contains("menu-aberto")){
-    document.body.classList.add("menu-aberto");
-    $("expandirTxt").textContent="Recolher o menu";
-  }
+  if(!document.body.classList.contains("menu-aberto")) definirMenuLateral(true);
   const aberto=$("ssub"+i).classList.toggle("open");
   $("si"+i).classList.toggle("aberto",aberto);
 }
@@ -2292,10 +2300,21 @@ document.addEventListener("keydown",e=>{
   }
 });
 
-function alternarMenuLateral(){
-  const aberto=document.body.classList.toggle("menu-aberto");
+const MENU_LATERAL_CHAVE="ro2015-menu-lateral";
+function definirMenuLateral(aberto,salvar){
+  document.body.classList.toggle("menu-aberto",!!aberto);
   $("expandirTxt").textContent=aberto?"Recolher o menu":"Expandir o menu";
+  $("btnExpandir").setAttribute("aria-expanded",aberto?"true":"false");
+  $("btnLogoMenu").setAttribute("aria-expanded",aberto?"true":"false");
+  if(salvar!==false){
+    try{ localStorage.setItem(MENU_LATERAL_CHAVE,aberto?"aberto":"recolhido"); }catch(e){}
+  }
 }
+function alternarMenuLateral(){
+  definirMenuLateral(!document.body.classList.contains("menu-aberto"));
+}
+try{ definirMenuLateral(localStorage.getItem(MENU_LATERAL_CHAVE)==="aberto",false); }
+catch(e){ definirMenuLateral(false,false); }
 
 /* ===== Topo: busca, personalizar, tema e avisos ===== */
 function focarBuscaPainel(){

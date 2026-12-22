@@ -4700,6 +4700,11 @@ function pintarPastaAbertaGM(){
     '<button class="pillbtn" title="Voltar para as pastas" aria-label="Voltar para as pastas" onclick="voltarPastasGM()">←</button>'+
     '<div><h3 style="font-size:19px">Pastas › '+esc(GM.pastaAberta||"/")+'</h3>'+
     '<p class="mut">'+GM.itens.length.toLocaleString("pt-BR")+' músicas'+(tempo?' · '+fmtTempoTotal(tempo):'')+'</p></div></div>'+
+    (GM.pastaAberta&&GM.itens.length===0?
+      '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">'+
+      '<button class="pillbtn" id="gmApagarPasta" onclick="apagarPastaVaziaGM()">🗑 Apagar esta pasta vazia</button>'+
+      '<span class="mut">Ela está zerada. Apagando, o nome dela some da lista de pastas.</span></div>'+
+      '<p class="mut" id="gmApagarPastaStatus" aria-live="polite" style="margin-top:8px"></p>':'')+
     '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px">'+
     '<input class="search" style="flex:1;min-width:180px" placeholder="🔍 Buscar Música" value="'+esc(GM.busca)+
     '" oninput="GM.busca=this.value;GM.pagina=1;pintarListaMusicasGM()">'+
@@ -4799,6 +4804,27 @@ async function criarNovaPastaGM(){
     await telaGerenciarMusicas();
   }catch(e){
     btn.disabled=false; btn.textContent="📁 Criar pasta";
+    if(st) st.textContent="⚠️ "+e.message;
+    aviso(e.message);
+  }
+}
+async function apagarPastaVaziaGM(){
+  const pasta=GM.pastaAberta;
+  if(!pasta) return;
+  const sim=await confirmarJanela("Apagar esta pasta vazia?",
+    'A pasta "'+pasta+'" está zerada, sem nenhuma música. Apagando, o nome dela some da lista de pastas. Não tem volta.',"Sim, apagar a pasta");
+  if(!sim) return;
+  const btn=$("gmApagarPasta"), st=$("gmApagarPastaStatus");
+  if(btn){ btn.disabled=true; btn.textContent="Apagando…"; }
+  if(st) st.textContent='Apagando a pasta "'+pasta+'" do servidor…';
+  try{
+    const d=await chamar("/painel/api/pastas/apagar",{method:"POST",
+      body:JSON.stringify({nome:pasta,confirmar:true})});
+    GM.pastaAberta=null; GM.itens=[]; GM.busca=""; GM.pagina=1;
+    sucesso(d.mensagem);
+    await telaGerenciarMusicas();
+  }catch(e){
+    if(btn){ btn.disabled=false; btn.textContent="🗑 Apagar esta pasta vazia"; }
     if(st) st.textContent="⚠️ "+e.message;
     aviso(e.message);
   }

@@ -4282,68 +4282,154 @@ function audioImportadoValido(buf, ext) {
   if (ext === "m4a") return buf.toString("ascii", 4, 8) === "ftyp";
   return false;
 }
+function variantesBuscaMusicas(termo) {
+  const semAcento = termo.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return [...new Set([termo, semAcento].map(v => v.trim()).filter(Boolean))];
+}
+function itemBuscaMusica(x) {
+  return { ...x, previewUrl: x.previewUrl || x.url };
+}
 async function buscarOpenverseMusicas(termo) {
-  const url = new URL("https://api.openverse.org/v1/audio/");
-  url.searchParams.set("q", termo);
-  url.searchParams.set("category", "music");
-  url.searchParams.set("license_type", "commercial");
-  url.searchParams.set("page_size", "20");
-  const dados = await fetchJsonExterno(url.toString());
-  return (Array.isArray(dados && dados.results) ? dados.results : [])
-    .filter(x => x && x.url && licencaBuscaPermitida(x.license, x.license_url))
-    .map(x => {
+  const pedidos = [];
+  for (const variante of variantesBuscaMusicas(termo))
+    for (let pagina = 1; pagina <= 4; pagina++) {
+      const url = new URL("https://api.openverse.org/v1/audio/");
+      url.searchParams.set("q", variante);
+      url.searchParams.set("license_type", "commercial");
+      url.searchParams.set("page_size", "50");
+      url.searchParams.set("page", String(pagina));
+      pedidos.push(fetchJsonExterno(url.toString()).catch(() => null));
+    }
+  const paginas = await Promise.all(pedidos);
+  const itens = [];
+  for (const dados of paginas)
+    for (const x of (Array.isArray(dados && dados.results) ? dados.results : [])) {
+      if (!x || !x.url || !licencaBuscaPermitida(x.license, x.license_url)) continue;
       const ext = extensaoAudioDeUrl(x.url, x.filetype);
       const duracao = Number(x.duration) ? Math.round(Number(x.duration) / 1000) : null;
-      return { titulo: textoLimpo(x.title, 200) || "Sem título",
+      const tamanho = Number(x.filesize) || null;
+      if (!ext || (duracao && (duracao < 30 || duracao > 1200)) ||
+          (tamanho && tamanho > MAX_UPLOAD)) continue;
+      itens.push(itemBuscaMusica({ titulo: textoLimpo(x.title, 200) || "Sem título",
         artista: textoLimpo(x.creator, 200) || "Artista não informado",
         url: String(x.url), pagina: textoLimpo(x.foreign_landing_url, 500),
         fonte: textoLimpo(x.source || x.provider, 80) || "Openverse",
         licenca: textoLimpo(x.license, 40).toUpperCase(),
-        licencaUrl: textoLimpo(x.license_url, 500),
-        duracao, tamanho: Number(x.filesize) || null, extensao: ext };
-    })
-    .filter(x => x.extensao && (!x.duracao || (x.duracao >= 45 && x.duracao <= 900)) &&
-      (!x.tamanho || x.tamanho <= MAX_UPLOAD));
+        licencaUrl: textoLimpo(x.license_url, 500), duracao, tamanho, extensao: ext }));
+    }
+  return itens;
 }
 async function buscarArchiveMusicas(termo) {
-  const url = new URL("https://archive.org/advancedsearch.php");
-  url.searchParams.set("q", "(" + termo + ") AND mediatype:audio");
-  for (const campo of ["identifier", "title", "creator", "licenseurl"])
-    url.searchParams.append("fl[]", campo);
-  url.searchParams.set("rows", "15");
-  url.searchParams.set("output", "json");
-  const busca = await fetchJsonExterno(url.toString());
-  const docs = ((busca && busca.response && busca.response.docs) || [])
-    .filter(d => d && /^[A-Za-z0-9._-]+$/.test(String(d.identifier || "")) &&
-      licencaExternaPermitida(d.licenseurl)).slice(0, 8);
+  const consultas = [];
+  for (const v of variantesBuscaMusicas(termo)) {
+    consultas.push("(" + v + ") AND mediatype:audio");
+    consultas.push('creator:("' + v.replace(/"/g, "") + '") AND mediatype:audio');
+    consultas.push('title:("' + v.replace(/"/g, "") + '") AND mediatype:audio');
+  }
+  const buscas = await Promise.all([...new Set(consultas)].map(async q => {
+    const url = new URL("https://archive.org/advancedsearch.php");
+    url.searchParams.set("q", q);
+    for (const campo of ["identifier", "title", "creator", "licenseurl"])
+      url.searchParams.append("fl[]", campo);
+    url.searchParams.set("rows", "50");
+    url.searchParams.set("output", "json");
+    return fetchJsonExterno(url.toString()).catch(() => null);
+  }));
+  const docsMap = new Map();
+  for (const busca of buscas)
+    for (const d of ((busca && busca.response && busca.response.docs) || []))
+      if (d && /^[A-Za-z0-9._-]+$/.test(String(d.identifier || "")) &&
+          licencaExternaPermitida(d.licenseurl)) docsMap.set(d.identifier, d);
+  const docs = [...docsMap.values()].slice(0, 30);
+  const metas = await Promise.all(docs.map(async doc => {
+    try { return { doc, meta: await fetchJsonExterno(
+      "https://archive.org/metadata/" + encodeURIComponent(doc.identifier)) }; }
+    catch { return null; }
+  }));
   const itens = [];
-  for (const doc of docs) {
-    let meta;
-    try { meta = await fetchJsonExterno("https://archive.org/metadata/" +
-      encodeURIComponent(doc.identifier)); } catch { continue; }
-    const dados = (meta && meta.metadata) || {};
+  for (const entrada of metas) {
+    if (!entrada) continue;
+    const { doc, meta } = entrada, dados = (meta && meta.metadata) || {};
     if (!licencaExternaPermitida(dados.licenseurl || doc.licenseurl)) continue;
     const artista = textoLimpo(Array.isArray(dados.creator)
       ? dados.creator.join(", ") : (dados.creator || doc.creator), 200) || "Artista não informado";
-    const titulo = textoLimpo(dados.title || doc.title, 200) || "Sem título";
+    const tituloDoc = textoLimpo(dados.title || doc.title, 200) || "Sem título";
     const arquivos = (Array.isArray(meta.files) ? meta.files : [])
       .map(f => ({ nome: String((f && f.name) || ""), tamanho: Number(f && f.size) || 0,
+        titulo: textoLimpo(f && f.title, 200),
         duracao: duracaoExternaSegundos(f && f.length) }))
       .filter(f => /\.(mp3|ogg|flac|m4a)$/i.test(f.nome) &&
-        f.tamanho >= 200 * 1024 && f.tamanho <= MAX_UPLOAD &&
-        (!f.duracao || (f.duracao >= 45 && f.duracao <= 900)))
-      .sort((x, y) => (/\.mp3$/i.test(y.nome) ? 1 : 0) - (/\.mp3$/i.test(x.nome) ? 1 : 0) ||
-        x.tamanho - y.tamanho);
-    const arq = arquivos[0];
-    if (!arq) continue;
-    itens.push({ titulo, artista,
-      url: "https://archive.org/download/" + encodeURIComponent(doc.identifier) + "/" +
-        arq.nome.split("/").map(encodeURIComponent).join("/"),
-      pagina: "https://archive.org/details/" + encodeURIComponent(doc.identifier),
-      fonte: "Internet Archive", licenca: "CC / domínio público",
-      licencaUrl: textoLimpo(dados.licenseurl || doc.licenseurl, 500),
-      duracao: arq.duracao, tamanho: arq.tamanho,
-      extensao: arq.nome.split(".").pop().toLowerCase() });
+        f.tamanho >= 100 * 1024 && f.tamanho <= MAX_UPLOAD &&
+        (!f.duracao || (f.duracao >= 30 && f.duracao <= 1200)))
+      .sort((x, y) => (/\.mp3$/i.test(y.nome) ? 1 : 0) - (/\.mp3$/i.test(x.nome) ? 1 : 0));
+    /* Álbum inteiro: cada faixa vira um resultado, não só a primeira. */
+    const vistosArquivo = new Set();
+    for (const arq of arquivos) {
+      const base = arq.nome.split("/").pop().replace(/\.[a-z0-9]+$/i, "");
+      const titulo = arq.titulo || (arquivos.length > 1
+        ? textoLimpo(base.replace(/^\d+[\s._-]+/, "").replace(/[_]+/g, " "), 200) || tituloDoc
+        : tituloDoc);
+      const chave = normalizarPedido(titulo);
+      if (vistosArquivo.has(chave)) continue;
+      vistosArquivo.add(chave);
+      itens.push(itemBuscaMusica({ titulo, artista,
+        url: "https://archive.org/download/" + encodeURIComponent(doc.identifier) + "/" +
+          arq.nome.split("/").map(encodeURIComponent).join("/"),
+        pagina: "https://archive.org/details/" + encodeURIComponent(doc.identifier),
+        fonte: "Internet Archive", licenca: "CC / domínio público",
+        licencaUrl: textoLimpo(dados.licenseurl || doc.licenseurl, 500),
+        duracao: arq.duracao, tamanho: arq.tamanho,
+        extensao: arq.nome.split(".").pop().toLowerCase() }));
+      if (vistosArquivo.size >= 12) break;
+    }
+  }
+  return itens;
+}
+function codigoLicencaCommons(texto) {
+  const t = String(texto || "").toLowerCase();
+  if (/cc0|public domain|domínio público/.test(t)) return "cc0";
+  if (/cc by-sa|creative commons attribution-share/.test(t)) return "by-sa";
+  if (/cc by-nd|attribution-noderiv/.test(t)) return "by-nd";
+  if (/cc by\b|creative commons attribution/.test(t)) return "by";
+  return "";
+}
+async function buscarWikimediaMusicas(termo) {
+  const pedidos = variantesBuscaMusicas(termo).map(async variante => {
+    const url = new URL("https://commons.wikimedia.org/w/api.php");
+    url.searchParams.set("action", "query");
+    url.searchParams.set("format", "json");
+    url.searchParams.set("generator", "search");
+    url.searchParams.set("gsrsearch", "filetype:audio " + variante);
+    url.searchParams.set("gsrnamespace", "6");
+    url.searchParams.set("gsrlimit", "50");
+    url.searchParams.set("prop", "imageinfo");
+    url.searchParams.set("iiprop", "url|size|mime|extmetadata");
+    url.searchParams.set("iiurlwidth", "0");
+    return fetchJsonExterno(url.toString()).catch(() => null);
+  });
+  const respostas = await Promise.all(pedidos), itens = [];
+  for (const dados of respostas) {
+    const paginas = Object.values((dados && dados.query && dados.query.pages) || {});
+    for (const pagina of paginas) {
+      const info = pagina && pagina.imageinfo && pagina.imageinfo[0];
+      if (!info || !info.url) continue;
+      const meta = info.extmetadata || {};
+      const licencaTexto = (meta.LicenseShortName && meta.LicenseShortName.value) || "";
+      const codigo = codigoLicencaCommons(licencaTexto);
+      if (!codigo) continue;
+      const ext = extensaoAudioDeUrl(info.url, String(info.mime || "").split("/").pop());
+      const tamanho = Number(info.size) || null;
+      if (!ext || (tamanho && tamanho > MAX_UPLOAD)) continue;
+      const artista = textoLimpo(String((meta.Artist && meta.Artist.value) || "")
+        .replace(/<[^>]+>/g, " "), 200) || "Wikimedia Commons";
+      const titulo = textoLimpo(String(pagina.title || "").replace(/^File:/i, "")
+        .replace(/\.[a-z0-9]+$/i, "").replace(/[_]+/g, " "), 200) || "Sem título";
+      itens.push(itemBuscaMusica({ titulo, artista, url: String(info.url),
+        pagina: textoLimpo(info.descriptionurl, 500), fonte: "Wikimedia Commons",
+        licenca: codigo.toUpperCase(),
+        licencaUrl: textoLimpo((meta.LicenseUrl && meta.LicenseUrl.value) || "", 500),
+        duracao: null, tamanho, extensao: ext }));
+    }
   }
   return itens;
 }
@@ -4353,24 +4439,33 @@ async function buscarMusicasLicenciadas(termoBruto) {
     const e = new Error("Escreva o cantor ou o nome da música para procurar.");
     e.status = 400; throw e;
   }
-  const [openverse, archive] = await Promise.allSettled([
-    buscarOpenverseMusicas(termo), buscarArchiveMusicas(termo)]);
+  const resultados = await Promise.allSettled([
+    buscarOpenverseMusicas(termo), buscarArchiveMusicas(termo),
+    buscarWikimediaMusicas(termo)]);
   const vistos = new Set(), itens = [];
-  for (const r of [openverse, archive]) {
+  for (const r of resultados) {
     if (r.status !== "fulfilled") continue;
     for (const item of r.value) {
-      const chave = normalizarPedido(item.artista + " " + item.titulo) + "|" + item.url;
+      const chave = normalizarPedido(item.artista + " " + item.titulo);
       if (vistos.has(chave)) continue;
       vistos.add(chave); itens.push(item);
     }
   }
-  const erros = [openverse, archive].filter(r => r.status === "rejected")
+  const alvo = normalizarPedido(termo);
+  const pontos = i => {
+    const artista = normalizarPedido(i.artista), titulo = normalizarPedido(i.titulo);
+    return (artista === alvo ? 4 : artista.includes(alvo) ? 3 : 0) +
+      (titulo === alvo ? 4 : titulo.includes(alvo) ? 2 : 0);
+  };
+  itens.sort((a, b) => pontos(b) - pontos(a));
+  const erros = resultados.filter(r => r.status === "rejected")
     .map(r => r.reason && r.reason.message).filter(Boolean);
-  if (!itens.length && erros.length === 2) {
+  if (!itens.length && erros.length === resultados.length) {
     const e = new Error("Não consegui falar com as fontes de músicas agora. Tente de novo em instantes.");
     e.status = 502; throw e;
   }
-  return { termo, itens: itens.slice(0, 30), fontesComErro: erros.length };
+  return { termo, itens: itens.slice(0, 80), totalEncontrado: itens.length,
+    fontesComErro: erros.length };
 }
 async function importarAudioUrl(opcoes) {
   const u = urlPublicaSegura(opcoes && opcoes.url);
@@ -6553,7 +6648,7 @@ async function api(req, res, url) {
         const r = await buscarMusicasLicenciadas(b.termo);
         return json(res, 200, { ok: true, ...r,
           mensagem: r.itens.length
-            ? "Achei " + r.itens.length + " música(s) licenciada(s). Confira artista, título e licença, marque e importe."
+            ? "Achei " + r.itens.length + " música(s) licenciada(s). Toque em ▶ Ouvir para escutar antes, confira artista, título e licença, marque e importe."
             : "Não achei música licenciada com esse nome. Tente só o cantor, só o título, ou cole um link direto do MP3 seu/liberado." });
       } catch (e) { return json(res, e.status || 502, { erro: e.message }); }
     }

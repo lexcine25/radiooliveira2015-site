@@ -2855,7 +2855,10 @@ async function apagarPastaVaziaBiblioteca(nomeBruto) {
       " item(ns) dentro dela, então não apaguei nada. Mova ou apague as músicas primeiro e tente de novo.");
     e.status = 409; throw e;
   }
-  await azuraLoteArquivos({ do: "delete", files: [caminho] });
+  /* AzuraCast BatchAction: arquivos vão em `files`, pastas em `dirs`.
+     Mandar a pasta em `files` era aceito mas não apagava nada
+     (fs->delete em diretório), e a pasta vazia continuava na lista. */
+  await azuraLoteArquivos({ do: "delete", files: [], dirs: [caminho] });
   const depois = await pastasDoServidor().catch(() => null);
   if (depois && depois.some(p => p.toLowerCase() === caminho.toLowerCase())) {
     const e = new Error("O servidor aceitou apagar a pasta \"" + caminho +

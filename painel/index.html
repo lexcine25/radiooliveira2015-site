@@ -2135,7 +2135,7 @@ const MENU=[
  {ic:"📣",nome:"Campanhas",sub:[["",["Campanhas de Comerciais","Relatório de veiculação","Grade e Vinhetas"]]]},
  {ic:"📱",nome:"Aplicativos",scr:"aplicativos",sub:[["",["Central de Apps","Editar app","Trocar layout","Compartilhar o app"]]]},
  {ic:"▶",nome:"Players",sub:[["",["Modelos & Integração","Widgets","Analytics dos Players"]]]},
- {ic:"🛠",nome:"Utilitários",sub:[["IMPORTAR",["Importar músicas","Link MP3 direto","Migrar de outro FTP","Biblioteca grátis"]],["ORGANIZAR",["Limpar nomes","Renomear em massa","Ferramentas MP3","Gravador"]]]},
+ {ic:"🛠",nome:"Utilitários",sub:[["IMPORTAR",["Baixar músicas","Importar músicas","Link MP3 direto","Migrar de outro FTP","Biblioteca grátis"]],["ORGANIZAR",["Limpar nomes","Renomear em massa","Ferramentas MP3","Gravador"]]]},
  {ic:"🌐",nome:"Site Home Page"},
  {ic:"📄",nome:"Logs",sub:[["",["Logs Streaming","Logs AutoDJ","Logs Painel"]]]},
  {ic:"⚙",nome:"Painel de Controle",sub:[["",["Configurações Painel","Aparelhos conectados","API","Ajuda/Tutoriais","Downloads"]]]}
@@ -2209,6 +2209,7 @@ function destino(item){
     "Aparelhos conectados":()=>telaAparelhos(),
     "API":()=>telaApi(),
     "Utilitários":()=>telaUtilitarios(),
+    "Baixar músicas":()=>telaUtilitarios("baixar"),
     "Importar músicas":()=>telaUtilitarios("importar"),
     "Link MP3 direto":()=>telaUtilitarios("link"),
     "Migrar de outro FTP":()=>telaUtilitarios("ftp"),
@@ -5836,9 +5837,21 @@ function telaDownloads(){
       c[1].map(l=>'<a class="pillbtn" href="'+l[1]+'" target="_blank" rel="noopener" style="text-decoration:none">⬇ '+l[0]+"</a>").join("")+"</div></div>").join("")+"</div>"+
     cartaoHonesto("Todos os links são dos <b>sites oficiais</b>. Seu programa de transmissão é o <b>Mixxx</b> (ou o WebDJ) — nada de baixar programa de outra marca."));
 }
-let UTIL={ftpItens:[],renomearItens:[],audioBuffer:null,arquivoFerramenta:null,wavGerado:null};
+let UTIL={ftpItens:[],renomearItens:[],baixarItens:[],baixarOpcoes:null,audioBuffer:null,arquivoFerramenta:null,wavGerado:null};
 function telaUtilitarios(secao){
   telaGenerica("Utilitários","Utilitários","Importar, organizar e preparar áudios da sua rádio",
+
+    '<div class="card" id="util-baixar"><h3 style="font-size:19px">⬇ Baixar músicas</h3>'+
+    '<p class="mut" style="line-height:1.6;margin:6px 0 12px">Procure por cantor ou música nas fontes <b>públicas/licenciadas</b> (Jamendo, Wikimedia, Freesound e Internet Archive). Confira <b>artista - título</b> e a licença, escolha a <b>pasta</b> e a <b>playlist</b>, marque e importe. YouTube não entra aqui.</p>'+
+    '<div class="row" style="gap:8px;flex-wrap:wrap"><input class="search" id="baixarTermo" style="flex:1;min-width:220px" placeholder="Ex.: cantor ou nome da música" aria-label="Procurar música licenciada" onkeydown="if(event.key===\'Enter\')buscarMusicasBaixar()">'+
+    '<button class="darkbtn" id="baixarBuscarBtn" onclick="buscarMusicasBaixar()">🔎 Procurar músicas</button></div>'+
+    '<div class="duas-colunas" style="margin-top:12px"><div><div class="campo"><label for="baixarPasta">Pasta de destino</label><select id="baixarPasta"><option value="">Raiz da biblioteca</option></select></div>'+
+    campo("baixarPastaNova","Ou pasta nova (opcional)","","placeholder=\"ex.: Sertanejo novo\"")+'</div>'+
+    '<div><div class="campo"><label for="baixarPlaylist">Playlist (opcional)</label><select id="baixarPlaylist"><option value="">Só guardar na biblioteca</option></select></div>'+
+    '<p class="mut" style="line-height:1.5">Se escolher playlist, a música já entra nela com artista e título certos. A grade não muda sozinha.</p></div></div>'+
+    '<div class="chiprow"><button class="darkbtn" id="baixarImportarBtn" onclick="importarSelecionadasBaixar()" disabled>⬇ Importar marcadas</button></div>'+
+    '<div id="baixarProgresso" style="display:none;margin-top:12px"><div style="height:12px;background:#e8e2f2;border-radius:99px;overflow:hidden"><div id="baixarBarra" style="height:100%;width:0;background:#16a34a;transition:width .25s"></div></div></div>'+
+    '<p class="mut" id="baixarStatus" style="margin-top:10px"></p><div id="baixarLista" style="margin-top:8px"></div></div>'+
     '<div class="card" id="util-importar"><h3 style="font-size:19px">Importar do YouTube, SoundCloud e Spotify</h3>'+
     '<p class="mut" style="line-height:1.6;margin:6px 0 12px">Sendo direto: o painel <b>não baixa música dessas plataformas</b>. Elas não entregam o arquivo para tocar na rádio e baixar por fora pode ferir o direito de quem fez a música. O caminho que funciona de verdade é um destes:</p>'+
     '<div class="grade-modelos">'+
@@ -5856,7 +5869,8 @@ function telaUtilitarios(secao){
     '<div class="duas-colunas"><div>'+campo("utilLinkPasta","Pasta de destino (opcional)","","placeholder=\"ex.: Sertanejo novo\"")+'</div>'+
     '<div>'+campo("utilLinkTitulo","Título (opcional)","")+'</div></div>'+
     campo("utilLinkArtista","Artista (opcional)","")+
-    '<button class="darkbtn" id="utilLinkBtn" onclick="baixarLinkMp3()">⬇ Baixar para a biblioteca</button></div>'+
+    '<div class="campo"><label for="utilLinkPlaylist">Playlist (opcional)</label><select id="utilLinkPlaylist"><option value="">Só guardar na biblioteca</option></select></div>'+
+    '<button class="darkbtn" id="utilLinkBtn" onclick="baixarLinkMp3()">⬇ Baixar para a biblioteca</button><p class="mut" id="utilLinkStatus" style="margin-top:10px"></p></div>'+
     '<div class="card" id="util-ftp"><h3 style="font-size:19px">Migrar de outro FTP</h3>'+
     '<p class="mut" style="line-height:1.6;margin:6px 0 12px">Traga as músicas do FTP antigo direto para cá. Primeiro teste a conexão: o painel entra, lista a pasta e você marca os áudios. <b>A senha nunca é salva nem mostrada de volta</b> — ela só é usada nesta importação. Limite: 20 arquivos por vez, até 60 MB cada.</p>'+
     '<div class="duas-colunas"><div>'+campo("ftpServidor","Servidor FTP","","placeholder=\"ftp.exemplo.com.br\" autocomplete=\"off\"")+'</div>'+
@@ -5920,16 +5934,84 @@ function telaUtilitarios(secao){
     '<button class="pillbtn" onclick="enviarGravacaoBiblioteca()">⬆ Enviar para a biblioteca</button>'+
     '<button class="pillbtn" onclick="enviarGravacaoSpot()">📣 Enviar para vinhetas/spot</button></div>'+
     '<p class="mut" id="utilGravacao" style="margin-top:10px"></p></div>');
+  carregarOpcoesBaixar();
   if(secao){ const el=document.getElementById("util-"+secao);
     if(el) setTimeout(()=>el.scrollIntoView({behavior:"smooth"}),80); }
 }
+async function carregarOpcoesBaixar(){
+  try{
+    const d=await chamar("/painel/api/baixar-musicas/opcoes");
+    UTIL.baixarOpcoes=d;
+    const pastas=(d.pastas||[]).map(p=>'<option value="'+esc(p)+'">'+esc(p||"Raiz da biblioteca")+'</option>').join("");
+    const playlists='<option value="">Só guardar na biblioteca</option>'+(d.playlists||[]).map(p=>'<option value="'+p.id+'">'+esc(p.nome)+(p.ligada?"":" (desligada)")+'</option>').join("");
+    if($("baixarPasta")) $("baixarPasta").innerHTML='<option value="">Raiz da biblioteca</option>'+pastas;
+    if($("baixarPlaylist")) $("baixarPlaylist").innerHTML=playlists;
+    if($("utilLinkPlaylist")) $("utilLinkPlaylist").innerHTML=playlists;
+    if($("baixarStatus")&&!$("baixarStatus").textContent) $("baixarStatus").textContent="Pastas e playlists carregadas. Procure uma música para começar.";
+  }catch(e){ if($("baixarStatus")) $("baixarStatus").textContent="⚠️ Não carreguei pastas/playlists: "+e.message; }
+}
+function destinoBaixar(){
+  return {pasta:($("baixarPastaNova").value.trim()||$("baixarPasta").value||""),
+    playlistId:Number($("baixarPlaylist").value)||null};
+}
+function duracaoBaixar(seg){
+  if(!seg) return "";
+  const m=Math.floor(seg/60), s=Math.round(seg%60);
+  return m+":"+(s<10?"0":"")+s;
+}
+async function buscarMusicasBaixar(){
+  const termo=$("baixarTermo").value.trim(), btn=$("baixarBuscarBtn"), st=$("baixarStatus");
+  if(termo.length<2){ aviso("Escreva o cantor ou o nome da música."); return; }
+  btn.disabled=true; btn.textContent="Procurando…"; st.textContent="⏳ Procurando nas fontes licenciadas…";
+  $("baixarLista").innerHTML=""; $("baixarImportarBtn").disabled=true;
+  try{
+    const d=await chamar("/painel/api/baixar-musicas/buscar",{method:"POST",body:JSON.stringify({termo})});
+    UTIL.baixarItens=d.itens||[];
+    st.textContent=d.mensagem;
+    $("baixarLista").innerHTML=UTIL.baixarItens.map((i,idx)=>
+      '<div class="lista-linha" id="baixar-item-'+idx+'"><span><input type="checkbox" class="baixar-item" value="'+idx+'" aria-label="Marcar '+esc(i.artista+" - "+i.titulo)+'"> '+
+      '<b>'+esc(i.artista)+" - "+esc(i.titulo)+'</b><br><small class="mut">'+esc(i.fonte)+" · licença "+esc(i.licenca||"")+
+      (i.duracao?" · "+duracaoBaixar(i.duracao):"")+(i.tamanho?" · "+(Math.round(i.tamanho/104857.6)/10)+" MB":"")+
+      (i.pagina?' · <a href="'+esc(i.pagina)+'" target="_blank" rel="noopener">ver fonte</a>':"")+
+      '</small><br><small class="baixar-resultado"></small></span></div>').join("")||
+      '<p class="mut">Nenhuma música licenciada encontrada com esse nome.</p>';
+    $("baixarImportarBtn").disabled=!UTIL.baixarItens.length;
+  }catch(e){ st.textContent="⚠️ "+e.message; }
+  btn.disabled=false; btn.textContent="🔎 Procurar músicas";
+}
+async function importarSelecionadasBaixar(){
+  const marcados=[...document.querySelectorAll(".baixar-item:checked")].map(c=>Number(c.value));
+  if(!marcados.length){ aviso("Marque pelo menos uma música da lista."); return; }
+  if(marcados.length>10){ aviso("Importe no máximo 10 por vez."); return; }
+  const btn=$("baixarImportarBtn"), st=$("baixarStatus"), destino=destinoBaixar();
+  btn.disabled=true; $("baixarProgresso").style.display="block";
+  let ok=0;
+  for(let n=0;n<marcados.length;n++){
+    const idx=marcados[n], item=UTIL.baixarItens[idx];
+    const linha=$("baixar-item-"+idx), resultado=linha?linha.querySelector(".baixar-resultado"):null;
+    st.textContent="Importando "+(n+1)+" de "+marcados.length+": "+item.artista+" - "+item.titulo+"…";
+    if(resultado) resultado.textContent="⏳ baixando e gravando…";
+    try{
+      const d=await chamar("/painel/api/baixar-musicas/importar",{method:"POST",
+        body:JSON.stringify({item,pasta:destino.pasta,playlistId:destino.playlistId})});
+      ok++; if(resultado) resultado.textContent="✅ "+d.mensagem;
+    }catch(e){ if(resultado) resultado.textContent="⚠️ "+e.message; }
+    $("baixarBarra").style.width=Math.round(((n+1)/marcados.length)*100)+"%";
+  }
+  st.textContent=ok+" de "+marcados.length+" música(s) importada(s)."+(ok<marcados.length?" Veja o erro em cada uma na lista.":"");
+  if(ok) sucesso(st.textContent);
+  btn.disabled=false;
+}
 async function baixarLinkMp3(){
-  const btn=$("utilLinkBtn"); btn.disabled=true; btn.textContent="Baixando…";
+  const btn=$("utilLinkBtn"), st=$("utilLinkStatus");
+  btn.disabled=true; btn.textContent="Baixando…"; if(st) st.textContent="⏳ Baixando o arquivo e gravando na biblioteca…";
   try{ const d=await chamar("/painel/api/utilitario-link-mp3",{method:"POST",
       body:JSON.stringify({url:$("utilLink").value,pasta:$("utilLinkPasta").value,
-        titulo:$("utilLinkTitulo").value,artista:$("utilLinkArtista").value})});
+        titulo:$("utilLinkTitulo").value,artista:$("utilLinkArtista").value,
+        playlistId:Number($("utilLinkPlaylist").value)||null})});
+    if(st) st.textContent="✅ "+d.mensagem;
     sucesso(d.mensagem);
-  }catch(e){ aviso(e.message); }
+  }catch(e){ if(st) st.textContent="⚠️ "+e.message; aviso(e.message); }
   btn.disabled=false; btn.textContent="⬇ Baixar para a biblioteca";
 }
 function dadosFtp(){

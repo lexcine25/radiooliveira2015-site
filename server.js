@@ -62,17 +62,17 @@ function padrao() {
     videosCelular: [],
     appsDownload: [{ id: 'app-android', nome: 'App Android', link: 'https://play.google.com/store/apps/details?id=com.shoutcast.stm.radiooliveira' }, { id: 'app-novo', nome: 'Aplicativo novo', link: '/Radiooliveira2015.apk' }],
     appsIngles: [
-      { id: 'bara', nome: 'Bara', descricao: 'Aprenda inglês, espanhol, francês, italiano e matemática conversando com a Bara, a capivara que fala, escuta e corrige você na hora — nos níveis básico, médio e avançado. 🇺🇸', imagem: '/bara-icone.png', linkSite: 'https://bara-server-production-29e04c98.up.railway.app', apkLink: '/Bara.apk?v=4.0', arquivoApk: '', apkNome: '', visivel: true },
+      { id: 'bara', nome: 'Bara', descricao: 'Aprenda inglês, espanhol, francês, italiano e matemática conversando com a Bara, a capivara que fala, escuta e corrige você na hora — nos níveis básico, médio e avançado. 🇺🇸', imagem: '/bara-icone.png', linkSite: 'https://bara-server-production-29e04c98.up.railway.app', apkLink: '/Bara.apk?v=3.4', arquivoApk: '', apkNome: '', visivel: true },
       { id: 'falaai', nome: 'FalaAí', descricao: 'Aprenda idiomas conversando com a Luna, a corujinha que fala e escuta você.', imagem: '/falaai-icone.png', linkSite: 'https://web-production-feb36d4b.up.railway.app', apkLink: '', arquivoApk: '', apkNome: '', visivel: false },
     ],
     fotosAlbum: [],
     top10: TOP10.map(([titulo, artista, video]) => ({ titulo, artista, video: video || '' })),
     grade: [
-      { nome: 'Alex Oliveira', estilo: 'Sertanejo Batidão', inicio: '04:45', fim: '18:00', dias: [1, 2, 3, 4, 5] },
-      { nome: 'Alex Oliveira', estilo: 'Sertanejo Batidão', inicio: '04:45', fim: '14:00', dias: [0, 6] },
+      { nome: 'Alex Oliveira', estilo: 'Sertanejo 2024 e 2025', inicio: '04:45', fim: '18:00', dias: [1, 2, 3, 4, 5] },
+      { nome: 'Alex Oliveira', estilo: 'Sertanejo 2024 e 2025', inicio: '04:45', fim: '14:00', dias: [0, 6] },
       { nome: 'Alex Oliveira', estilo: 'Musicas De Pagode', inicio: '14:00', fim: '18:00', dias: [0, 6] },
       { nome: 'Alex Oliveira', estilo: 'Dance', inicio: '18:00', fim: '22:00', dias: [0, 1, 2, 3, 4, 5, 6] },
-      { nome: 'Alex Oliveira', estilo: 'Internacional MP3', inicio: '22:00', fim: '04:45', dias: [0, 1, 2, 3, 4, 5, 6] },
+      { nome: 'Alex Oliveira', estilo: 'Internacional', inicio: '22:00', fim: '04:45', dias: [0, 1, 2, 3, 4, 5, 6] },
     ],
     votos: { 'Ótimo': 1219, 'Bom': 0, 'Ruim': 0 },
     visitas: VISITAS_BASE,
@@ -102,14 +102,20 @@ try {
       if (a.id !== 'bara') return;
       if (!a.descricao || a.descricao.startsWith('Aprenda inglês conversando com a Bara')) a.descricao = padrao().appsIngles[0].descricao;
       if (!a.linkSite) a.linkSite = 'https://bara-server-production-29e04c98.up.railway.app';
-      if (!a.arquivoApk && (!a.apkLink || a.apkLink.startsWith('/Bara.apk'))) a.apkLink = '/Bara.apk?v=4.0';
+      if (!a.arquivoApk && (!a.apkLink || a.apkLink.startsWith('/Bara.apk'))) a.apkLink = '/Bara.apk?v=3.4';
     });
     if (!Array.isArray(db.fotosAlbum)) db.fotosAlbum = [];
     if (!Array.isArray(db.grade) || !db.grade.length) db.grade = padrao().grade;
     if (db.grade.length === 2 && db.grade[0].inicio === '06:00' && db.grade[0].fim === '22:00' && !db.grade[0].dias) db.grade = padrao().grade;
-    if (db.grade.some((g) => g.estilo === 'Sertanejo Batidão' && g.inicio === '14:00')) db.grade = padrao().grade;
     if (db.grade.some((g) => g.estilo === 'Sertanejo' && g.inicio === '06:00')) db.grade = padrao().grade;
-    db.grade.forEach((g) => { if (g.nome === 'Radio&oliveira2015') g.nome = 'Alex Oliveira'; });
+    // Alex pediu tirar o Sertanejo Batidão (pasta com poucas músicas) da
+    // programação: a playlist que toca é SERTANEJOS 2024-2025 (1.581).
+    // Corrige também a grade já salva no volume, não só o padrão.
+    db.grade.forEach((g) => {
+      if (g.nome === 'Radio&oliveira2015') g.nome = 'Alex Oliveira';
+      if (/^sertanejo batid/i.test(String(g.estilo || ''))) { g.estilo = 'Sertanejo 2024 e 2025'; migrarEnquete = true; }
+      if (/^internacional mp3$/i.test(String(g.estilo || ''))) { g.estilo = 'Internacional'; migrarEnquete = true; }
+    });
     if (db.config.locutor === 'Radio&oliveira2015') db.config.locutor = 'Alex Oliveira';
     if (Array.isArray(db.top10)) db.top10.forEach((m, i) => { if (!m.video && TOP10[i] && m.titulo === TOP10[i][0]) m.video = TOP10[i][2] || ''; });
     if (!Array.isArray(db.top10) || db.top10.length !== 10) db.top10 = TOP10.map(([titulo, artista, video]) => ({ titulo, artista, video: video || '' }));

@@ -582,6 +582,15 @@ async function azura(metodo, rota, corpo) {
   return dados;
 }
 const S = "/api/station/" + STATION_ID;
+/* Operação em lote por caminho (apagar/mover/playlist de arquivo sem id,
+   ex.: não processado, duração —): o servidor aceita PUT
+   /files/batch com { do, files, ... }. NÃO é POST /batch/media — esse
+   caminho não existe e o servidor responde "Method not allowed. Must
+   be OPTIONS" (erro visto em produção ao apagar as 4 músicas restantes
+   da pasta Sertanejo batidao em 22/12/2026). */
+async function azuraLoteArquivos(lote) {
+  return azura("PUT", S + "/files/batch", lote);
+}
 /* Colocar um arquivo na fila do AutoDJ: o servidor NÃO aceita POST /queue
    (só GET/OPTIONS — erro que o Alex viu em 17/12/2026). O caminho certo
    é o pedido: POST /request/{unique_id do arquivo}. */
@@ -6517,7 +6526,7 @@ async function api(req, res, url) {
           const lote = acao === "excluir" ? { do: "delete", files: [caminho] }
             : acao === "mover" ? { do: "move", files: [caminho], directory: pastaDestino }
             : { do: "playlist", files: [caminho], playlists: [playlistId] };
-          await azura("POST", S + "/batch/media", lote);
+          await azuraLoteArquivos(lote);
           resultados.push({ id: null, caminho, ok: true });
         } catch (e) { resultados.push({ id: null, caminho, ok: false, erro: e.message }); }
       }
@@ -6669,7 +6678,7 @@ async function api(req, res, url) {
       const caminho = String(b.caminho || "").replace(/^\/+/, "").trim();
       if ((!id && !caminho) || caminho.includes("..") || b.confirmar !== true) return json(res, 400, { erro: "Confirme para apagar o arquivo do servidor." });
       if (id) await azura("DELETE", S + "/file/" + id);
-      else await azura("POST", S + "/batch/media", { do: "delete", files: [caminho] });
+      else await azuraLoteArquivos({ do: "delete", files: [caminho] });
       invalidarCacheBiblioteca();
       logPainel("Arquivo apagado da biblioteca (id " + id + ").");
       return json(res, 200, { ok: true, mensagem: "Arquivo apagado do servidor." });

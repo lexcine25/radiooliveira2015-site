@@ -4234,6 +4234,235 @@ function ftpSessao(opcoes) {
   };
 }
 
+/* ---------- Baixar músicas (busca licenciada + link direto) ----------
+   Como no XCast, o Alex procura e importa para a biblioteca escolhendo
+   pasta e playlist. A busca só traz fonte pública/licenciada para uso
+   comercial (Openverse: Jamendo/Wikimedia/Freesound; Internet Archive
+   com CC BY/BY-SA/BY-ND, CC0 ou domínio público). Link direto é o
+   arquivo que o próprio Alex fornece. YouTube/Spotify/SoundCloud
+   (página) nunca viram download aqui — ele já recusou baixar áudio
+   do YouTube. Nada toca sozinho: importar só grava na biblioteca e,
+   se ele escolher, atribui à playlist; a grade continua igual. */
+function licencaBuscaPermitida(licenca, licencaUrl) {
+  const codigo = String(licenca || "").toLowerCase().trim();
+  if (["cc0", "pdm", "by", "by-sa", "by-nd"].includes(codigo)) return true;
+  if (codigo) return false;
+  return licencaExternaPermitida(licencaUrl);
+}
+function nomeArquivoMusica(artista, titulo, ext) {
+  const limpar = v => textoLimpo(v, 90)
+    .replace(/[<>:\"/\\|?*\u0000-\u001f]/g, " ")
+    .replace(/\s+/g, " ").replace(/^\.+|\.+$/g, "").trim();
+  const a = limpar(artista), t = limpar(titulo);
+  const base = (a && t ? a + " - " + t : (t || a || "musica-importada")).slice(0, 150).trim();
+  const e = /^(mp3|m4a|aac|ogg|flac|wav)$/.test(String(ext || "").toLowerCase())
+    ? String(ext).toLowerCase() : "mp3";
+  return base + "." + e;
+}
+function extensaoAudioDeUrl(u, tipo) {
+  const t = String(tipo || "").toLowerCase().replace(/^\./, "");
+  if (/^(mp3|m4a|aac|ogg|flac|wav)$/.test(t)) return t;
+  try {
+    const url = new URL(u);
+    const m = url.pathname.match(/\.(mp3|m4a|aac|ogg|flac|wav)$/i);
+    if (m) return m[1].toLowerCase();
+    if (/format=mp3/i.test(url.search)) return "mp3";
+  } catch {}
+  return null;
+}
+function audioImportadoValido(buf, ext) {
+  if (!buf || buf.length < 50 * 1024) return false;
+  if (ext === "wav") return buf.toString("ascii", 0, 4) === "RIFF" &&
+    buf.toString("ascii", 8, 12) === "WAVE";
+  if (ext === "aac") return buf[0] === 0xff && (buf[1] & 0xf6) === 0xf0;
+  if (ext === "mp3") return buf.toString("ascii", 0, 3) === "ID3" ||
+    (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0);
+  if (ext === "ogg") return buf.toString("ascii", 0, 4) === "OggS";
+  if (ext === "flac") return buf.toString("ascii", 0, 4) === "fLaC";
+  if (ext === "m4a") return buf.toString("ascii", 4, 8) === "ftyp";
+  return false;
+}
+async function buscarOpenverseMusicas(termo) {
+  const url = new URL("https://api.openverse.org/v1/audio/");
+  url.searchParams.set("q", termo);
+  url.searchParams.set("category", "music");
+  url.searchParams.set("license_type", "commercial");
+  url.searchParams.set("page_size", "20");
+  const dados = await fetchJsonExterno(url.toString());
+  return (Array.isArray(dados && dados.results) ? dados.results : [])
+    .filter(x => x && x.url && licencaBuscaPermitida(x.license, x.license_url))
+    .map(x => {
+      const ext = extensaoAudioDeUrl(x.url, x.filetype);
+      const duracao = Number(x.duration) ? Math.round(Number(x.duration) / 1000) : null;
+      return { titulo: textoLimpo(x.title, 200) || "Sem título",
+        artista: textoLimpo(x.creator, 200) || "Artista não informado",
+        url: String(x.url), pagina: textoLimpo(x.foreign_landing_url, 500),
+        fonte: textoLimpo(x.source || x.provider, 80) || "Openverse",
+        licenca: textoLimpo(x.license, 40).toUpperCase(),
+        licencaUrl: textoLimpo(x.license_url, 500),
+        duracao, tamanho: Number(x.filesize) || null, extensao: ext };
+    })
+    .filter(x => x.extensao && (!x.duracao || (x.duracao >= 45 && x.duracao <= 900)) &&
+      (!x.tamanho || x.tamanho <= MAX_UPLOAD));
+}
+async function buscarArchiveMusicas(termo) {
+  const url = new URL("https://archive.org/advancedsearch.php");
+  url.searchParams.set("q", "(" + termo + ") AND mediatype:audio");
+  for (const campo of ["identifier", "title", "creator", "licenseurl"])
+    url.searchParams.append("fl[]", campo);
+  url.searchParams.set("rows", "15");
+  url.searchParams.set("output", "json");
+  const busca = await fetchJsonExterno(url.toString());
+  const docs = ((busca && busca.response && busca.response.docs) || [])
+    .filter(d => d && /^[A-Za-z0-9._-]+$/.test(String(d.identifier || "")) &&
+      licencaExternaPermitida(d.licenseurl)).slice(0, 8);
+  const itens = [];
+  for (const doc of docs) {
+    let meta;
+    try { meta = await fetchJsonExterno("https://archive.org/metadata/" +
+      encodeURIComponent(doc.identifier)); } catch { continue; }
+    const dados = (meta && meta.metadata) || {};
+    if (!licencaExternaPermitida(dados.licenseurl || doc.licenseurl)) continue;
+    const artista = textoLimpo(Array.isArray(dados.creator)
+      ? dados.creator.join(", ") : (dados.creator || doc.creator), 200) || "Artista não informado";
+    const titulo = textoLimpo(dados.title || doc.title, 200) || "Sem título";
+    const arquivos = (Array.isArray(meta.files) ? meta.files : [])
+      .map(f => ({ nome: String((f && f.name) || ""), tamanho: Number(f && f.size) || 0,
+        duracao: duracaoExternaSegundos(f && f.length) }))
+      .filter(f => /\.(mp3|ogg|flac|m4a)$/i.test(f.nome) &&
+        f.tamanho >= 200 * 1024 && f.tamanho <= MAX_UPLOAD &&
+        (!f.duracao || (f.duracao >= 45 && f.duracao <= 900)))
+      .sort((x, y) => (/\.mp3$/i.test(y.nome) ? 1 : 0) - (/\.mp3$/i.test(x.nome) ? 1 : 0) ||
+        x.tamanho - y.tamanho);
+    const arq = arquivos[0];
+    if (!arq) continue;
+    itens.push({ titulo, artista,
+      url: "https://archive.org/download/" + encodeURIComponent(doc.identifier) + "/" +
+        arq.nome.split("/").map(encodeURIComponent).join("/"),
+      pagina: "https://archive.org/details/" + encodeURIComponent(doc.identifier),
+      fonte: "Internet Archive", licenca: "CC / domínio público",
+      licencaUrl: textoLimpo(dados.licenseurl || doc.licenseurl, 500),
+      duracao: arq.duracao, tamanho: arq.tamanho,
+      extensao: arq.nome.split(".").pop().toLowerCase() });
+  }
+  return itens;
+}
+async function buscarMusicasLicenciadas(termoBruto) {
+  const termo = textoLimpo(termoBruto, 120);
+  if (termo.length < 2) {
+    const e = new Error("Escreva o cantor ou o nome da música para procurar.");
+    e.status = 400; throw e;
+  }
+  const [openverse, archive] = await Promise.allSettled([
+    buscarOpenverseMusicas(termo), buscarArchiveMusicas(termo)]);
+  const vistos = new Set(), itens = [];
+  for (const r of [openverse, archive]) {
+    if (r.status !== "fulfilled") continue;
+    for (const item of r.value) {
+      const chave = normalizarPedido(item.artista + " " + item.titulo) + "|" + item.url;
+      if (vistos.has(chave)) continue;
+      vistos.add(chave); itens.push(item);
+    }
+  }
+  const erros = [openverse, archive].filter(r => r.status === "rejected")
+    .map(r => r.reason && r.reason.message).filter(Boolean);
+  if (!itens.length && erros.length === 2) {
+    const e = new Error("Não consegui falar com as fontes de músicas agora. Tente de novo em instantes.");
+    e.status = 502; throw e;
+  }
+  return { termo, itens: itens.slice(0, 30), fontesComErro: erros.length };
+}
+async function importarAudioUrl(opcoes) {
+  const u = urlPublicaSegura(opcoes && opcoes.url);
+  if (!u) {
+    const e = new Error("Cole um link público começando com http:// ou https://.");
+    e.status = 400; throw e;
+  }
+  const host = u.hostname.toLowerCase();
+  if (/(^|\.)(youtube\.com|youtu\.be|spotify\.com|soundcloud\.com)$/.test(host)) {
+    const e = new Error("Esse link é de página de vídeo/streaming e não entrega o arquivo. Use a busca de músicas licenciadas ou cole o link direto do MP3 seu/liberado.");
+    e.status = 400; throw e;
+  }
+  const titulo = textoLimpo(opcoes.titulo, 200);
+  const artista = textoLimpo(opcoes.artista, 200);
+  const pasta = pastaSegura(opcoes.pasta);
+  const playlistId = Number(opcoes.playlistId) || null;
+  let playlist = null;
+  if (playlistId) {
+    playlist = (await listarPlaylists()).find(p => Number(p.id) === playlistId) || null;
+    if (!playlist) {
+      const e = new Error("Não achei essa playlist no servidor. Atualize a lista e escolha de novo.");
+      e.status = 404; throw e;
+    }
+    if (RE_HORA_CERTA.test(String(playlist.name || "")) ||
+        /^(vinhetas|disparos de texto)$/i.test(String(playlist.name || "").trim())) {
+      const e = new Error("Essa playlist é de hora certa/vinheta/disparo. Escolha uma playlist de música.");
+      e.status = 400; throw e;
+    }
+  }
+  const extUrl = extensaoAudioDeUrl(u.toString(), opcoes.extensao);
+  if (!extUrl) {
+    const e = new Error("Cole o link direto de um arquivo de áudio terminando em .mp3, .m4a, .aac, .ogg, .flac ou .wav.");
+    e.status = 400; throw e;
+  }
+  const baixado = await baixarUrlPublica(u.toString(), MAX_UPLOAD);
+  const ext = extensaoAudioDeUrl(baixado.urlFinal.toString(), extUrl) || extUrl;
+  if (!audioImportadoValido(baixado.buf, ext)) {
+    const e = new Error("O link não entregou um áudio válido (veio vazio, página ou arquivo quebrado). Nada foi importado.");
+    e.status = 400; throw e;
+  }
+  let nome;
+  if (titulo || artista) nome = nomeArquivoMusica(artista, titulo, ext);
+  else {
+    try { nome = path.basename(decodeURIComponent(baixado.urlFinal.pathname)) || ""; } catch { nome = ""; }
+    nome = nome.replace(/[\u0000-\u001f\/\\<>:"|?*]/g, "_").slice(0, 160);
+    if (!nome || !new RegExp("\\." + ext + "$", "i").test(nome))
+      nome = nomeArquivoMusica("", nome.replace(/\.[a-z0-9]+$/i, "") || "musica-importada", ext);
+  }
+  const destino = pasta ? pasta + "/" + nome : nome;
+  const existentes = await listarArquivosPasta(pasta).catch(() => []);
+  let arquivo = existentes.find(i => i.caminho === destino) || null;
+  let jaExistia = !!arquivo;
+  if (!arquivo) {
+    const enviado = await azura("POST", S + "/files",
+      { path: destino, file: baixado.buf.toString("base64") });
+    const id = Number(enviado && (enviado.id || (enviado.media && enviado.media.id))) || null;
+    arquivo = id ? { id, nome, caminho: destino, playlists: null }
+      : (await listarArquivosPasta(pasta)).find(i => i.nome === nome) || null;
+    if (!arquivo || !arquivo.id)
+      throw new Error("O arquivo foi enviado, mas não achei ele no servidor para conferir. Atualize Gerenciar Músicas e confira a pasta.");
+  }
+  const avisos = [];
+  if (titulo || artista) {
+    try {
+      const campos = {};
+      if (titulo) campos.title = titulo;
+      if (artista) campos.artist = artista;
+      const conferido = await aplicarMetadados(arquivo.id, campos);
+      if (titulo && String(conferido.title || "") !== titulo) avisos.push("o título não conferiu no servidor");
+      if (artista && String(conferido.artist || "") !== artista) avisos.push("o artista não conferiu no servidor");
+    } catch (e) { avisos.push("título/artista não salvaram: " + e.message); }
+  }
+  let playlistResultado = null;
+  if (playlist) {
+    playlistResultado = await atribuirArquivosPlaylist(
+      [{ id: arquivo.id, nome, playlists: arquivo.playlists }], playlistId);
+    if (playlistResultado.falhas.length)
+      avisos.push("não entrou na playlist: " + playlistResultado.falhas[0].erro);
+  }
+  invalidarCacheBiblioteca();
+  const rotulo = artista && titulo ? artista + " - " + titulo : nome;
+  logPainel("Música importada (" + (textoLimpo(opcoes.fonte, 80) || "link direto") + "): " +
+    rotulo + " → " + destino + (playlist ? " + playlist " + playlist.name : "") + ".");
+  return { ok: true, jaExistia, arquivo: { id: arquivo.id, nome, caminho: destino },
+    titulo, artista, pasta, playlist: playlist ? { id: playlistId, nome: playlist.name } : null,
+    avisos,
+    mensagem: (jaExistia ? "Essa música já estava na biblioteca" : "Tudo certo! \"" + rotulo + "\" entrou na sua biblioteca") +
+      (pasta ? " na pasta \"" + pasta + "\"" : "") +
+      (playlist ? " e na playlist \"" + playlist.name + "\"" : ". Coloque numa playlist para tocar") + "." +
+      (avisos.length ? " Atenção: " + avisos.join("; ") + "." : "") };
+}
+
 /* ---------- rotas da API do painel ---------- */
 async function api(req, res, url) {
   const rota = url.pathname;
@@ -6305,38 +6534,52 @@ async function api(req, res, url) {
         paises: ouvintes.paises, ouvintesAgora: ouvintes.total });
     }
 
+    /* Baixar músicas: opções, busca licenciada e importação */
+    if (rota === "/painel/api/baixar-musicas/opcoes" && req.method === "GET") {
+      const [{ pastas }, playlists] = await Promise.all([
+        listarPastasBiblioteca(), listarPlaylists()]);
+      return json(res, 200, { ok: true,
+        pastas: [...new Set(pastas)].filter(p =>
+          !/^(hora-certa|vinhetas|disparos)/i.test(p)).sort((a,b)=>a.localeCompare(b,"pt-BR")),
+        playlists: playlists.filter(p =>
+          !RE_HORA_CERTA.test(String(p.name || "")) &&
+          !/^(vinhetas|disparos de texto)$/i.test(String(p.name || "").trim()))
+          .map(p => ({ id: Number(p.id), nome: String(p.name || ""), ligada: !!p.is_enabled }))
+          .sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR")) });
+    }
+    if (rota === "/painel/api/baixar-musicas/buscar" && req.method === "POST") {
+      const b = await lerJSON(req);
+      try {
+        const r = await buscarMusicasLicenciadas(b.termo);
+        return json(res, 200, { ok: true, ...r,
+          mensagem: r.itens.length
+            ? "Achei " + r.itens.length + " música(s) licenciada(s). Confira artista, título e licença, marque e importe."
+            : "Não achei música licenciada com esse nome. Tente só o cantor, só o título, ou cole um link direto do MP3 seu/liberado." });
+      } catch (e) { return json(res, e.status || 502, { erro: e.message }); }
+    }
+    if (rota === "/painel/api/baixar-musicas/importar" && req.method === "POST") {
+      const b = await lerJSON(req);
+      const item = b.item && typeof b.item === "object" ? b.item : b;
+      if (item.fonte && item.fonte !== "link direto" &&
+          !licencaBuscaPermitida(item.licenca, item.licencaUrl))
+        return json(res, 400, { erro: "Essa música não mostra licença liberada para uso comercial. Não importei." });
+      try {
+        const r = await importarAudioUrl({ url: item.url, titulo: item.titulo,
+          artista: item.artista, extensao: item.extensao, fonte: item.fonte,
+          pasta: b.pasta, playlistId: b.playlistId });
+        return json(res, 201, r);
+      } catch (e) { return json(res, e.status || 502, { erro: e.message }); }
+    }
+
     /* Utilitários: link MP3 direto, FTP, renomear e operações em massa */
     if (rota === "/painel/api/utilitario-link-mp3" && req.method === "POST") {
       const b = await lerJSON(req);
-      const u = urlPublicaSegura(b.url);
-      if (!u || !/\.(mp3|m4a|aac|ogg|flac|wav)$/i.test(u.pathname))
-        return json(res, 400, { erro: "Cole o link direto de um arquivo de áudio seu, terminando em .mp3, .m4a, .aac, .ogg, .flac ou .wav. Link de página de vídeo/streaming não entrega o arquivo." });
-      let baixado;
-      try { baixado = await baixarUrlPublica(b.url, MAX_UPLOAD); }
-      catch (e) { return json(res, 400, { erro: e.message }); }
-      if (!baixado.buf.length) return json(res, 400, { erro: "O link entregou um arquivo vazio." });
-      let nome = "musica.mp3";
-      try { nome = path.basename(decodeURIComponent(baixado.urlFinal.pathname)) || nome; } catch {}
-      nome = nome.replace(/[\u0000-\u001f\/\\]/g, "_").slice(0, 160);
-      const pasta = pastaSegura(b.pasta);
-      const destino = pasta ? pasta + "/" + nome : nome;
-      const resultado = await azura("POST", S + "/files",
-        { path: destino, file: baixado.buf.toString("base64") });
-      let avisoMeta = "";
-      const titulo = textoLimpo(b.titulo, 200), artista = textoLimpo(b.artista, 200);
-      if ((titulo || artista) && resultado && resultado.id) {
-        try {
-          const campos = {};
-          if (titulo) campos.title = titulo;
-          if (artista) campos.artist = artista;
-          await aplicarMetadados(resultado.id, campos);
-        } catch { avisoMeta = " O arquivo entrou, mas título/artista não salvaram agora: corrija no Gestor de Faixas."; }
-      }
-      invalidarCacheBiblioteca();
-      logPainel("Música importada por link direto: " + nome + ".");
-      return json(res, 201, { ok: true, arquivo: resultado,
-        mensagem: "Tudo certo! \"" + nome + "\" entrou na sua biblioteca" +
-          (pasta ? " na pasta \"" + pasta + "\"" : "") + ". Coloque numa playlist para tocar." + avisoMeta });
+      try {
+        const r = await importarAudioUrl({ url: b.url, titulo: b.titulo,
+          artista: b.artista, pasta: b.pasta, playlistId: b.playlistId,
+          fonte: "link direto" });
+        return json(res, 201, r);
+      } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
     }
     if (rota === "/painel/api/utilitario-ftp" && req.method === "POST") {
       const b = await lerJSON(req);
@@ -8177,7 +8420,7 @@ function ouvir(){
 </script></body></html>`;
 }
 
-module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, chavesMusicaPedido, registroBloqueioMusica, limitePessoaPedido, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, limparNomeFalado, montarSsmlFalado, gerarAudioTexto, acrescentarSilencioMp3, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida, normalizarCaminhoPastaNova, criarPastaBiblioteca, apagarPastaVaziaBiblioteca, carregarBibliotecaPedidos, invalidarCacheBiblioteca, ehCopiaDaMusicaPedida, limparFilaParaPedido, vigiaFilaPedidos,
+module.exports = { tratar, tratarApp, sessaoValida, limpezaAutomaticaVozesAntigas, embaralharPlaylistsMusica, ehPlaylistMusica, garantirTransicaoSemMontar, classificarLimpezaNome, previaLimpezaNomes, pedirMusicaAutomatico, chavesMusicaPedido, registroBloqueioMusica, limitePessoaPedido, escolherMusicaPedido, pontuarPedido, normalizarPedido, textoAnuncioPedido, nomeOuvinteAnuncio, limparNomeFalado, montarSsmlFalado, gerarAudioTexto, acrescentarSilencioMp3, analisarPedido, encontrarMusicaExterna, importarMusicaExterna, licencaExternaPermitida, buscarMusicasLicenciadas, importarAudioUrl, nomeArquivoMusica, licencaBuscaPermitida, normalizarCaminhoPastaNova, criarPastaBiblioteca, apagarPastaVaziaBiblioteca, carregarBibliotecaPedidos, invalidarCacheBiblioteca, ehCopiaDaMusicaPedida, limparFilaParaPedido, vigiaFilaPedidos,
   itemCasaChavesBloqueio, removerAnuncioDaFila, musicaTocandoOuSeguinte,
   garantirPlaylistPedidosOuvinte, garantirPlaylistDisparos,
   garantirPlaylistHoraMinutos };

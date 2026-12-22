@@ -4778,7 +4778,7 @@ async function apagarGM(idx){
   if(!sim) return;
   try{
     const d=await chamar("/painel/api/arquivo-apagar",{method:"POST",
-      body:JSON.stringify({arquivoId:i.id,confirmar:true})});
+      body:JSON.stringify({arquivoId:i.id,caminho:i.caminho,confirmar:true})});
     GM.itens.splice(idx,1);
     sucesso(d.mensagem); pintarPastaAbertaGM();
   }catch(e){ aviso(e.message); }
@@ -4805,9 +4805,9 @@ async function criarNovaPastaGM(){
 }
 async function massaGM(acao){
   const marcados=[...document.querySelectorAll(".gm-musica:checked")]
-    .map(c=>GM.itens[Number(c.value)]).filter(i=>i&&i.id);
+    .map(c=>GM.itens[Number(c.value)]).filter(i=>i&&(i.id||i.caminho));
   if(!marcados.length){ aviso("Marque pelo menos uma música nesta página."); return; }
-  const corpo={acao:acao,ids:marcados.map(i=>i.id)};
+  const corpo={acao:acao,ids:marcados.filter(i=>i.id).map(i=>i.id),caminhos:marcados.filter(i=>!i.id).map(i=>i.caminho)};
   if(acao==="excluir"){
     const sim=await confirmarJanela("Apagar "+marcados.length+" música(s)?",
       "Elas saem do servidor e das playlists. Não tem volta.","Sim, apagar");
@@ -5018,7 +5018,7 @@ async function apagarBiblioteca(idx){
     '"'+i.titulo+'" sai do servidor e das playlists. Não tem volta.',"Sim, apagar");
   if(!sim) return;
   try{ const d=await chamar("/painel/api/arquivo-apagar",{method:"POST",
-      body:JSON.stringify({arquivoId:i.id,confirmar:true})});
+      body:JSON.stringify({arquivoId:i.id,caminho:i.caminho,confirmar:true})});
     sucesso(d.mensagem); telaBiblioteca($("bibBusca")?$("bibBusca").value:"");
   }catch(e){ aviso(e.message); }
 }

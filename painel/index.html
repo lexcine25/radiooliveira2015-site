@@ -5837,12 +5837,12 @@ function telaDownloads(){
       c[1].map(l=>'<a class="pillbtn" href="'+l[1]+'" target="_blank" rel="noopener" style="text-decoration:none">⬇ '+l[0]+"</a>").join("")+"</div></div>").join("")+"</div>"+
     cartaoHonesto("Todos os links são dos <b>sites oficiais</b>. Seu programa de transmissão é o <b>Mixxx</b> (ou o WebDJ) — nada de baixar programa de outra marca."));
 }
-let UTIL={ftpItens:[],renomearItens:[],baixarItens:[],baixarOpcoes:null,audioBuffer:null,arquivoFerramenta:null,wavGerado:null};
+let UTIL={ftpItens:[],renomearItens:[],baixarItens:[],baixarOpcoes:null,baixarAudio:null,baixarAudioIdx:-1,audioBuffer:null,arquivoFerramenta:null,wavGerado:null};
 function telaUtilitarios(secao){
   telaGenerica("Utilitários","Utilitários","Importar, organizar e preparar áudios da sua rádio",
 
     '<div class="card" id="util-baixar"><h3 style="font-size:19px">⬇ Baixar músicas</h3>'+
-    '<p class="mut" style="line-height:1.6;margin:6px 0 12px">Procure por cantor ou música nas fontes <b>públicas/licenciadas</b> (Jamendo, Wikimedia, Freesound e Internet Archive). Confira <b>artista - título</b> e a licença, escolha a <b>pasta</b> e a <b>playlist</b>, marque e importe. YouTube não entra aqui.</p>'+
+    '<p class="mut" style="line-height:1.6;margin:6px 0 12px">Procure por cantor ou música nas fontes <b>públicas/licenciadas</b> (Jamendo, Wikimedia, Freesound e Internet Archive). Toque no <b>▶ Ouvir</b> para escutar antes de baixar, confira <b>artista - título</b> e a licença, escolha a <b>pasta</b> e a <b>playlist</b>, marque e importe. YouTube não entra aqui.</p>'+
     '<div class="row" style="gap:8px;flex-wrap:wrap"><input class="search" id="baixarTermo" style="flex:1;min-width:220px" placeholder="Ex.: cantor ou nome da música" aria-label="Procurar música licenciada" onkeydown="if(event.key===\'Enter\')buscarMusicasBaixar()">'+
     '<button class="darkbtn" id="baixarBuscarBtn" onclick="buscarMusicasBaixar()">🔎 Procurar músicas</button></div>'+
     '<div class="duas-colunas" style="margin-top:12px"><div><div class="campo"><label for="baixarPasta">Pasta de destino</label><select id="baixarPasta"><option value="">Raiz da biblioteca</option></select></div>'+
@@ -5959,6 +5959,29 @@ function duracaoBaixar(seg){
   const m=Math.floor(seg/60), s=Math.round(seg%60);
   return m+":"+(s<10?"0":"")+s;
 }
+
+function pararPreviaBaixar(){
+  if(UTIL.baixarAudio){ try{UTIL.baixarAudio.pause();}catch(e){} UTIL.baixarAudio=null; }
+  UTIL.baixarAudioIdx=-1;
+  document.querySelectorAll(".baixar-previa").forEach(b=>b.textContent="▶ Ouvir");
+}
+function ouvirPreviaBaixar(idx,btn){
+  const item=UTIL.baixarItens[idx]; if(!item) return;
+  if(UTIL.baixarAudio&&UTIL.baixarAudioIdx===idx){
+    if(UTIL.baixarAudio.paused){ UTIL.baixarAudio.play(); btn.textContent="⏸ Pausar"; }
+    else { UTIL.baixarAudio.pause(); btn.textContent="▶ Ouvir"; }
+    return;
+  }
+  pararPreviaBaixar();
+  const audio=new Audio(item.previewUrl||item.url);
+  audio.preload="none"; UTIL.baixarAudio=audio; UTIL.baixarAudioIdx=idx;
+  btn.textContent="⏳ Carregando…";
+  audio.onplaying=()=>{ if(UTIL.baixarAudio===audio) btn.textContent="⏸ Pausar"; };
+  audio.onpause=()=>{ if(UTIL.baixarAudio===audio&&!audio.ended) btn.textContent="▶ Ouvir"; };
+  audio.onended=()=>pararPreviaBaixar();
+  audio.onerror=()=>{ btn.textContent="▶ Ouvir"; aviso("Não consegui tocar a prévia dessa música. Tente outra ou importe direto."); };
+  audio.play().catch(()=>{ btn.textContent="▶ Ouvir"; aviso("Não consegui tocar a prévia dessa música."); });
+}
 async function buscarMusicasBaixar(){
   const termo=$("baixarTermo").value.trim(), btn=$("baixarBuscarBtn"), st=$("baixarStatus");
   if(termo.length<2){ aviso("Escreva o cantor ou o nome da música."); return; }
@@ -5968,12 +5991,13 @@ async function buscarMusicasBaixar(){
     const d=await chamar("/painel/api/baixar-musicas/buscar",{method:"POST",body:JSON.stringify({termo})});
     UTIL.baixarItens=d.itens||[];
     st.textContent=d.mensagem;
+    pararPreviaBaixar();
     $("baixarLista").innerHTML=UTIL.baixarItens.map((i,idx)=>
       '<div class="lista-linha" id="baixar-item-'+idx+'"><span><input type="checkbox" class="baixar-item" value="'+idx+'" aria-label="Marcar '+esc(i.artista+" - "+i.titulo)+'"> '+
       '<b>'+esc(i.artista)+" - "+esc(i.titulo)+'</b><br><small class="mut">'+esc(i.fonte)+" · licença "+esc(i.licenca||"")+
       (i.duracao?" · "+duracaoBaixar(i.duracao):"")+(i.tamanho?" · "+(Math.round(i.tamanho/104857.6)/10)+" MB":"")+
       (i.pagina?' · <a href="'+esc(i.pagina)+'" target="_blank" rel="noopener">ver fonte</a>':"")+
-      '</small><br><small class="baixar-resultado"></small></span></div>').join("")||
+      '</small><br><button type="button" class="pillbtn baixar-previa" data-idx="'+idx+'" onclick="ouvirPreviaBaixar('+idx+',this)" aria-label="Ouvir prévia de '+esc(i.artista+" - "+i.titulo)+'">▶ Ouvir</button> <small class="baixar-resultado"></small></span></div>').join("")||
       '<p class="mut">Nenhuma música licenciada encontrada com esse nome.</p>';
     $("baixarImportarBtn").disabled=!UTIL.baixarItens.length;
   }catch(e){ st.textContent="⚠️ "+e.message; }

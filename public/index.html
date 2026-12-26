@@ -167,59 +167,6 @@ footer a{color:var(--suave);font-size:.85rem}
 </head>
 <body>
 <div class="aviso"><span class="ponto"></span><span id="aviso">AO VIVO — Radiooliveira2015</span></div>
-<!-- NATAL-2026-INICIO -->
-<style>
-#natal-guirlanda{position:fixed;top:0;left:0;right:0;height:34px;z-index:45;pointer-events:none;display:flex;justify-content:space-between;padding:0 6px}
-#natal-guirlanda i{width:11px;height:11px;margin-top:14px;border-radius:50%;flex:none;box-shadow:0 0 10px 3px currentColor;animation:natal-pisca 1.6s ease-in-out infinite alternate}
-#natal-guirlanda i:nth-child(4n+1){color:#ff4757;background:#ff4757}
-#natal-guirlanda i:nth-child(4n+2){color:#ffd32a;background:#ffd32a;animation-delay:.4s}
-#natal-guirlanda i:nth-child(4n+3){color:#2ed573;background:#2ed573;animation-delay:.8s}
-#natal-guirlanda i:nth-child(4n+4){color:#54c8ff;background:#54c8ff;animation-delay:1.2s}
-@keyframes natal-pisca{from{opacity:.35}to{opacity:1}}
-#natal-neve{position:fixed;inset:0;z-index:40;pointer-events:none}
-#natal-faixa{background:linear-gradient(90deg,#7a0c1d,#b3122e 35%,#0d6b35 65%,#084d26);text-align:center;padding:12px 14px;border-bottom:2px solid #ffd32a}
-#natal-faixa b{display:block;font-size:clamp(1.25rem,5vw,1.9rem);letter-spacing:.5px;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.45)}
-#natal-faixa span{display:block;margin-top:2px;color:#ffe9a8;font-weight:600;font-size:clamp(.9rem,3.5vw,1.05rem)}
-@media(prefers-reduced-motion:reduce){#natal-guirlanda i{animation:none}}
-#natal-frase{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);z-index:44;pointer-events:none;max-width:min(92vw,560px);text-align:center;background:rgba(90,8,24,.82);border:1px solid rgba(255,211,42,.75);border-radius:999px;padding:9px 18px;color:#fff;font-weight:700;font-size:clamp(.85rem,3.4vw,1rem);line-height:1.35;box-shadow:0 8px 28px rgba(0,0,0,.4);animation:natal-flutua 3.2s ease-in-out infinite alternate}
-@keyframes natal-flutua{from{transform:translateX(-50%) translateY(0)}to{transform:translateX(-50%) translateY(-7px)}}
-@media(prefers-reduced-motion:reduce){#natal-frase{animation:none}}
-</style>
-<div id="natal-guirlanda" aria-hidden="true"></div>
-<canvas id="natal-neve" aria-hidden="true"></canvas>
-<div id="natal-frase">🎄 Feliz Natal! Que sua casa se encha de paz, amor e música boa. — Radiooliveira2015</div>
-<div id="natal-faixa"><b>🎄 Feliz Natal! 🎅</b><span>A Radiooliveira2015 deseja paz, amor e muita música boa pra você e sua família ✨</span></div>
-<script>
-(function(){
-  var fim = Date.parse('2026-12-26T08:00:00-03:00');
-  var ids = ['natal-guirlanda','natal-neve','natal-faixa','natal-frase'];
-  function remover(){ ids.forEach(function(id){ var el=document.getElementById(id); if(el) el.remove(); }); }
-  if (Date.now() >= fim) { remover(); return; }
-  setTimeout(remover, Math.max(0, fim - Date.now()));
-  var g = document.getElementById('natal-guirlanda');
-  var n = Math.max(18, Math.min(42, Math.floor(window.innerWidth/36)));
-  for (var i=0;i<n;i++) g.appendChild(document.createElement('i'));
-  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  var c = document.getElementById('natal-neve'), ctx = c.getContext('2d'), flocos = [], rodando = true;
-  function tamanho(){ c.width = window.innerWidth; c.height = window.innerHeight; }
-  tamanho(); window.addEventListener('resize', tamanho);
-  var total = Math.min(70, Math.max(35, Math.floor(window.innerWidth/18)));
-  for (var j=0;j<total;j++) flocos.push({x:Math.random()*c.width,y:Math.random()*c.height,r:1+Math.random()*2.4,v:.35+Math.random()*.8,d:Math.random()*6.28});
-  document.addEventListener('visibilitychange', function(){ rodando = !document.hidden; if (rodando) requestAnimationFrame(desenhar); });
-  function desenhar(t){
-    if (!rodando || !document.body.contains(c)) return;
-    ctx.clearRect(0,0,c.width,c.height); ctx.fillStyle='rgba(255,255,255,.85)';
-    flocos.forEach(function(f){
-      f.y += f.v; f.x += Math.sin(t/900 + f.d)*.35;
-      if (f.y > c.height+4){ f.y = -4; f.x = Math.random()*c.width; }
-      ctx.beginPath(); ctx.arc(f.x,f.y,f.r,0,6.283); ctx.fill();
-    });
-    requestAnimationFrame(desenhar);
-  }
-  requestAnimationFrame(desenhar);
-})();
-</script>
-<!-- NATAL-2026-FIM -->
 <div class="wrap">
   <header>
     <div class="logo-topo"><img src="/ro2015-logo.png" alt="RO2015 Streaming"></div>

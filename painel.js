@@ -2331,7 +2331,7 @@ async function garantirVinhetaSemCortar() {
   } catch (e) { resumo.falhas.push("playlist Vinhetas: " + e.message); }
   try {
     const arquivos = (await listarArquivosPasta("vinhetas-longas"))
-      .filter(a => /^vinheta-longa-\d+\.mp3$/i.test(a.nome));
+      .filter(a => /^vinheta-longa-(nova-)?\d+\.mp3$/i.test(a.nome));
     for (const arq of arquivos) {
       try {
         const atual = await azura("GET", S + "/file/" + arq.id);
@@ -2906,7 +2906,7 @@ async function atribuirArquivosPlaylist(arquivos, playlistId) {
    e atribui todas à playlist sem duplicar. Usado pelo botão do painel
    e pela limpeza automática abaixo. */
 const NOMES_VINHETAS_LONGAS = [1, 2, 3, 4, 5, 6]
-  .map(n => "vinheta-longa-" + n + ".mp3");
+  .map(n => "vinheta-longa-nova-" + n + ".mp3");
 async function garantirVinhetasLongas(vinId) {
   let existentes = await listarArquivosPasta("vinhetas-longas").catch(() => []);
   const prontas = []; const falhasSubir = [];
@@ -2941,9 +2941,98 @@ async function garantirVinhetasLongas(vinId) {
   const r = prontas.length
     ? await atribuirArquivosPlaylist(prontas, vinId)
     : { atribuidos: 0, jaEstavam: 0, falhas: [] };
-  return { prontas, subidas, reutilizadas, falhasSubir, r,
+  /* Grade mudou em 30/12/2026: as vinhetas longas antigas anunciam
+     Dance 18h/Pagode 14h. Tira só da playlist Vinhetas; os arquivos
+     continuam guardados na biblioteca, sem apagar nada. */
+  let antigasFora = 0;
+  if (prontas.length === NOMES_VINHETAS_LONGAS.length) {
+    const antigos = (await listarArquivosPasta("vinhetas-longas").catch(() => []))
+      .filter(a => /^vinheta-longa-[1-6]\.mp3$/i.test(a.nome));
+    for (const arq of antigos) {
+      try {
+        let atuais = arq.playlists;
+        if (!Array.isArray(atuais)) {
+          const atual = await azura("GET", S + "/file/" + arq.id);
+          atuais = (atual.playlists || []).map(x => Number(typeof x === "object" ? x.id : x)).filter(Boolean);
+        }
+        if (atuais.includes(vinId)) {
+          await azura("PUT", S + "/file/" + arq.id,
+            { playlists: atuais.filter(id => id !== vinId) });
+          antigasFora++;
+        }
+      } catch (e) { falhasSubir.push({ arquivo: arq.nome, erro: "tirar antiga da playlist: " + e.message }); }
+    }
+  }
+  return { prontas, subidas, reutilizadas, falhasSubir, r, antigasFora,
     naPlaylist: r.atribuidos + r.jaEstavam };
 }
+
+
+/* ---------- grade nova 30/12/2026 ----------
+   Seg–Sex sertanejo 00–20; Sáb/Dom sertanejo 00–16, Pagode 16–18,
+   sertanejo 18–20; todo dia Dance 20–22 e Internacional 22–00.
+   Dias do servidor: 1=segunda ... 7=domingo. Mantém uma playlist
+   principal de cada estilo e desativa duplicadas/agendamentos velhos
+   sobrepostos, sem apagar playlist nem música da biblioteca. */
+const GRADE_NOVA = {
+  "sertanejos 2024-2025": [
+    { start_time: 0, end_time: 2000, days: [1,2,3,4,5], loop_once: false },
+    { start_time: 0, end_time: 1600, days: [6,7], loop_once: false },
+    { start_time: 1800, end_time: 2000, days: [6,7], loop_once: false }
+  ],
+  "musicas de pagode": [
+    { start_time: 1600, end_time: 1800, days: [6,7], loop_once: false }
+  ],
+  "dance": [
+    { start_time: 2000, end_time: 2200, days: [1,2,3,4,5,6,7], loop_once: false }
+  ],
+  "internacional": [
+    { start_time: 2200, end_time: 0, days: [1,2,3,4,5,6,7], loop_once: false }
+  ]
+};
+let garantindoGradeNova = false;
+function agendaNormalizada(itens) {
+  return JSON.stringify((itens || []).map(i => ({
+    start_time: Number(i.start_time), end_time: Number(i.end_time),
+    days: [...new Set((i.days || []).map(Number))].sort((a,b) => a-b),
+    loop_once: !!i.loop_once
+  })).sort((a,b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
+}
+async function garantirGradeNova(origem) {
+  if (!AZURA_KEY || garantindoGradeNova) return null;
+  garantindoGradeNova = true;
+  const resumo = { ajustadas: [], desativadas: [], falhas: [] };
+  try {
+    const lista = await listarPlaylists();
+    for (const [nome, agenda] of Object.entries(GRADE_NOVA)) {
+      const candidatas = lista
+        .filter(p => String(p.name || "").trim().toLowerCase() === nome)
+        .sort((a,b) => Number(a.id) - Number(b.id));
+      if (!candidatas.length) { resumo.falhas.push(nome + " não encontrada"); continue; }
+      const principal = candidatas[0];
+      if (!principal.is_enabled || agendaNormalizada(principal.schedule_items) !== agendaNormalizada(agenda)) {
+        await atualizarPlaylist(principal.id, { is_enabled: true, schedule_items: agenda });
+        resumo.ajustadas.push(principal.name);
+      }
+      for (const duplicada of candidatas.slice(1)) {
+        if (!duplicada.is_enabled) continue;
+        await atualizarPlaylist(duplicada.id, { is_enabled: false });
+        resumo.desativadas.push(duplicada.name + " #" + duplicada.id);
+      }
+    }
+    if (resumo.ajustadas.length || resumo.desativadas.length || resumo.falhas.length)
+      logPainel("Grade nova conferida (" + origem + "): ajustadas " +
+        (resumo.ajustadas.join(", ") || "nenhuma") + "; duplicadas desativadas " +
+        (resumo.desativadas.join(", ") || "nenhuma") +
+        (resumo.falhas.length ? "; falhas: " + resumo.falhas.join("; ") : "") + ".");
+    return resumo;
+  } catch (e) {
+    logPainel("Grade nova não conferiu (" + origem + "): " + e.message);
+    resumo.falhas.push(e.message); return resumo;
+  } finally { garantindoGradeNova = false; }
+}
+setTimeout(() => garantirGradeNova("subida do painel"), 4000).unref();
+setInterval(() => garantirGradeNova("garantia"), 30 * 60 * 1000).unref();
 
 /* ---------- limpeza automática das vozes antigas ----------
    Ordem do Alex em 18/12/2026, depois de ouvir a voz de mulher de
@@ -5377,7 +5466,7 @@ async function api(req, res, url) {
         return json(res, 400, { erro: "Confirme para instalar as vinhetas longas profissionais." });
       if (!AZURA_KEY)
         return json(res, 503, { erro: "O painel está sem a chave do servidor (AZURACAST_API_KEY). Sem ela não consigo subir as vinhetas." });
-      const nomes = [1, 2, 3, 4, 5, 6].map(n => "vinheta-longa-" + n + ".mp3");
+      const nomes = [1, 2, 3, 4, 5, 6].map(n => "vinheta-longa-nova-" + n + ".mp3");
       const locais = [];
       for (const nome of nomes) {
         try {
@@ -8247,9 +8336,11 @@ async function tratarApp(req, res, url) {
           '}).catch(function(){});</' + 'script>';
       } else if (tipo === "grade") {
         titulo = "🗓 Grade de Programação";
-        corpo = '<div class="item"><b>04:45</b> SERTANEJOS 2024-2025</div>' +
-          '<div class="item"><b>Sáb/Dom 14:00</b> Musicas De Pagode</div>' +
-          '<div class="item"><b>18:00</b> Dance</div><div class="item"><b>22:00</b> Internacional</div>' +
+        corpo = '<div class="item"><b>Seg–Sex 00:00–20:00</b> SERTANEJOS 2024-2025</div>' +
+          '<div class="item"><b>Sáb/Dom 00:00–16:00</b> SERTANEJOS 2024-2025</div>' +
+          '<div class="item"><b>Sáb/Dom 16:00–18:00</b> Musicas De Pagode</div>' +
+          '<div class="item"><b>Sáb/Dom 18:00–20:00</b> SERTANEJOS 2024-2025</div>' +
+          '<div class="item"><b>20:00–22:00</b> Dance</div><div class="item"><b>22:00–00:00</b> Internacional</div>' +
           '<p class="mut">Horário de Brasília. A grade troca sozinha.</p>';
       } else if (tipo === "historico") {
         titulo = "🎧 Últimas músicas";

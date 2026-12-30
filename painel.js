@@ -2124,12 +2124,26 @@ function resumoFrequencia(playlists) {
     divergentes: freqs.length > 1
   };
 }
+function normalizarAgenda(itens) {
+  return (Array.isArray(itens) ? itens : []).map(i => ({
+    start_time: Number(i.start_time) || 0,
+    end_time: Number(i.end_time) || 0,
+    start_date: i.start_date || null,
+    end_date: i.end_date || null,
+    /* Servidor usa 0=domingo..6=sábado; 7 vira 0 (domingo sumia). */
+    days: [...new Set((i.days || []).map(d => Number(d) === 7 ? 0 : Number(d))
+      .filter(d => Number.isInteger(d) && d >= 0 && d <= 6))],
+    loop_once: !!i.loop_once
+  }));
+}
 async function atualizarPlaylist(id, mudancas) {
   const atual = await azura("GET", S + "/playlist/" + id);
   const corpo = {};
   for (const campo of CAMPOS_PLAYLIST)
     if (atual && atual[campo] !== undefined) corpo[campo] = atual[campo];
   Object.assign(corpo, mudancas);
+  if (corpo.schedule_items !== undefined)
+    corpo.schedule_items = normalizarAgenda(corpo.schedule_items);
   return azura("PUT", S + "/playlist/" + id, corpo);
 }
 
@@ -2178,7 +2192,8 @@ async function embaralharPlaylistsMusica(origem) {
           await atualizarPlaylist(pl.id, { order: "shuffle", avoid_duplicates: true });
           resumo.ajustadas.push(pl.name);
         }
-        await azura("POST", S + "/playlist/" + pl.id + "/reshuffle");
+        try { await azura("PUT", S + "/playlist/" + pl.id + "/reshuffle"); }
+        catch { await azura("POST", S + "/playlist/" + pl.id + "/reshuffle"); }
         resumo.embaralhadas.push(pl.name);
       } catch (e) {
         resumo.falhas.push((pl.name || pl.id) + ": " + e.message);
@@ -2946,8 +2961,27 @@ async function garantirVinhetasLongas(vinId) {
      continuam guardados na biblioteca, sem apagar nada. */
   let antigasFora = 0;
   if (prontas.length === NOMES_VINHETAS_LONGAS.length) {
-    const antigos = (await listarArquivosPasta("vinhetas-longas").catch(() => []))
-      .filter(a => /^vinheta-longa-[1-6]\.mp3$/i.test(a.nome));
+    /* Tira da playlist QUALQUER outra faixa (antigas de qualquer pasta,
+       ex. as 3 em vinhetas-homem1 que deixavam a playlist com 9);
+       arquivo continua na biblioteca, nada é apagado. */
+    const idsNovas = new Set(prontas.map(a => Number(a.id)));
+    const vistos = new Map();
+    try {
+      const d = await azura("GET", S + "/files/list");
+      for (const i of (Array.isArray(d) ? d : (d.files || d.items || d.rows || []))) {
+        const m = i.media || i;
+        const pls = (m.playlists || []).map(x => Number(typeof x === "object" ? x.id : x));
+        if (m.id && pls.includes(vinId) && !idsNovas.has(Number(m.id)))
+          vistos.set(Number(m.id), { id: Number(m.id),
+            nome: String(i.name || m.path || "").split("/").pop(), playlists: pls });
+      }
+    } catch {}
+    for (const pasta of ["vinhetas-longas", PASTA_VINHETAS_HOMEM1, "vinhetas", ""]) {
+      for (const a of await listarArquivosPasta(pasta).catch(() => []))
+        if (!idsNovas.has(Number(a.id)) && Array.isArray(a.playlists) && a.playlists.includes(vinId))
+          vistos.set(Number(a.id), a);
+    }
+    const antigos = [...vistos.values()];
     for (const arq of antigos) {
       try {
         let atuais = arq.playlists;
@@ -2971,30 +3005,30 @@ async function garantirVinhetasLongas(vinId) {
 /* ---------- grade nova 30/12/2026 ----------
    Seg–Sex sertanejo 00–20; Sáb/Dom sertanejo 00–16, Pagode 16–18,
    sertanejo 18–20; todo dia Dance 20–22 e Internacional 22–00.
-   Dias do servidor: 1=segunda ... 7=domingo. Mantém uma playlist
+   Dias do servidor: 0=domingo, 1=segunda ... 6=sábado. Mantém uma playlist
    principal de cada estilo e desativa duplicadas/agendamentos velhos
    sobrepostos, sem apagar playlist nem música da biblioteca. */
 const GRADE_NOVA = {
   "sertanejos 2024-2025": [
     { start_time: 0, end_time: 2000, days: [1,2,3,4,5], loop_once: false },
-    { start_time: 0, end_time: 1600, days: [6,7], loop_once: false },
-    { start_time: 1800, end_time: 2000, days: [6,7], loop_once: false }
+    { start_time: 0, end_time: 1600, days: [6,0], loop_once: false },
+    { start_time: 1800, end_time: 2000, days: [6,0], loop_once: false }
   ],
   "musicas de pagode": [
-    { start_time: 1600, end_time: 1800, days: [6,7], loop_once: false }
+    { start_time: 1600, end_time: 1800, days: [6,0], loop_once: false }
   ],
   "dance": [
-    { start_time: 2000, end_time: 2200, days: [1,2,3,4,5,6,7], loop_once: false }
+    { start_time: 2000, end_time: 2200, days: [0,1,2,3,4,5,6], loop_once: false }
   ],
   "internacional": [
-    { start_time: 2200, end_time: 0, days: [1,2,3,4,5,6,7], loop_once: false }
+    { start_time: 2200, end_time: 0, days: [0,1,2,3,4,5,6], loop_once: false }
   ]
 };
 let garantindoGradeNova = false;
 function agendaNormalizada(itens) {
   return JSON.stringify((itens || []).map(i => ({
     start_time: Number(i.start_time), end_time: Number(i.end_time),
-    days: [...new Set((i.days || []).map(Number))].sort((a,b) => a-b),
+    days: [...new Set((i.days || []).map(d => Number(d) === 7 ? 0 : Number(d)))].sort((a,b) => a-b),
     loop_once: !!i.loop_once
   })).sort((a,b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
 }
@@ -5100,8 +5134,19 @@ async function api(req, res, url) {
           (t.reiniciado ? " Reiniciei o AutoDJ uma vez pra valer na hora." : "") });
     }
     const mPlaylist = rota.match(/^\/painel\/api\/playlists\/(\d+)\/(toggle|reshuffle)$/);
-    if (mPlaylist && req.method === "POST")
-      return json(res, 200, await azura("POST", S + "/playlist/" + mPlaylist[1] + "/" + mPlaylist[2]));
+    if (mPlaylist && req.method === "POST") {
+      /* Este servidor recusa POST aqui ("Method not allowed. Must be
+         OPTIONS, PUT" ao desligar duplicata em 30/12/2026): usa PUT,
+         e no toggle cai para atualizar is_enabled se precisar. */
+      try {
+        return json(res, 200, await azura("PUT", S + "/playlist/" + mPlaylist[1] + "/" + mPlaylist[2]));
+      } catch (e) {
+        if (mPlaylist[2] !== "toggle") throw e;
+        const atual = await azura("GET", S + "/playlist/" + mPlaylist[1]);
+        const salva = await atualizarPlaylist(mPlaylist[1], { is_enabled: !atual.is_enabled });
+        return json(res, 200, { ok: true, playlist: salva, ligada: !!salva.is_enabled });
+      }
+    }
     const mPlId = rota.match(/^\/painel\/api\/playlists\/(\d+)$/);
     if (mPlId && req.method === "GET")
       return json(res, 200, await azura("GET", S + "/playlist/" + mPlId[1]));

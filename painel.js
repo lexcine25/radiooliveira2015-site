@@ -2125,16 +2125,25 @@ function resumoFrequencia(playlists) {
   };
 }
 function normalizarAgenda(itens) {
-  return (Array.isArray(itens) ? itens : []).map(i => ({
+  const normalizados = (Array.isArray(itens) ? itens : []).map(i => ({
     start_time: Number(i.start_time) || 0,
     end_time: Number(i.end_time) || 0,
     start_date: i.start_date || null,
     end_date: i.end_date || null,
     /* Servidor usa 0=domingo..6=sábado; 7 vira 0 (domingo sumia). */
     days: [...new Set((i.days || []).map(d => Number(d) === 7 ? 0 : Number(d))
-      .filter(d => Number.isInteger(d) && d >= 0 && d <= 6))],
+      .filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a,b) => a-b),
     loop_once: !!i.loop_once
   }));
+  /* Remove duplicados exatos e itens cujos dias já estão cobertos por
+     outro item igual (ex.: Pagode dom 16–18 duplicando sáb+dom 16–18). */
+  return normalizados.filter((item, idx) => !normalizados.some((outro, j) =>
+    j !== idx &&
+    outro.start_time === item.start_time && outro.end_time === item.end_time &&
+    outro.start_date === item.start_date && outro.end_date === item.end_date &&
+    outro.loop_once === item.loop_once &&
+    item.days.every(d => outro.days.includes(d)) &&
+    (outro.days.length > item.days.length || j < idx)));
 }
 async function atualizarPlaylist(id, mudancas) {
   const atual = await azura("GET", S + "/playlist/" + id);
@@ -3026,11 +3035,9 @@ const GRADE_NOVA = {
 };
 let garantindoGradeNova = false;
 function agendaNormalizada(itens) {
-  return JSON.stringify((itens || []).map(i => ({
-    start_time: Number(i.start_time), end_time: Number(i.end_time),
-    days: [...new Set((i.days || []).map(d => Number(d) === 7 ? 0 : Number(d)))].sort((a,b) => a-b),
-    loop_once: !!i.loop_once
-  })).sort((a,b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
+  return JSON.stringify(normalizarAgenda(itens)
+    .map(({start_time,end_time,days,loop_once}) => ({start_time,end_time,days,loop_once}))
+    .sort((a,b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
 }
 async function garantirGradeNova(origem) {
   if (!AZURA_KEY || garantindoGradeNova) return null;
@@ -3044,7 +3051,9 @@ async function garantirGradeNova(origem) {
         .sort((a,b) => Number(a.id) - Number(b.id));
       if (!candidatas.length) { resumo.falhas.push(nome + " não encontrada"); continue; }
       const principal = candidatas[0];
-      if (!principal.is_enabled || agendaNormalizada(principal.schedule_items) !== agendaNormalizada(agenda)) {
+      if (!principal.is_enabled ||
+          (principal.schedule_items || []).length !== normalizarAgenda(principal.schedule_items).length ||
+          agendaNormalizada(principal.schedule_items) !== agendaNormalizada(agenda)) {
         await atualizarPlaylist(principal.id, { is_enabled: true, schedule_items: agenda });
         resumo.ajustadas.push(principal.name);
       }
@@ -7248,9 +7257,10 @@ async function api(req, res, url) {
       const lista = await listarPlaylists();
       const agendamentos = [];
       for (const pl of lista) {
-        for (const item of (pl.schedule_items || [])) {
+        for (const item of normalizarAgenda(pl.schedule_items)) {
           agendamentos.push({ playlistId: pl.id, playlist: pl.name, ligada: !!pl.is_enabled,
-            inicio: item.start_time, fim: item.end_time, dias: item.days || [],
+            inicio: item.start_time, fim: item.end_time,
+            dias: item.days.length ? item.days : [0,1,2,3,4,5,6],
             faixas: pl.num_songs || 0 });
         }
       }

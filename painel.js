@@ -8391,11 +8391,11 @@ async function tratarApp(req, res, url) {
           '}).catch(function(){});</' + 'script>';
       } else if (tipo === "grade") {
         titulo = "🗓 Grade de Programação";
-        corpo = '<div class="item"><b>Seg–Sex 00:00–20:00</b> SERTANEJOS 2024-2025</div>' +
-          '<div class="item"><b>Sáb/Dom 00:00–16:00</b> SERTANEJOS 2024-2025</div>' +
+        corpo = '<div class="item"><b>Seg–Sex 04:00–20:00</b> SERTANEJOS 2024-2025</div>' +
+          '<div class="item"><b>Sáb/Dom 04:00–16:00</b> SERTANEJOS 2024-2025</div>' +
           '<div class="item"><b>Sáb/Dom 16:00–18:00</b> Musicas De Pagode</div>' +
           '<div class="item"><b>Sáb/Dom 18:00–20:00</b> SERTANEJOS 2024-2025</div>' +
-          '<div class="item"><b>20:00–22:00</b> Dance</div><div class="item"><b>22:00–00:00</b> Internacional</div>' +
+          '<div class="item"><b>20:00–22:00</b> Dance</div><div class="item"><b>22:00–04:00</b> Internacional</div>' +
           '<p class="mut">Horário de Brasília. A grade troca sozinha.</p>';
       } else if (tipo === "historico") {
         titulo = "🎧 Últimas músicas";

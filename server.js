@@ -68,12 +68,12 @@ function padrao() {
     fotosAlbum: [],
     top10: TOP10.map(([titulo, artista, video]) => ({ titulo, artista, video: video || '' })),
     grade: [
-      { nome: 'Alex Oliveira', estilo: 'Sertanejo 2024 e 2025', inicio: '00:00', fim: '20:00', dias: [1, 2, 3, 4, 5] },
-      { nome: 'Alex Oliveira', estilo: 'Sertanejo 2024 e 2025', inicio: '00:00', fim: '16:00', dias: [0, 6] },
+      { nome: 'Alex Oliveira', estilo: 'Sertanejo 2024 e 2025', inicio: '04:00', fim: '20:00', dias: [1, 2, 3, 4, 5] },
+      { nome: 'Alex Oliveira', estilo: 'Sertanejo 2024 e 2025', inicio: '04:00', fim: '16:00', dias: [0, 6] },
       { nome: 'Alex Oliveira', estilo: 'Musicas De Pagode', inicio: '16:00', fim: '18:00', dias: [0, 6] },
       { nome: 'Alex Oliveira', estilo: 'Sertanejo 2024 e 2025', inicio: '18:00', fim: '20:00', dias: [0, 6] },
       { nome: 'Alex Oliveira', estilo: 'Dance', inicio: '20:00', fim: '22:00', dias: [0, 1, 2, 3, 4, 5, 6] },
-      { nome: 'Alex Oliveira', estilo: 'Internacional', inicio: '22:00', fim: '00:00', dias: [0, 1, 2, 3, 4, 5, 6] },
+      { nome: 'Alex Oliveira', estilo: 'Internacional', inicio: '22:00', fim: '04:00', dias: [0, 1, 2, 3, 4, 5, 6] },
     ],
     votos: { 'Ótimo': 1219, 'Bom': 0, 'Ruim': 0 },
     visitas: VISITAS_BASE,
@@ -109,7 +109,7 @@ try {
     if (!Array.isArray(db.grade) || !db.grade.length) db.grade = padrao().grade;
     if (db.grade.length === 2 && db.grade[0].inicio === '06:00' && db.grade[0].fim === '22:00' && !db.grade[0].dias) db.grade = padrao().grade;
     if (db.grade.some((g) => g.estilo === 'Sertanejo' && g.inicio === '06:00')) db.grade = padrao().grade;
-    // Grade nova 30/12/2026: troca também a grade antiga salva no volume.
+    // Grade nova 31/12/2026 (Internacional 22-04, Sertanejo 04h): troca também a grade antiga salva no volume.
     if (db.grade.some((g) => (g.estilo === 'Dance' && g.inicio === '18:00') ||
         (g.estilo === 'Musicas De Pagode' && g.inicio === '14:00') ||
         (g.estilo === 'Internacional' && g.fim === '04:45'))) {
@@ -330,7 +330,7 @@ function programacaoAgora(playlist) {
     const dias = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
     const min = (+partes.find((x) => x.type === 'hour').value % 24) * 60 + (+partes.find((x) => x.type === 'minute').value);
     const dia = dias[partes.find((x) => x.type === 'weekday').value];
-    if (min >= 22 * 60) return 'Internacional ao vivo';
+    if (min >= 22 * 60 || min < 4 * 60) return 'Internacional ao vivo';
     if (min >= 20 * 60) return 'Dance ao vivo';
     if (min >= 16 * 60 && min < 18 * 60 && (dia === 0 || dia === 6)) return 'Pagode ao vivo';
     return 'Sertanejo ao vivo';

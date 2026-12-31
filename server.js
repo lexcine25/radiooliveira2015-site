@@ -62,8 +62,9 @@ function padrao() {
     videosCelular: [],
     appsDownload: [{ id: 'app-android', nome: 'App Android', link: 'https://play.google.com/store/apps/details?id=com.shoutcast.stm.radiooliveira' }, { id: 'app-novo', nome: 'Aplicativo novo', link: '/Radiooliveira2015.apk' }],
     appsIngles: [
-      { id: 'bara', nome: 'Bara', descricao: 'Aprenda inglês, espanhol, francês, italiano e matemática conversando com a Bara, a capivara que fala, escuta e corrige você na hora — nos níveis básico, médio e avançado. 🇺🇸', imagem: '/bara-icone.png', linkSite: 'https://bara-server-production-29e04c98.up.railway.app', apkLink: '/Bara.apk?v=3.4', arquivoApk: '', apkNome: '', visivel: true },
-      { id: 'falaai', nome: 'FalaAí', descricao: 'Aprenda idiomas conversando com a Luna, a corujinha que fala e escuta você.', imagem: '/falaai-icone.png', linkSite: 'https://web-production-feb36d4b.up.railway.app', apkLink: '', arquivoApk: '', apkNome: '', visivel: false },
+      { id: 'bara', nome: 'Bara', descricao: 'Aprenda inglês, espanhol, francês, italiano e matemática conversando com a Bara, a capivara que fala, escuta e corrige você na hora — nos níveis básico, médio e avançado. 🇺🇸', imagem: '/bara-icone.png', linkSite: 'https://bara-server-production-29e04c98.up.railway.app', apkLink: '/Bara.apk?v=4.7', arquivoApk: '', apkNome: '', visivel: true },
+      { id: 'falaai', nome: 'FalaAí / Luna', descricao: 'Aprenda idiomas e matemática conversando com a Luna, a corujinha que fala e escuta você — nos níveis básico, médio e avançado. 🇺🇸', imagem: '/falaai-icone.png', linkSite: 'https://web-production-feb36d4b.up.railway.app', apkLink: '/FalaAi.apk?v=5.0', arquivoApk: '', apkNome: '', visivel: true },
+      { id: 'tico', nome: 'Tico', descricao: 'Aprenda inglês, espanhol, francês, italiano e matemática conversando com o Tico, que fala, escuta e corrige você na hora — nos níveis básico, médio e avançado. 🇺🇸', imagem: '/tico-icone.jpg', linkSite: 'https://tico-server-production.up.railway.app', apkLink: '/Tico.apk?v=1.0', arquivoApk: '', apkNome: '', visivel: true },
     ],
     fotosAlbum: [],
     top10: TOP10.map(([titulo, artista, video]) => ({ titulo, artista, video: video || '' })),
@@ -99,20 +100,30 @@ try {
     // Bara v3.2 (níveis básico/médio/avançado): atualiza a descrição antiga
     // e garante o botão do iPhone (site) e o APK do Android, sem apagar
     // edição feita pelo Alex na Área (só troca o texto padrão antigo).
-    db.appsIngles.forEach((a) => {
-      if (a.id !== 'bara') return;
-      if (!a.descricao || a.descricao.startsWith('Aprenda inglês conversando com a Bara')) a.descricao = padrao().appsIngles[0].descricao;
-      if (!a.linkSite) a.linkSite = 'https://bara-server-production-29e04c98.up.railway.app';
-      if (!a.arquivoApk && (!a.apkLink || a.apkLink.startsWith('/Bara.apk'))) a.apkLink = '/Bara.apk?v=3.4';
+    // 31/12/2026: Bara v4.7, Luna/FalaAí v5.0 e Tico v1.0 no site e no
+    // app da rádio (que lê esta mesma lista). Atualiza os links salvos no
+    // volume e acrescenta o Tico se ainda não existir, sem apagar edições
+    // do Alex na Área além do link do APK padrão.
+    padrao().appsIngles.forEach((pad) => {
+      let a = db.appsIngles.find((x) => x.id === pad.id);
+      if (!a) { db.appsIngles.push({ ...pad }); migrarEnquete = true; return; }
+      if (!a.descricao || a.descricao.startsWith('Aprenda inglês conversando com a Bara') || a.descricao.startsWith('Aprenda idiomas conversando com a Luna')) a.descricao = pad.descricao;
+      if (!a.imagem) a.imagem = pad.imagem;
+      if (!a.linkSite) a.linkSite = pad.linkSite;
+      if (!a.arquivoApk && (!a.apkLink || a.apkLink.startsWith(pad.apkLink.split('?')[0]))) a.apkLink = pad.apkLink;
+      if (a.visivel === false && pad.id !== 'bara') { a.visivel = true; migrarEnquete = true; }
     });
     if (!Array.isArray(db.fotosAlbum)) db.fotosAlbum = [];
     if (!Array.isArray(db.grade) || !db.grade.length) db.grade = padrao().grade;
     if (db.grade.length === 2 && db.grade[0].inicio === '06:00' && db.grade[0].fim === '22:00' && !db.grade[0].dias) db.grade = padrao().grade;
     if (db.grade.some((g) => g.estilo === 'Sertanejo' && g.inicio === '06:00')) db.grade = padrao().grade;
-    // Grade nova 31/12/2026 (Internacional 22-04, Sertanejo 04h): troca também a grade antiga salva no volume.
+    // Grade nova 30/12/2026: troca também a grade antiga salva no volume.
+    // Correção 31/12/2026: Internacional 22:00–04:00 e Sertanejo só às
+    // 04:00 (não meia-noite) — migra também a grade salva com fim 00:00.
     if (db.grade.some((g) => (g.estilo === 'Dance' && g.inicio === '18:00') ||
         (g.estilo === 'Musicas De Pagode' && g.inicio === '14:00') ||
-        (g.estilo === 'Internacional' && (g.fim === '04:45' || g.fim === '00:00')) || (g.estilo === 'Sertanejo 2024 e 2025' && g.inicio === '00:00'))) {
+        (g.estilo === 'Internacional' && (g.fim === '04:45' || g.fim === '00:00')) ||
+        (/^sertanejo/i.test(String(g.estilo || '')) && g.inicio === '00:00'))) {
       db.grade = padrao().grade; migrarEnquete = true;
     }
     // Alex pediu tirar o Sertanejo Batidão (pasta com poucas músicas) da

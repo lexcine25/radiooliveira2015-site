@@ -3011,16 +3011,16 @@ async function garantirVinhetasLongas(vinId) {
 }
 
 
-/* ---------- grade nova 30/12/2026 ----------
-   Seg–Sex sertanejo 00–20; Sáb/Dom sertanejo 00–16, Pagode 16–18,
-   sertanejo 18–20; todo dia Dance 20–22 e Internacional 22–00.
+/* ---------- grade nova 31/12/2026 ----------
+   Seg–Sex sertanejo 04–20; Sáb/Dom sertanejo 04–16, Pagode 16–18,
+   sertanejo 18–20; todo dia Dance 20–22 e Internacional 22–04.
    Dias do servidor: 0=domingo, 1=segunda ... 6=sábado. Mantém uma playlist
    principal de cada estilo e desativa duplicadas/agendamentos velhos
    sobrepostos, sem apagar playlist nem música da biblioteca. */
 const GRADE_NOVA = {
   "sertanejos 2024-2025": [
-    { start_time: 0, end_time: 2000, days: [1,2,3,4,5], loop_once: false },
-    { start_time: 0, end_time: 1600, days: [6,0], loop_once: false },
+    { start_time: 400, end_time: 2000, days: [1,2,3,4,5], loop_once: false },
+    { start_time: 400, end_time: 1600, days: [6,0], loop_once: false },
     { start_time: 1800, end_time: 2000, days: [6,0], loop_once: false }
   ],
   "musicas de pagode": [
@@ -3030,7 +3030,7 @@ const GRADE_NOVA = {
     { start_time: 2000, end_time: 2200, days: [0,1,2,3,4,5,6], loop_once: false }
   ],
   "internacional": [
-    { start_time: 2200, end_time: 0, days: [0,1,2,3,4,5,6], loop_once: false }
+    { start_time: 2200, end_time: 400, days: [0,1,2,3,4,5,6], loop_once: false }
   ]
 };
 let garantindoGradeNova = false;

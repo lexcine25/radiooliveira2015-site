@@ -112,7 +112,7 @@ try {
     // Grade nova 31/12/2026 (Internacional 22-04, Sertanejo 04h): troca também a grade antiga salva no volume.
     if (db.grade.some((g) => (g.estilo === 'Dance' && g.inicio === '18:00') ||
         (g.estilo === 'Musicas De Pagode' && g.inicio === '14:00') ||
-        (g.estilo === 'Internacional' && g.fim === '04:45'))) {
+        (g.estilo === 'Internacional' && (g.fim === '04:45' || g.fim === '00:00')) || (g.estilo === 'Sertanejo 2024 e 2025' && g.inicio === '00:00'))) {
       db.grade = padrao().grade; migrarEnquete = true;
     }
     // Alex pediu tirar o Sertanejo Batidão (pasta com poucas músicas) da

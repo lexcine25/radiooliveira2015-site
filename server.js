@@ -10,6 +10,8 @@ let FFMPEG = 'ffmpeg';
 try { FFMPEG = require('ffmpeg-static') || 'ffmpeg'; } catch {}
 // Painel RO2015 STREAMING em /painel (separado, sem link público, só o Alex)
 const painel = require('./painel');
+// Fábrica do Alex: conta + progresso em /api/fabrica/
+const { tratarFabrica } = require('./fabrica-conta');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -609,6 +611,8 @@ const servidor = http.createServer(async (req, res) => {
       }
       return responde(res, 404, { erro: 'Rota não encontrada.' });
     }
+    // Fábrica do Alex: conta + progresso em /api/fabrica/
+    if (p.startsWith('/api/fabrica/')) return await tratarFabrica(req, res, url, leCorpo);
     if (p === '/painel' || p.startsWith('/painel/')) return await painel.tratar(req, res, url);
     // Página pública do app (link de instalação + QR), editada no painel
     if (p === '/app' || p.startsWith('/app/')) return await painel.tratarApp(req, res, url);

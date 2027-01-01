@@ -1733,21 +1733,21 @@ const CONFIG = {
 };
 /* Grade da rádio (horários de início; cada programa vai até o próximo) */
 const GRADE_SEMANA = [
-  {hora:"04:45", nome:"SERTANEJOS 2024-2025"},
-  {hora:"18:00", nome:"Dance"},
+  {hora:"04:00", nome:"SERTANEJOS 2024-2025"},
+  {hora:"20:00", nome:"Dance"},
   {hora:"22:00", nome:"Internacional"}
 ];
 const GRADE_FDS = [
-  {hora:"04:45", nome:"SERTANEJOS 2024-2025"},
-  {hora:"14:00", nome:"Musicas De Pagode"},
-  {hora:"18:00", nome:"Dance"},
+  {hora:"04:00", nome:"SERTANEJOS 2024-2025"},
+  {hora:"16:00", nome:"Musicas De Pagode"}, {hora:"18:00", nome:"SERTANEJOS 2024-2025"},
+  {hora:"20:00", nome:"Dance"},
   {hora:"22:00", nome:"Internacional"}
 ];
 const PLAYLISTS = [
   {nome:"MUSICAS 2024-2025", info:"Playlist principal · toca quando não há programa agendado"},
-  {nome:"SERTANEJOS 2024-2025", info:"Seg a dom · a partir das 04:45"},
-  {nome:"Musicas De Pagode", info:"Sáb e dom · a partir das 14:00"},
-  {nome:"Dance", info:"Todos os dias · a partir das 18:00"},
+  {nome:"SERTANEJOS 2024-2025", info:"Seg a dom · a partir das 04:00 · sáb e dom também às 18:00"},
+  {nome:"Musicas De Pagode", info:"Sáb e dom · a partir das 16:00"},
+  {nome:"Dance", info:"Todos os dias · a partir das 20:00"},
   {nome:"Internacional", info:"Todos os dias · a partir das 22:00"},
   {nome:"Vinhetas", info:"Vinhetas da rádio entre as músicas"},
   {nome:"Hora Certa", info:"Hora certa falada, de hora em hora"}
@@ -3445,7 +3445,7 @@ function telaAgendamentosAntiga(calendario){
   telaGenerica("AutoDJ",calendario?"Agendamentos Calendário":"Agendamentos",
     calendario?"Sua grade da semana inteira":"A grade que toca sozinha, todo dia",
     '<div class="card">'+corpo+"</div>"+
-    cartaoHonesto("Essa é a grade real da sua rádio: <b>04:45 SERTANEJOS 2024-2025</b>, sábado e domingo <b>14:00 Musicas De Pagode</b>, <b>18:00 Dance</b> e <b>22:00 Internacional</b>. Hora certa, vinhetas e comerciais você muda a frequência aqui no painel; trocar os horários da grade ainda se faz comigo, para não quebrar a programação.")+
+    cartaoHonesto("Essa é a grade real da sua rádio: <b>04:00 SERTANEJOS 2024-2025</b>, sábado e domingo <b>16:00 Musicas De Pagode</b> e <b>18:00 SERTANEJOS 2024-2025</b>, <b>20:00 Dance</b> e <b>22:00 Internacional</b>. Hora certa, vinhetas e comerciais você muda a frequência aqui no painel; trocar os horários da grade ainda se faz comigo, para não quebrar a programação.")+
     '<div class="card"><div class="chiprow"><button class="pillbtn" onclick="ir(\'playlists\')">🕖 Hora certa e vinhetas</button>'+
     '<button class="pillbtn" onclick="telaComerciais()">📣 Comerciais</button></div></div>');
 }

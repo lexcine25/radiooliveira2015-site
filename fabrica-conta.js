@@ -85,6 +85,22 @@ function progressoValido(p) {
   try { return JSON.stringify(p).length <= 200000; } catch { return false; }
 }
 
+function scoreProgresso(p) {
+  if (!p) return [-1, -1, -1, -1, -1, -1];
+  const soma = (o) => o && typeof o === 'object'
+    ? Object.values(o).reduce((a, v) => a + (Number(v) || 0), 0) : 0;
+  const owned = p.owned && typeof p.owned === 'object'
+    ? Object.values(p.owned).filter(Boolean).length : 0;
+  return [Number(p.totalEarned) || 0,
+    (Number(p.sold) || 0) + (Number(p.soldGold) || 0) + (Number(p.soldDiamond) || 0) + (Number(p.soldRuby) || 0),
+    owned, soma(p.levels), soma(p.paid), Number(p.money) || 0];
+}
+function progressoMenor(a, b) { // a < b ?
+  const sa = scoreProgresso(a), sb = scoreProgresso(b);
+  for (let i = 0; i < sa.length; i++) { if (sa[i] !== sb[i]) return sa[i] < sb[i]; }
+  return false;
+}
+
 // Retorna true se a rota era da Fábrica (já respondida).
 async function tratarFabrica(req, res, url, leCorpo) {
   const p = url.pathname;
@@ -163,6 +179,17 @@ async function tratarFabrica(req, res, url, leCorpo) {
       respondeFabrica(res, 409, {
         ok: false, erro: 'Progresso mais novo na conta. Sincronizando de novo…',
         nome, progresso: conta.progresso || null,
+        progressoEm: conta.progressoEm || 0, versao: conta.versao || 0,
+      });
+      return true;
+    }
+    // Anti-rebaixamento DEFINITIVO: aparelho atrasado (app fase menor)
+    // nunca sobrescreve progresso maior da conta (site fase maior),
+    // mesmo com baseVersao batendo. Cliente refaz a fusão e iguala.
+    if (conta.progresso && progressoMenor(corpo.progresso, conta.progresso)) {
+      respondeFabrica(res, 409, {
+        ok: false, erro: 'Progresso maior já está na conta. Sincronizando de novo…',
+        nome, progresso: conta.progresso,
         progressoEm: conta.progressoEm || 0, versao: conta.versao || 0,
       });
       return true;

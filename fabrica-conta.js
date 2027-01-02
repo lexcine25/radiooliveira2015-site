@@ -157,6 +157,16 @@ async function tratarFabrica(req, res, url, leCorpo) {
       respondeFabrica(res, 400, { erro: 'Progresso inválido.' });
       return true;
     }
+    // Trava de versão: aparelho atrasado não sobrescreve progresso mais novo
+    // do outro aparelho (site x app com valores diferentes). Cliente refaz a fusão.
+    if (typeof corpo.baseVersao === 'number' && corpo.baseVersao !== (conta.versao || 0)) {
+      respondeFabrica(res, 409, {
+        ok: false, erro: 'Progresso mais novo na conta. Sincronizando de novo…',
+        nome, progresso: conta.progresso || null,
+        progressoEm: conta.progressoEm || 0, versao: conta.versao || 0,
+      });
+      return true;
+    }
     conta.progresso = corpo.progresso;
     conta.progressoEm = Date.now();
     conta.versao = (conta.versao || 0) + 1;
